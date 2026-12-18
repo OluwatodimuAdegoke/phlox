@@ -6,15 +6,51 @@ import 'package:flutter/painting.dart';
 /// come from Immich (a thumbnail URL with the API key), and nothing that
 /// shows photos needs to change.
 class Photo {
-  const Photo({required this.id, required this.image, required this.width, required this.height, required this.takenAt});
+  const Photo({
+    required this.id,
+    required this.image,
+    required this.width,
+    required this.height,
+    required this.takenAt,
+    this.camera,
+    this.sizeBytes,
+  });
 
   final String id;
   final ImageProvider image;
   final int width;
   final int height;
   final DateTime takenAt;
+  final CameraDetails? camera;
+  final int? sizeBytes;
 
   double get aspectRatio => width / height;
+
+  /// "samsung s25 ultra · f/1.7 · 1/120 s · iso 50 · 4.2 mb". Numbers and
+  /// units are joined by non-breaking spaces so a wrap never strands "mb".
+  String get detailsLine {
+    final parts = <String>[
+      if (camera?.model != null) camera!.model!.toLowerCase(),
+      if (camera?.fNumber != null) 'f/${camera!.fNumber}',
+      if (camera?.exposure != null) '${camera!.exposure}\u00A0s',
+      if (camera?.iso != null) 'iso\u00A0${camera!.iso}',
+      if (sizeBytes != null) '${(sizeBytes! / 1e6).toStringAsFixed(1)}\u00A0mb',
+      if (camera == null) '$width\u00A0×\u00A0$height',
+    ];
+    return parts.join(' · ');
+  }
+}
+
+/// What the camera recorded (EXIF). Every field may be missing.
+class CameraDetails {
+  const CameraDetails({this.model, this.fNumber, this.exposure, this.iso});
+
+  final String? model;
+  final double? fNumber;
+
+  /// Shutter speed as shown, e.g. "1/120".
+  final String? exposure;
+  final int? iso;
 }
 
 /// Photos taken in one calendar month, newest first.

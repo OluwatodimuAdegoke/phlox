@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:thread/app.dart';
 import 'package:thread/data/providers.dart';
 import 'package:thread/features/photos/photos_tab.dart';
+import 'package:thread/features/viewer/photo_viewer.dart';
 
 Future<void> loadFonts() async {
   for (final (family, file) in [('Geist', 'assets/fonts/Geist.ttf'), ('GeistMono', 'assets/fonts/GeistMono.ttf')]) {
@@ -18,7 +19,7 @@ Future<void> loadFonts() async {
   }
 }
 
-Future<void> shoot(WidgetTester tester, String name, {required Brightness brightness, required PhotosView view}) async {
+Future<void> shoot(WidgetTester tester, String name, {required Brightness brightness, required PhotosView view, int? openPhoto}) async {
   tester.view.physicalSize = const Size(1170, 2532); // 390 x 844 at 3x
   tester.view.devicePixelRatio = 3;
   tester.platformDispatcher.platformBrightnessTestValue = brightness;
@@ -40,6 +41,13 @@ Future<void> shoot(WidgetTester tester, String name, {required Brightness bright
     await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
     await tester.pumpAndSettle();
   }
+  if (openPhoto != null) {
+    openViewer(tester.element(find.byType(Scaffold).first), photos![openPhoto], photos);
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+    }
+  }
   await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$name.png'));
 }
 
@@ -47,5 +55,7 @@ void main() {
   setUpAll(loadFonts);
   testWidgets('grid light', (t) => shoot(t, 'grid_light', brightness: Brightness.light, view: PhotosView.grid));
   testWidgets('grid dark', (t) => shoot(t, 'grid_dark', brightness: Brightness.dark, view: PhotosView.grid));
+  testWidgets('viewer light', (t) => shoot(t, 'viewer_light', brightness: Brightness.light, view: PhotosView.grid, openPhoto: 2));
+  testWidgets('viewer dark', (t) => shoot(t, 'viewer_dark', brightness: Brightness.dark, view: PhotosView.grid, openPhoto: 2));
   testWidgets('graph placeholder', (t) => shoot(t, 'graph_placeholder', brightness: Brightness.light, view: PhotosView.graph));
 }

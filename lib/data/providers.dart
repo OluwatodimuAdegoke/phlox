@@ -21,3 +21,14 @@ final monthsProvider = FutureProvider<List<MonthGroup>>((ref) async {
 });
 
 final backupStatusProvider = Provider<BackupStatus>((ref) => ref.watch(backupSourceProvider).current());
+
+/// Favorite photo ids. Phase 1 keeps them in memory; phase 2 reads and
+/// writes Immich's favorite flag.
+class FavoritesNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void toggle(String id) => state = state.contains(id) ? ({...state}..remove(id)) : {...state, id};
+}
+
+final favoritesProvider = NotifierProvider<FavoritesNotifier, Set<String>>(FavoritesNotifier.new);

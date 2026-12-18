@@ -8,6 +8,7 @@ import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../viewer/photo_viewer.dart';
 import 'mosaic_layout.dart';
 
 /// The Photos grid: one bento mosaic per month, a thread down the left edge
@@ -253,14 +254,18 @@ class _Tile extends StatelessWidget {
               fit: StackFit.expand,
               children: [
                 ColoredBox(color: c.line),
-                Image(
-                  image: ResizeImage(photo.image, width: decodeW, policy: ResizeImagePolicy.fit),
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
-                  frameBuilder: (context, child, frame, sync) => AnimatedOpacity(
-                    opacity: sync || frame != null ? 1 : 0,
-                    duration: const Duration(milliseconds: 200),
-                    child: child,
+                Hero(
+                  // The "+N" tile isn't a photo you open, so it has no hero.
+                  tag: more > 0 ? Object() : heroTag(photo),
+                  child: Image(
+                    image: ResizeImage(photo.image, width: decodeW, policy: ResizeImagePolicy.fit),
+                    fit: BoxFit.cover,
+                    gaplessPlayback: true,
+                    frameBuilder: (context, child, frame, sync) => AnimatedOpacity(
+                      opacity: sync || frame != null ? 1 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: child,
+                    ),
                   ),
                 ),
                 if (more > 0) ...[

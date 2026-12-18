@@ -15,6 +15,9 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
     required this.accent,
     required this.onAccent,
     required this.switchOff,
+    required this.paper,
+    required this.paperEdge,
+    required this.dotLater,
   });
 
   /// Page background: warm paper in light mode, near-black in dark mode.
@@ -44,6 +47,17 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
   /// Track of a switch that is off.
   final Color switchOff;
 
+  /// The white border of a photo "print" in the viewer, and its outline.
+  final Color paper;
+  final Color paperEdge;
+
+  /// Dots for photos later in the day on the viewer's day thread.
+  final Color dotLater;
+
+  /// Text printed on the paper (frame number, time). Same in both modes,
+  /// since the paper is light in both.
+  static const paperText = Color(0xFF55575E);
+
   static const light = ThreadColors(
     background: Color(0xFFF7F4EF),
     ink: Color(0xFF17181B),
@@ -54,6 +68,9 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
     accent: Color(0xFFFF5A1F),
     onAccent: Color(0xFF1A0A00),
     switchOff: Color(0xFFC9C7C0),
+    paper: Color(0xFFFFFFFF),
+    paperEdge: Color(0xFFE4E2DB),
+    dotLater: Color(0xFFA9A69E),
   );
 
   static const dark = ThreadColors(
@@ -66,6 +83,9 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
     accent: Color(0xFFFF7A45),
     onAccent: Color(0xFF121212),
     switchOff: Color(0xFF3A3C42),
+    paper: Color(0xFFE9E7E1),
+    paperEdge: Color(0xFFE9E7E1),
+    dotLater: Color(0xFF55575E),
   );
 
   static ThreadColors of(BuildContext context) =>
@@ -82,6 +102,9 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
     Color? accent,
     Color? onAccent,
     Color? switchOff,
+    Color? paper,
+    Color? paperEdge,
+    Color? dotLater,
   }) {
     return ThreadColors(
       background: background ?? this.background,
@@ -93,6 +116,9 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
       accent: accent ?? this.accent,
       onAccent: onAccent ?? this.onAccent,
       switchOff: switchOff ?? this.switchOff,
+      paper: paper ?? this.paper,
+      paperEdge: paperEdge ?? this.paperEdge,
+      dotLater: dotLater ?? this.dotLater,
     );
   }
 
@@ -110,6 +136,9 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
       accent: l(accent, other.accent),
       onAccent: l(onAccent, other.onAccent),
       switchOff: l(switchOff, other.switchOff),
+      paper: l(paper, other.paper),
+      paperEdge: l(paperEdge, other.paperEdge),
+      dotLater: l(dotLater, other.dotLater),
     );
   }
 }

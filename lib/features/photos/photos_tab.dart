@@ -5,6 +5,7 @@ import '../../core/theme/thread_colors.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/providers.dart';
+import '../viewer/photo_viewer.dart';
 import 'photo_grid.dart';
 
 enum PhotosView { graph, grid }
@@ -71,7 +72,13 @@ class PhotosTab extends ConsumerWidget {
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
               child: switch (view) {
-                PhotosView.grid => const PhotoGrid(key: ValueKey('grid')),
+                PhotosView.grid => PhotoGrid(
+                    key: const ValueKey('grid'),
+                    onOpenPhoto: (photo, _) {
+                      final all = ref.read(photosProvider).value;
+                      if (all != null) openViewer(context, photo, all);
+                    },
+                  ),
                 PhotosView.graph => Center(
                     key: const ValueKey('graph'),
                     child: Text('the graph comes in step 4', style: ThreadText.mono(12, color: c.muted)),

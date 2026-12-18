@@ -1,0 +1,467 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/theme/thread_colors.dart';
+import '../../core/theme/thread_theme.dart';
+import '../../core/widgets/thread_widgets.dart';
+import '../../data/models.dart';
+import '../../data/providers.dart';
+
+/// Opens the viewer on [photo], swiping through [photos] (newest first).
+Future<void> openViewer(BuildContext context, Photo photo, List<Photo> photos) {
+  final index = max(0, photos.indexWhere((p) => p.id == photo.id));
+  return Navigator.of(context).push(PageRouteBuilder(
+    transitionDuration: const Duration(milliseconds: 280),
+    reverseTransitionDuration: const Duration(milliseconds: 220),
+    pageBuilder: (_, _, _) => PhotoViewer(photos: photos, initialIndex: index),
+    transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
+  ));
+}
+
+String heroTag(Photo p) => 'photo-${p.id}';
+
+const _weekdays = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const _months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+String _two(int n) => n.toString().padLeft(2, '0');
+String _time(DateTime t) => '${_two(t.hour)}:${_two(t.minute)}';
+
+/// "tue 16 dec · 14:02", with the year added when it isn't this year.
+String viewerDate(DateTime t, DateTime now) {
+  final year = t.year == now.year ? '' : ' ${t.year}';
+  return '${_weekdays[t.weekday - 1]} ${t.day} ${_months[t.month - 1]}$year · ${_time(t)}';
+}
+
+/// The photo viewer, "print on paper": the photo as a print with a border,
+/// frame number and time, the previous and next prints peeking in at the
+/// edges, then details, that day's photos as dots on a thread, and plain
+/// text actions.
+class PhotoViewer extends ConsumerStatefulWidget {
+  const PhotoViewer({super.key, required this.photos, required this.initialIndex});
+
+  final List<Photo> photos;
+  final int initialIndex;
+
+  @override
+  ConsumerState<PhotoViewer> createState() => _PhotoViewerState();
+}
+
+class _PhotoViewerState extends ConsumerState<PhotoViewer> {
+  late int _index = widget.initialIndex;
+  PageController? _pages;
+  double _fraction = 0;
+
+  Photo get _photo => widget.photos[_index];
+
+  PageController _controllerFor(double fraction) {
+    if (_pages == null || _fraction != fraction) {
+      final page = _pages?.hasClients == true ? _pages!.page?.round() ?? _index : _index;
+      _pages?.dispose();
+      _fraction = fraction;
+      _pages = PageController(initialPage: page, viewportFraction: fraction);
+    }
+    return _pages!;
+  }
+
+  @override
+  void dispose() {
+    _pages?.dispose();
+    super.dispose();
+  }
+
+  void _goTo(int index) {
+    _pages?.animateToPage(index, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
+  }
+
+  void _comingLater(String what) {
+    final c = ThreadColors.of(context);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: c.ink,
+        duration: const Duration(seconds: 2),
+        content: Text('$what works once Thread is connected to immich', style: ThreadText.mono(12, color: c.background)),
+      ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final now = DateTime.now();
+    final photo = _photo;
+    final favorite = ref.watch(favoritesProvider).contains(photo.id);
+
+    // Photos in the same month (for "photo 7 of 14") and the same day (dots).
+    final monthPhotos = widget.photos.where((p) => p.takenAt.year == photo.takenAt.year && p.takenAt.month == photo.takenAt.month).toList();
+    final dayPhotos = widget.photos
+        .where((p) => p.takenAt.year == photo.takenAt.year && p.takenAt.month == photo.takenAt.month && p.takenAt.day == photo.takenAt.day)
+        .toList()
+      ..sort((a, b) => a.takenAt.compareTo(b.takenAt));
+    // Counted oldest first, like frames on a roll.
+    final posInMonth = monthPhotos.length - monthPhotos.indexOf(photo);
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+        statusBarColor: Colors.transparent,
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: Scaffold(
+        backgroundColor: c.background,
+        body: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Top bar: back, date and time, more.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
+                child: Row(
+                  children: [
+                    _IconButton(
+                      label: 'back',
+                      onTap: () => Navigator.of(context).maybePop(),
+                      child: ThreadIcon(ThreadIconKind.back, color: c.ink),
+                    ),
+                    Expanded(
+                      child: Text(viewerDate(photo.takenAt, now), textAlign: TextAlign.center, style: ThreadText.mono(12, color: c.muted)),
+                    ),
+                    _IconButton(
+                      label: 'more',
+                      onTap: () => _comingLater('more'),
+                      child: ThreadIcon(ThreadIconKind.more, color: c.ink),
+                    ),
+                  ],
+                ),
+              ),
+              // The prints.
+              Expanded(
+                child: LayoutBuilder(builder: (context, box) {
+                  final printW = min(318.0, box.maxWidth - 72);
+                  final controller = _controllerFor((printW + 18) / box.maxWidth);
+                  return PageView.builder(
+                    controller: controller,
+                    itemCount: widget.photos.length,
+                    onPageChanged: (i) => setState(() => _index = i),
+                    itemBuilder: (context, i) => AnimatedBuilder(
+                      animation: controller,
+                      builder: (context, child) {
+                        // Neighbors sit a little lower and smaller, like prints on a table.
+                        final page = controller.position.haveDimensions ? controller.page ?? _index.toDouble() : _index.toDouble();
+                        final d = min(1.0, (page - i).abs());
+                        return Transform.translate(
+                          offset: Offset(0, 12 * d),
+                          child: Transform.scale(scale: 1 - 0.04 * d, child: child),
+                        );
+                      },
+                      // Prints rest on the bottom of their area, so the details always
+                      // sit right under them; wide photos leave room above instead.
+                      child: Align(
+                        alignment: Alignment.bottomCenter,
+                        child: _Print(
+                          photo: widget.photos[i],
+                          frame: widget.photos.length - i,
+                          maxWidth: printW,
+                          maxHeight: box.maxHeight - 24,
+                          onTap: () => _openFull(widget.photos[i]),
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ),
+              // Cluster link and camera details.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(36, 10, 36, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      button: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => _comingLater('opening the cluster'), // graph cluster, step 4
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 36),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 9,
+                                height: 9,
+                                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: c.ink, width: 1.5)),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  '${MonthGroup(year: photo.takenAt.year, month: photo.takenAt.month, photos: const []).label(now)} · photo $posInMonth of ${monthPhotos.length} ›',
+                                  style: ThreadText.sans(16, color: c.ink),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(photo.detailsLine, style: ThreadText.mono(11, color: c.muted).copyWith(height: 1.5)),
+                  ],
+                ),
+              ),
+              // That day's photos as dots on a thread.
+              Padding(
+                padding: const EdgeInsets.fromLTRB(36, 22, 36, 22),
+                child: _DayThread(
+                  photos: dayPhotos,
+                  current: photo,
+                  onPick: (p) => _goTo(widget.photos.indexOf(p)),
+                ),
+              ),
+              _Actions(
+                favorite: favorite,
+                onFavorite: () => ref.read(favoritesProvider.notifier).toggle(photo.id),
+                onOther: _comingLater,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openFull(Photo photo) {
+    Navigator.of(context).push(PageRouteBuilder(
+      opaque: false,
+      transitionDuration: const Duration(milliseconds: 240),
+      reverseTransitionDuration: const Duration(milliseconds: 200),
+      pageBuilder: (_, _, _) => _FullPhoto(photo: photo),
+      transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
+    ));
+  }
+}
+
+class _IconButton extends StatelessWidget {
+  const _IconButton({required this.label, required this.onTap, required this.child});
+
+  final String label;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(width: 48, height: 48, child: Center(child: child)),
+      ),
+    );
+  }
+}
+
+/// One photo as a print: paper border, photo, then a strip with the frame
+/// number and time. Sized to the photo's shape so nothing is cropped.
+class _Print extends StatelessWidget {
+  const _Print({required this.photo, required this.frame, required this.maxWidth, required this.maxHeight, required this.onTap});
+
+  final Photo photo;
+  final int frame;
+  final double maxWidth;
+  final double maxHeight;
+  final VoidCallback onTap;
+
+  static const _pad = 10.0;
+  static const _strip = 40.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    final maxPhotoW = maxWidth - 2 * _pad;
+    final maxPhotoH = max(80.0, maxHeight - _pad - _strip);
+    var w = maxPhotoW;
+    var h = w / photo.aspectRatio;
+    if (h > maxPhotoH) {
+      h = maxPhotoH;
+      w = h * photo.aspectRatio;
+    }
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return Semantics(
+      image: true,
+      label: 'photo, ${viewerDate(photo.takenAt, DateTime.now())}',
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: w + 2 * _pad,
+          padding: const EdgeInsets.fromLTRB(_pad, _pad, _pad, 0),
+          decoration: BoxDecoration(color: c.paper, border: Border.all(color: c.paperEdge)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Hero(
+                tag: heroTag(photo),
+                child: Image(
+                  image: ResizeImage(photo.image, width: (w * dpr).round(), policy: ResizeImagePolicy.fit),
+                  width: w,
+                  height: h,
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                ),
+              ),
+              SizedBox(
+                height: _strip,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(frame.toString().padLeft(4, '0'), style: ThreadText.mono(11, color: ThreadColors.paperText)),
+                    Text(_time(photo.takenAt), style: ThreadText.mono(11, color: ThreadColors.paperText)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The day's photos, oldest on the left. The current one is a big knot;
+/// earlier ones are small ink dots, later ones small faint dots.
+class _DayThread extends StatelessWidget {
+  const _DayThread({required this.photos, required this.current, required this.onPick});
+
+  final List<Photo> photos;
+  final Photo current;
+  final ValueChanged<Photo> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    final ci = photos.indexOf(current);
+    return SizedBox(
+      height: 24,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned(left: 0, right: 0, top: 11.5, height: 1, child: ColoredBox(color: c.thread)),
+          Row(
+            mainAxisAlignment: photos.length == 1 ? MainAxisAlignment.center : MainAxisAlignment.spaceBetween,
+            children: [
+              for (var i = 0; i < photos.length; i++)
+                Semantics(
+                  button: true,
+                  label: 'photo ${i + 1} of ${photos.length} that day',
+                  selected: i == ci,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onPick(photos[i]),
+                    child: SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: Center(
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          width: i == ci ? 11 : 5,
+                          height: i == ci ? 11 : 5,
+                          decoration: BoxDecoration(shape: BoxShape.circle, color: i <= ci ? c.ink : c.dotLater),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Actions extends StatelessWidget {
+  const _Actions({required this.favorite, required this.onFavorite, required this.onOther});
+
+  final bool favorite;
+  final VoidCallback onFavorite;
+  final ValueChanged<String> onOther;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    Widget action(String label, VoidCallback onTap, {Widget? icon, bool active = false}) => Semantics(
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) ...[icon, const SizedBox(width: 6)],
+                  Text(label, style: ThreadText.sans(14, color: active ? c.ink : c.muted)),
+                ],
+              ),
+            ),
+          ),
+        );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              action(
+                'favorite',
+                onFavorite,
+                active: favorite,
+                icon: ThreadIcon(favorite ? ThreadIconKind.heartFilled : ThreadIconKind.heart, size: 16, color: favorite ? c.accent : c.muted),
+              ),
+              action('share', () => onOther('share')),
+              action('album', () => onOther('adding to an album')),
+              action('save', () => onOther('save')),
+              action('delete', () => onOther('delete')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tap a print to see the photo edge to edge, with pinch to zoom.
+class _FullPhoto extends StatelessWidget {
+  const _FullPhoto({required this.photo});
+
+  final Photo photo;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light.copyWith(statusBarColor: Colors.transparent, systemNavigationBarColor: Colors.transparent),
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: GestureDetector(
+          onTap: () => Navigator.of(context).maybePop(),
+          child: InteractiveViewer(
+            maxScale: 5,
+            child: Center(
+              child: Hero(tag: heroTag(photo), child: Image(image: photo.image, fit: BoxFit.contain)),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

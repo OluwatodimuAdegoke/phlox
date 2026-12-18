@@ -302,3 +302,63 @@ class PageTitle extends StatelessWidget {
     );
   }
 }
+
+enum ThreadIconKind { back, more, heart, heartFilled }
+
+/// Thin line icons from the designs (24-unit grid, 1.6 stroke), drawn
+/// directly so they match the type instead of a stock icon font.
+class ThreadIcon extends StatelessWidget {
+  const ThreadIcon(this.kind, {super.key, this.color, this.size = 22});
+
+  final ThreadIconKind kind;
+  final Color? color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(size: Size.square(size), painter: _IconPainter(kind, color ?? ThreadColors.of(context).ink));
+  }
+}
+
+class _IconPainter extends CustomPainter {
+  _IconPainter(this.kind, this.color);
+
+  final ThreadIconKind kind;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width / 24;
+    canvas.scale(s);
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.6
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    switch (kind) {
+      case ThreadIconKind.back:
+        canvas.drawPath(Path()..moveTo(15, 5)..lineTo(8, 12)..lineTo(15, 19), stroke);
+      case ThreadIconKind.more:
+        final fill = Paint()..color = color;
+        for (final x in [5.0, 12.0, 19.0]) {
+          canvas.drawCircle(Offset(x, 12), 1.6, fill);
+        }
+      case ThreadIconKind.heart:
+      case ThreadIconKind.heartFilled:
+        // M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z
+        final heart = Path()
+          ..moveTo(12, 20)
+          ..cubicTo(12, 20, 5, 15.6, 5, 10)
+          ..arcToPoint(const Offset(12, 7.4), radius: const Radius.circular(4))
+          ..arcToPoint(const Offset(19, 10), radius: const Radius.circular(4))
+          ..cubicTo(19, 15.6, 12, 20, 12, 20)
+          ..close();
+        if (kind == ThreadIconKind.heartFilled) canvas.drawPath(heart, Paint()..color = color);
+        canvas.drawPath(heart, stroke);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_IconPainter old) => old.kind != kind || old.color != color;
+}
