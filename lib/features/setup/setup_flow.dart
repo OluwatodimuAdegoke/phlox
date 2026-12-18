@@ -1,0 +1,493 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/theme/thread_colors.dart';
+import '../../core/theme/thread_theme.dart';
+import '../../core/widgets/thread_widgets.dart';
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../../data/settings/settings.dart';
+import '../backup/backup_screen.dart';
+
+/// First-time setup: four steps shown as knots on a thread
+/// (server, sign in, permissions, folders).
+class SetupFlow extends ConsumerStatefulWidget {
+  const SetupFlow({super.key, this.startAt = 0});
+
+  /// For previews and tests.
+  final int startAt;
+
+  @override
+  ConsumerState<SetupFlow> createState() => _SetupFlowState();
+}
+
+class _SetupFlowState extends ConsumerState<SetupFlow> {
+  static const steps = ['server', 'sign in', 'permissions', 'folders'];
+
+  late int _step = widget.startAt;
+  late final TextEditingController _home;
+  late final TextEditingController _away;
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final s = ref.read(settingsProvider);
+    _home = TextEditingController(text: s.homeAddress);
+    _away = TextEditingController(text: s.awayAddress);
+  }
+
+  @override
+  void dispose() {
+    for (final t in [_home, _away, _email, _password]) {
+      t.dispose();
+    }
+    super.dispose();
+  }
+
+  void _next() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    if (_step == 0) {
+      ref.read(settingsProvider.notifier).update((s) => s.copyWith(homeAddress: _home.text.trim(), awayAddress: _away.text.trim()));
+    }
+    if (_step < steps.length - 1) {
+      setState(() => _step++);
+    } else {
+      ref.read(settingsProvider.notifier).update((s) => s.copyWith(setupDone: true));
+    }
+  }
+
+  void _back() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _step--);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return PopScope(
+      canPop: _step == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent),
+        child: Scaffold(
+          backgroundColor: c.background,
+          body: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  SizedBox(
+                    height: 44,
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: _step == 0
+                          ? null
+                          : Semantics(
+                              button: true,
+                              label: 'back',
+                              excludeSemantics: true,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _back,
+                                child: const SizedBox(width: 44, height: 44, child: Align(alignment: Alignment.centerLeft, child: ThreadIcon(ThreadIconKind.back))),
+                              ),
+                            ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _StepThread(steps: steps, current: _step),
+                  Expanded(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: KeyedSubtree(
+                        key: ValueKey(_step),
+                        child: switch (_step) {
+                          0 => _ServerStep(home: _home, away: _away, onNext: _next),
+                          1 => _SignInStep(email: _email, password: _password, onNext: _next),
+                          2 => _PermissionsStep(onNext: _next),
+                          _ => _FoldersStep(onNext: _next),
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The four knots: done and current ones filled orange, later ones hollow.
+class _StepThread extends StatelessWidget {
+  const _StepThread({required this.steps, required this.current});
+
+  final List<String> steps;
+  final int current;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    return Semantics(
+      label: 'step ${current + 1} of ${steps.length}, ${steps[current]}',
+      excludeSemantics: true,
+      child: SizedBox(
+        height: 44,
+        child: Stack(
+          children: [
+            Positioned(left: 6, right: 6, top: 6, child: SizedBox(height: 1, child: ColoredBox(color: c.thread))),
+            Positioned(
+              left: 6,
+              right: 6,
+              top: 6,
+              child: FractionallySizedBox(
+                alignment: Alignment.centerLeft,
+                widthFactor: current / (steps.length - 1),
+                child: SizedBox(height: 1, child: ColoredBox(color: c.accent)),
+              ),
+            ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < steps.length; i++)
+                  Column(
+                    crossAxisAlignment: i == 0
+                        ? CrossAxisAlignment.start
+                        : i == steps.length - 1
+                            ? CrossAxisAlignment.end
+                            : CrossAxisAlignment.center,
+                    children: [
+                      Container(
+                        width: 13,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: i <= current ? c.accent : c.background,
+                          border: i <= current ? null : Border.all(color: c.dotLater, width: 1.5),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(steps[i], style: ThreadText.mono(11, color: i == current ? c.ink : c.muted)),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Shared layout of a step: number, big title, text, fields, and the
+/// continue button pinned to the bottom.
+class _StepPage extends StatelessWidget {
+  const _StepPage({required this.number, required this.title, required this.body, required this.children, required this.button});
+
+  final int number;
+  final String title;
+  final String body;
+  final List<Widget> children;
+  final Widget button;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ListView(
+            padding: EdgeInsets.zero,
+            children: [
+              const SizedBox(height: 28),
+              Text('step $number of 4', style: ThreadText.mono(11, color: c.muted)),
+              const SizedBox(height: 8),
+              Semantics(
+                header: true,
+                child: Text(title, style: ThreadText.sans(34, weight: FontWeight.w500, color: c.ink, letterSpacing: -0.68).copyWith(height: 1.15)),
+              ),
+              const SizedBox(height: 12),
+              Text(body, style: ThreadText.sans(15, color: dark(context) ? c.muted : ThreadColors.paperText).copyWith(height: 1.5)),
+              ...children,
+              const SizedBox(height: 20),
+            ],
+          ),
+        ),
+        button,
+      ],
+    );
+  }
+
+  static bool dark(BuildContext context) => Theme.of(context).brightness == Brightness.dark;
+}
+
+class _FieldLabel extends StatelessWidget {
+  const _FieldLabel(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 22),
+        child: Text(text, style: ThreadText.sans(15, weight: FontWeight.w500, color: ThreadColors.of(context).ink)),
+      );
+}
+
+class _Hint extends StatelessWidget {
+  const _Hint(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(text, style: ThreadText.mono(11, color: ThreadColors.of(context).muted)),
+      );
+}
+
+class _ServerStep extends ConsumerStatefulWidget {
+  const _ServerStep({required this.home, required this.away, required this.onNext});
+
+  final TextEditingController home;
+  final TextEditingController away;
+  final VoidCallback onNext;
+
+  @override
+  ConsumerState<_ServerStep> createState() => _ServerStepState();
+}
+
+class _ServerStepState extends ConsumerState<_ServerStep> {
+  ServerCheck? _homeCheck;
+  ServerCheck? _awayCheck;
+  var _busy = false;
+
+  Future<void> _test() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _busy = true);
+    final server = ref.read(serverSourceProvider);
+    final checks = await Future.wait([server.check(widget.home.text), server.check(widget.away.text)]);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _homeCheck = checks[0];
+      _awayCheck = checks[1];
+    });
+  }
+
+  String _line(String where, ServerCheck c) => c.ok ? '$where · immich ${c.version} · ${c.millis} ms' : '$where · ${c.error}';
+
+  @override
+  Widget build(BuildContext context) {
+    // At least one address must answer before going on.
+    final reachable = (_homeCheck?.ok ?? false) || (_awayCheck?.ok ?? false);
+    return _StepPage(
+      number: 1,
+      title: 'connect to your server',
+      body: 'Your photos stay on your Pi. Add both addresses so backup works at home and away.',
+      button: PrimaryButton(label: 'continue', onTap: reachable ? widget.onNext : null),
+      children: [
+        const _FieldLabel('home address'),
+        LineField(controller: widget.home, mono: true, keyboardType: TextInputType.url, hint: 'http://byte.local:2283', label: 'home address'),
+        const _Hint('used on your home wi-fi'),
+        const _FieldLabel('away address'),
+        LineField(controller: widget.away, mono: true, keyboardType: TextInputType.url, hint: 'http://byte:2283', label: 'away address', onSubmitted: (_) => _test()),
+        const _Hint('your tailscale address · tailscale must be on'),
+        const SizedBox(height: 18),
+        Align(alignment: Alignment.centerLeft, child: OutlineButton(label: 'test both', expand: false, busy: _busy, onTap: _test)),
+        if (_homeCheck != null) ...[
+          const SizedBox(height: 12),
+          StatusLine(text: _line('home', _homeCheck!), ok: _homeCheck!.ok),
+          const SizedBox(height: 6),
+          StatusLine(text: _line('away', _awayCheck!), ok: _awayCheck!.ok),
+        ],
+      ],
+    );
+  }
+}
+
+class _SignInStep extends ConsumerStatefulWidget {
+  const _SignInStep({required this.email, required this.password, required this.onNext});
+
+  final TextEditingController email;
+  final TextEditingController password;
+  final VoidCallback onNext;
+
+  @override
+  ConsumerState<_SignInStep> createState() => _SignInStepState();
+}
+
+class _SignInStepState extends ConsumerState<_SignInStep> {
+  String? _error;
+  var _busy = false;
+
+  Future<void> _signIn() async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _busy = true);
+    final error = await ref.read(serverSourceProvider).signIn(widget.email.text.trim(), widget.password.text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = error;
+    });
+    if (error == null) widget.onNext();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return _StepPage(
+      number: 2,
+      title: 'sign in to immich',
+      body: 'Use your Immich account. Thread keeps an api key on this phone, never your password.',
+      button: PrimaryButton(label: 'sign in', busy: _busy, onTap: _signIn),
+      children: [
+        const _FieldLabel('email'),
+        LineField(controller: widget.email, keyboardType: TextInputType.emailAddress, hint: 'you@example.com', label: 'email'),
+        const _FieldLabel('password'),
+        LineField(controller: widget.password, obscure: true, label: 'password', onSubmitted: (_) => _signIn()),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          StatusLine(text: _error!, ok: false),
+        ],
+      ],
+    );
+  }
+}
+
+class _PermissionsStep extends StatefulWidget {
+  const _PermissionsStep({required this.onNext});
+
+  final VoidCallback onNext;
+
+  @override
+  State<_PermissionsStep> createState() => _PermissionsStepState();
+}
+
+class _PermissionsStepState extends State<_PermissionsStep> {
+  /// Phase 1 only pretends; phase 2 asks Android for real.
+  final _allowed = <String>{};
+
+  static const _items = [
+    ('photos', 'photos and videos', 'needed to back them up'),
+    ('notifications', 'notifications', 'shows backup progress'),
+    ('background', 'run in the background', 'so Android doesn\'t stop a backup halfway'),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    return _StepPage(
+      number: 3,
+      title: 'let thread back up',
+      body: 'Android asks for each of these. Only photos and videos is required.',
+      button: PrimaryButton(label: 'continue', onTap: _allowed.contains('photos') ? widget.onNext : null),
+      children: [
+        const SizedBox(height: 18),
+        Stack(
+          children: [
+            Positioned(left: 5, top: 0, bottom: 0, child: SizedBox(width: 1, child: ColoredBox(color: c.thread))),
+            Column(
+              children: [
+                for (final (id, name, why) in _items)
+                  Row(
+                    children: [
+                      SizedBox(width: 26, child: Align(alignment: Alignment.centerLeft, child: Knot(size: 11, color: _allowed.contains(id) ? c.accent : c.dotLater))),
+                      Expanded(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 62),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(name, style: ThreadText.sans(15, color: c.ink)),
+                                      const SizedBox(height: 2),
+                                      Text(why, style: ThreadText.mono(11, color: c.muted)),
+                                    ],
+                                  ),
+                                ),
+                                _allowed.contains(id)
+                                    ? Text('allowed', style: ThreadText.mono(12, color: c.accent))
+                                    : Semantics(
+                                        button: true,
+                                        label: 'allow $name',
+                                        excludeSemantics: true,
+                                        child: GestureDetector(
+                                          behavior: HitTestBehavior.opaque,
+                                          onTap: () => setState(() => _allowed.add(id)),
+                                          child: SizedBox(
+                                            height: 44,
+                                            child: Padding(
+                                              padding: const EdgeInsets.only(left: 12),
+                                              child: Center(child: Text('allow', style: ThreadText.mono(12, color: c.ink))),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _FoldersStep extends ConsumerWidget {
+  const _FoldersStep({required this.onNext});
+
+  final VoidCallback onNext;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider);
+    final folders = ref.watch(backupStatusProvider).folders;
+    void set(AppSettings Function(AppSettings s) change) => ref.read(settingsProvider.notifier).update(change);
+    return _StepPage(
+      number: 4,
+      title: 'pick folders to back up',
+      body: 'New photos in these folders upload on their own. You can change this later in backup.',
+      button: PrimaryButton(label: 'start backup', onTap: onNext),
+      children: [
+        const SizedBox(height: 14),
+        for (final f in folders)
+          SettingRow(
+            title: f.name,
+            subtitle: thousands(f.count),
+            trailing: ThreadSwitch(
+              label: 'back up ${f.name}',
+              value: !s.foldersOff.contains(f.id),
+              onChanged: (on) => set((s) => s.copyWith(foldersOff: on ? ({...s.foldersOff}..remove(f.id)) : {...s.foldersOff, f.id})),
+            ),
+          ),
+        const SizedBox(height: 10),
+        SettingRow(
+          title: 'photos already on the phone',
+          trailing: ThreadSwitch(label: 'back up photos already on the phone', value: s.backupExisting, onChanged: (on) => set((s) => s.copyWith(backupExisting: on))),
+        ),
+        const _Hint('off: only photos taken from now on'),
+      ],
+    );
+  }
+}

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/providers.dart';
+import '../backup/backup_screen.dart';
+import '../settings/settings_screen.dart';
 
 /// The top of the Photos and Library tabs: the title, settings, and the
 /// backup line under it.
@@ -27,7 +29,7 @@ class TabHeader extends ConsumerWidget {
                 label: 'settings',
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
-                  onTap: () {}, // settings screen comes in step 6
+                  onTap: () => openSettings(context),
                   child: const SizedBox(width: 48, height: 48, child: Center(child: SettingsIcon())),
                 ),
               ),
@@ -40,7 +42,7 @@ class TabHeader extends ConsumerWidget {
             progress: backup.progress,
             label: backup.label,
             trailing: backup.network,
-            onTap: () {}, // backup screen comes in step 6
+            onTap: () => openBackup(context),
           ),
         ),
       ],

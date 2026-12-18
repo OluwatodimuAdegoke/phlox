@@ -152,13 +152,15 @@ Changed 2026-12-18: UI first with sample data, then the backend. The official Im
 
 Done: project setup (Flutter, Android SDK, private GitHub repo, signing key).
 
-Phase 1, UI with sample data (bundled stock photos, removed in phase 2):
+Phase 1, UI with sample data (bundled stock photos, removed in phase 2). All done 2026-12-18:
 1. Theme and shared pieces: Tangerine colors, Geist fonts, text tabs, thread line, switches
 2. Photos grid (bento mosaic), light and dark
 3. Photo viewer
-4. Graph with a fake graph of about 100 photos: clusters and zooming
-5. Library and Search (done 2026-12-18)
-6. Backup, Settings and first-time setup screens
+4. Graph, Obsidian-style: live physics, drag, tap a cluster to light it up (big clusters light only their 30 nearest links), zoom into photo thumbnails. The Pi helper sends clusters and similarity links; the phone does the layout.
+5. Library and Search
+6. Backup, Settings and first-time setup (server, sign in, permissions, folders). Settings and the last Photos view are saved on the phone.
+
+What phase 1 only pretends (each sits behind an interface in lib/data/repositories.dart, swapped in phase 2): photos, albums and lists, search, the graph, backup progress, server checks and sign-in, Android permissions, pause/retry, favorites, new album, sharing, deleting.
 
 Phase 2, backend:
 7. Immich connection, address switching, real login in setup

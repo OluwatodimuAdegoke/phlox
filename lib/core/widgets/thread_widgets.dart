@@ -382,3 +382,236 @@ void showComingLater(BuildContext context, String what) {
       content: Text('$what works once Thread is connected to immich', style: ThreadText.mono(12, color: c.background)),
     ));
 }
+
+/// Top of a pushed screen: back arrow and a smaller title ("backup").
+class SubpageHeader extends StatelessWidget {
+  const SubpageHeader(this.title, {super.key});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
+      child: Row(
+        children: [
+          Semantics(
+            button: true,
+            label: 'back',
+            excludeSemantics: true,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => Navigator.of(context).maybePop(),
+              child: const SizedBox(width: 44, height: 44, child: Center(child: ThreadIcon(ThreadIconKind.back))),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Semantics(header: true, child: Text(title, style: ThreadText.sans(22, weight: FontWeight.w500, color: c.ink))),
+        ],
+      ),
+    );
+  }
+}
+
+/// A small gray label above a group of rows ("server", "backup").
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key, this.top = 22});
+
+  final String text;
+  final double top;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(top: top, bottom: 2),
+      child: Semantics(header: true, child: Text(text, style: ThreadText.mono(11, color: ThreadColors.of(context).muted))),
+    );
+  }
+}
+
+/// A settings row: a name on the left and a value, switch or button on
+/// the right, with a hairline under it. Tappable when [onTap] is given.
+class SettingRow extends StatelessWidget {
+  const SettingRow({super.key, required this.title, this.titleColor, this.subtitle, this.value, this.valueColor, this.trailing, this.onTap, this.chevron = false});
+
+  final String title;
+  final Color? titleColor;
+
+  /// Mono note after the title ("1,982").
+  final String? subtitle;
+  final String? value;
+  final Color? valueColor;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  /// Adds " ›" after the value, for rows that open something.
+  final bool chevron;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    final row = DecoratedBox(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(text: title),
+                  if (subtitle != null) TextSpan(text: '  $subtitle', style: ThreadText.mono(11, color: c.muted)),
+                ]),
+                style: ThreadText.sans(15, color: titleColor ?? c.ink),
+              ),
+            ),
+            if (value != null)
+              Padding(
+                padding: const EdgeInsets.only(left: 12),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 210),
+                  child: Text(
+                    chevron ? '$value ›' : value!,
+                    textAlign: TextAlign.right,
+                    overflow: TextOverflow.ellipsis,
+                    style: ThreadText.mono(12, color: valueColor ?? c.muted),
+                  ),
+                ),
+              ),
+            ?trailing,
+          ],
+        ),
+      ),
+    );
+    if (onTap == null) return row;
+    return Semantics(
+      button: true,
+      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: row),
+    );
+  }
+}
+
+/// Full-width outlined button ("pause backup", "test both").
+class OutlineButton extends StatelessWidget {
+  const OutlineButton({super.key, required this.label, required this.onTap, this.expand = true, this.busy = false});
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool expand;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: busy ? null : onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 46),
+          width: expand ? double.infinity : null,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(border: Border.all(color: onTap == null ? c.line : c.ink), borderRadius: BorderRadius.circular(12)),
+          alignment: Alignment.center,
+          child: Text(busy ? '$label…' : label, style: ThreadText.sans(15, color: onTap == null ? c.muted : c.ink)),
+        ),
+      ),
+    );
+  }
+}
+
+/// The big filled button at the bottom of a setup step ("continue").
+class PrimaryButton extends StatelessWidget {
+  const PrimaryButton({super.key, required this.label, required this.onTap, this.busy = false});
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool busy;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    final on = onTap != null && !busy;
+    return Semantics(
+      button: true,
+      enabled: on,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: on ? onTap : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          height: 54,
+          decoration: BoxDecoration(color: on ? c.ink : c.line, borderRadius: BorderRadius.circular(14)),
+          alignment: Alignment.center,
+          child: Text(busy ? '$label…' : label, style: ThreadText.sans(16, weight: FontWeight.w500, color: on ? c.background : c.muted)),
+        ),
+      ),
+    );
+  }
+}
+
+/// A text field with a single line under it, as in the designs.
+class LineField extends StatelessWidget {
+  const LineField({super.key, required this.controller, this.hint, this.mono = false, this.obscure = false, this.keyboardType, this.onSubmitted, this.autofocus = false, this.label});
+
+  final TextEditingController controller;
+  final String? hint;
+  final bool mono;
+  final bool obscure;
+  final TextInputType? keyboardType;
+  final ValueChanged<String>? onSubmitted;
+  final bool autofocus;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    final style = mono ? ThreadText.mono(15, color: c.ink) : ThreadText.sans(17, color: c.ink);
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.ink, width: 1.5))),
+      child: TextField(
+        controller: controller,
+        obscureText: obscure,
+        autofocus: autofocus,
+        autocorrect: false,
+        enableSuggestions: !obscure && !mono,
+        keyboardType: keyboardType,
+        onSubmitted: onSubmitted,
+        cursorColor: c.accent,
+        style: style,
+        decoration: InputDecoration(
+          border: InputBorder.none,
+          isCollapsed: true,
+          contentPadding: const EdgeInsets.symmetric(vertical: 14),
+          hintText: hint,
+          labelText: null,
+          semanticCounterText: label,
+          hintStyle: style.copyWith(color: c.dotLater),
+        ),
+      ),
+    );
+  }
+}
+
+/// A small status dot and mono text ("connected at home · immich 3.4.2").
+class StatusLine extends StatelessWidget {
+  const StatusLine({super.key, required this.text, required this.ok});
+
+  final String text;
+  final bool ok;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    return Row(
+      children: [
+        Knot(size: 8, color: ok ? c.accent : c.danger),
+        const SizedBox(width: 8),
+        Flexible(child: Text(text, style: ThreadText.mono(12, color: ok ? c.ink : c.danger))),
+      ],
+    );
+  }
+}

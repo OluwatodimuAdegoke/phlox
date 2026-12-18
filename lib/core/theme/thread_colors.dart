@@ -18,6 +18,7 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
     required this.paper,
     required this.paperEdge,
     required this.dotLater,
+    required this.danger,
   });
 
   /// Page background: warm paper in light mode, near-black in dark mode.
@@ -54,6 +55,9 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
   /// Dots for photos later in the day on the viewer's day thread.
   final Color dotLater;
 
+  /// Failures and destructive actions ("2 failed", "sign out").
+  final Color danger;
+
   /// Text printed on the paper (frame number, time). Same in both modes,
   /// since the paper is light in both.
   static const paperText = Color(0xFF55575E);
@@ -71,6 +75,7 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
     paper: Color(0xFFFFFFFF),
     paperEdge: Color(0xFFE4E2DB),
     dotLater: Color(0xFFA9A69E),
+    danger: Color(0xFFB42318),
   );
 
   static const dark = ThreadColors(
@@ -86,6 +91,7 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
     paper: Color(0xFFE9E7E1),
     paperEdge: Color(0xFFE9E7E1),
     dotLater: Color(0xFF55575E),
+    danger: Color(0xFFF97066),
   );
 
   static ThreadColors of(BuildContext context) =>
@@ -105,6 +111,7 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
     Color? paper,
     Color? paperEdge,
     Color? dotLater,
+    Color? danger,
   }) {
     return ThreadColors(
       background: background ?? this.background,
@@ -119,6 +126,7 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
       paper: paper ?? this.paper,
       paperEdge: paperEdge ?? this.paperEdge,
       dotLater: dotLater ?? this.dotLater,
+      danger: danger ?? this.danger,
     );
   }
 
@@ -139,6 +147,7 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
       paper: l(paper, other.paper),
       paperEdge: l(paperEdge, other.paperEdge),
       dotLater: l(dotLater, other.dotLater),
+      danger: l(danger, other.danger),
     );
   }
 }

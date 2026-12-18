@@ -58,6 +58,58 @@ class SampleLibrary implements PhotoLibrary {
 
 /// Phase 1 only: a backup that looks like it's partway through.
 class SampleBackup implements BackupSource {
+  SampleBackup({this.uploading});
+
+  /// The photo shown as uploading now.
+  final Photo? uploading;
+
   @override
-  BackupStatus current() => const BackupStatus(done: 31, total: 43, network: 'wi-fi', running: true);
+  BackupStatus current() => BackupStatus(
+        done: 31,
+        total: 43,
+        network: 'wi-fi',
+        running: true,
+        uploading: uploading,
+        uploadProgress: 0.68,
+        nextPhotos: 9,
+        failed: 2,
+        failReason: 'server timed out',
+        doneToday: 31,
+        onServer: 36,
+        phoneOnly: 12,
+        lastFinished: DateTime(2026, 12, 17, 14, 2),
+        folders: const [
+          BackupFolder(id: 'camera', name: 'camera', count: 41),
+          BackupFolder(id: 'screenshots', name: 'screenshots', count: 4),
+          BackupFolder(id: 'whatsapp', name: 'whatsapp images', count: 3),
+          BackupFolder(id: 'downloads', name: 'downloads', count: 0),
+        ],
+      );
+}
+
+/// Phase 1 only: a server that answers like the Pi does.
+class SampleServer implements ServerSource {
+  @override
+  Future<ServerCheck> check(String address) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    final a = address.trim();
+    if (!(a.startsWith('http://') || a.startsWith('https://')) || a.length < 12) {
+      return const ServerCheck(ok: false, error: 'not an address');
+    }
+    return ServerCheck(ok: true, version: version, millis: a.contains('local') || a.contains('192.168') || a.contains('10.') ? 12 : 84);
+  }
+
+  @override
+  Future<String?> signIn(String email, String password) async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    if (!email.contains('@')) return 'that email doesn\'t look right';
+    if (password.isEmpty) return 'enter your password';
+    return null;
+  }
+
+  @override
+  String get version => '3.4.2';
+
+  @override
+  bool get helperRunning => true;
 }

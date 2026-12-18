@@ -95,7 +95,25 @@ class MonthGroup {
 
 /// What the backup is doing right now.
 class BackupStatus {
-  const BackupStatus({required this.done, required this.total, required this.network, required this.running});
+  const BackupStatus({
+    required this.done,
+    required this.total,
+    required this.network,
+    required this.running,
+    this.place = 'home',
+    this.route = 'pi local address',
+    this.uploading,
+    this.uploadProgress = 0,
+    this.nextPhotos = 0,
+    this.nextVideos = 0,
+    this.failed = 0,
+    this.failReason = '',
+    this.doneToday = 0,
+    this.onServer = 0,
+    this.phoneOnly = 0,
+    this.lastFinished,
+    this.folders = const [],
+  });
 
   final int done;
   final int total;
@@ -104,9 +122,68 @@ class BackupStatus {
   final String network;
   final bool running;
 
+  /// "home" or "away", and how the Pi is reached.
+  final String place;
+  final String route;
+
+  /// The photo uploading now, and how far along it is (0 to 1).
+  final Photo? uploading;
+  final double uploadProgress;
+
+  final int nextPhotos;
+  final int nextVideos;
+  final int failed;
+  final String failReason;
+  final int doneToday;
+  final int onServer;
+  final int phoneOnly;
+  final DateTime? lastFinished;
+
+  /// Phone folders that can be backed up.
+  final List<BackupFolder> folders;
+
   double get progress => total == 0 ? 1 : done / total;
 
   String get label => running ? 'backing up · $done of $total' : (done >= total ? 'all backed up' : 'paused · $done of $total');
+
+  BackupStatus copyWith({bool? running, int? failed, int? nextPhotos}) => BackupStatus(
+        done: done,
+        total: total,
+        network: network,
+        running: running ?? this.running,
+        place: place,
+        route: route,
+        uploading: uploading,
+        uploadProgress: uploadProgress,
+        nextPhotos: nextPhotos ?? this.nextPhotos,
+        nextVideos: nextVideos,
+        failed: failed ?? this.failed,
+        failReason: failReason,
+        doneToday: doneToday,
+        onServer: onServer,
+        phoneOnly: phoneOnly,
+        lastFinished: lastFinished,
+        folders: folders,
+      );
+}
+
+/// A folder on the phone ("camera", "screenshots") and how many photos it has.
+class BackupFolder {
+  const BackupFolder({required this.id, required this.name, required this.count});
+
+  final String id;
+  final String name;
+  final int count;
+}
+
+/// The result of trying a server address.
+class ServerCheck {
+  const ServerCheck({required this.ok, this.version, this.millis, this.error});
+
+  final bool ok;
+  final String? version;
+  final int? millis;
+  final String? error;
 }
 
 /// An album: a name and its photos, newest first.

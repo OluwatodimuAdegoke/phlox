@@ -12,6 +12,7 @@ import 'sample/sample_search.dart';
 /// the providers below them.
 final photoLibraryProvider = Provider<PhotoLibrary>((ref) => SampleLibrary());
 final backupSourceProvider = Provider<BackupSource>((ref) => SampleBackup());
+final serverSourceProvider = Provider<ServerSource>((ref) => SampleServer());
 final graphSourceProvider = Provider<GraphSource>((ref) => SampleGraph());
 final collectionsSourceProvider = Provider<CollectionsSource>((ref) => SampleCollections());
 final searchSourceProvider = Provider<SearchSource>((ref) => SampleSearch());
@@ -33,7 +34,44 @@ final graphProvider = FutureProvider<PhotoGraph>((ref) async {
   return ref.watch(graphSourceProvider).load(photos);
 });
 
-final backupStatusProvider = Provider<BackupStatus>((ref) => ref.watch(backupSourceProvider).current());
+/// The backup: progress, queue and folders. Pause, resume and retry
+/// only change it in memory in phase 1; phase 2 tells the uploader.
+class BackupNotifier extends Notifier<BackupStatus> {
+  @override
+  BackupStatus build() {
+    final s = ref.watch(backupSourceProvider).current();
+    // The newest photo stands in for the one uploading now.
+    final photos = ref.watch(photosProvider).value;
+    if (s.uploading != null || photos == null || photos.isEmpty) return s;
+    return BackupStatus(
+      done: s.done,
+      total: s.total,
+      network: s.network,
+      running: s.running,
+      place: s.place,
+      route: s.route,
+      uploading: photos.first,
+      uploadProgress: s.uploadProgress,
+      nextPhotos: s.nextPhotos,
+      nextVideos: s.nextVideos,
+      failed: s.failed,
+      failReason: s.failReason,
+      doneToday: s.doneToday,
+      onServer: s.onServer,
+      phoneOnly: s.phoneOnly,
+      lastFinished: s.lastFinished,
+      folders: s.folders,
+    );
+  }
+
+  void pause() => state = state.copyWith(running: false);
+  void resume() => state = state.copyWith(running: true);
+
+  /// Puts the failed ones back in the queue.
+  void retry() => state = state.copyWith(failed: 0, nextPhotos: state.nextPhotos + state.failed);
+}
+
+final backupStatusProvider = NotifierProvider<BackupNotifier, BackupStatus>(BackupNotifier.new);
 
 /// Albums and the Library's lists.
 final collectionsProvider = FutureProvider<Collections>((ref) async {

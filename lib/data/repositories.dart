@@ -26,3 +26,20 @@ abstract interface class CollectionsSource {
 abstract interface class SearchSource {
   Future<List<Photo>> search(String query, SearchFilters filters, List<Photo> photos);
 }
+
+/// Talks to the Immich server about the connection itself. Phase 1:
+/// [SampleServer]. Phase 2: the real Immich client.
+abstract interface class ServerSource {
+  /// Tries an address: is Immich there, which version, how fast.
+  Future<ServerCheck> check(String address);
+
+  /// Signs in and keeps an API key on the phone. Returns an error to show,
+  /// or null when it worked.
+  Future<String?> signIn(String email, String password);
+
+  /// The Immich version of the server in use right now.
+  String get version;
+
+  /// Whether the graph helper on the Pi answers.
+  bool get helperRunning;
+}

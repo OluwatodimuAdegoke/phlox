@@ -1,0 +1,118 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thread/app.dart';
+import 'package:thread/core/widgets/thread_widgets.dart';
+import 'package:thread/data/providers.dart';
+import 'package:thread/data/settings/settings.dart';
+import 'package:thread/features/photos/photos_tab.dart';
+
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 500)));
+    await tester.pumpAndSettle();
+  }
+}
+
+void main() {
+  test('settings survive a restart', () {
+    final store = MemoryStore();
+    final a = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
+    expect(a.read(settingsProvider).setupDone, isFalse);
+    expect(a.read(photosViewProvider), PhotosView.graph);
+    a.read(photosViewProvider.notifier).show(PhotosView.grid);
+    a.read(settingsProvider.notifier).update((s) => s.copyWith(wifiOnly: false, foldersOff: {'camera'}));
+    a.dispose();
+
+    final b = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
+    expect(b.read(photosViewProvider), PhotosView.grid);
+    expect(b.read(settingsProvider).wifiOnly, isFalse);
+    expect(b.read(settingsProvider).foldersOff, {'camera'});
+    b.dispose();
+
+    // Unreadable or partial saved settings fall back to defaults.
+    expect(AppSettings.fromJson(jsonDecode('{"wifiOnly": "yes", "foldersOff": [1, "x"]}') as Map<String, dynamic>).wifiOnly, isTrue);
+  });
+
+  testWidgets('setup walks through four steps, then opens the app', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final store = MemoryStore();
+    await tester.pumpWidget(ProviderScope(overrides: [storeProvider.overrideWithValue(store)], child: const ThreadApp()));
+    await tester.pumpAndSettle();
+
+    expect(find.text('connect to your server'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'http://byte.local:2283');
+    await tester.enterText(find.byType(TextField).at(1), 'http://byte:2283');
+    await tester.tap(find.text('test both'));
+    await settle(tester);
+    expect(find.text('home · immich 3.4.2 · 12 ms'), findsOneWidget);
+    await tester.tap(find.text('continue'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('sign in to immich'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'nope');
+    await tester.tap(find.text('sign in').last);
+    await settle(tester);
+    expect(find.textContaining('doesn\'t look right'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'me@example.com');
+    await tester.enterText(find.byType(TextField).at(1), 'secret');
+    await tester.tap(find.text('sign in').last);
+    await settle(tester);
+
+    expect(find.text('let thread back up'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('allow photos and videos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('continue'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('pick folders to back up'), findsOneWidget);
+    await tester.tap(find.text('start backup'));
+    await settle(tester);
+    expect(find.text('content · time'), findsOneWidget); // on the graph
+    final saved = jsonDecode(store.getString('settings')!) as Map<String, dynamic>;
+    expect(saved['setupDone'], isTrue);
+    expect(saved['homeAddress'], 'http://byte.local:2283');
+  });
+
+  testWidgets('backup screen: retry, pause; settings: toggle, sign out', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const ThreadApp()));
+    await settle(tester);
+
+    await tester.tap(find.text('backing up · 31 of 43'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 failed', findRichText: true), findsOneWidget);
+    await tester.tap(find.text('retry'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('2 failed', findRichText: true), findsNothing);
+    expect(find.text('11 photos'), findsOneWidget);
+    await tester.tap(find.text('pause backup'));
+    await tester.pumpAndSettle();
+    expect(container.read(backupStatusProvider).running, isFalse);
+    await tester.tap(find.byWidgetPredicate((w) => w is ThreadIcon && w.kind == ThreadIconKind.back));
+    await tester.pumpAndSettle();
+    expect(find.text('paused · 31 of 43'), findsOneWidget);
+
+    await tester.tap(find.byType(SettingsIcon));
+    await tester.pumpAndSettle();
+    expect(find.text('connected at home · immich 3.4.2'), findsOneWidget);
+    await tester.tap(find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'only while charging'));
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).chargingOnly, isTrue);
+
+    await tester.tap(find.text('sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('sign out').last);
+    await tester.pumpAndSettle();
+    expect(find.text('connect to your server'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

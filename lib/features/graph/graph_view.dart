@@ -9,6 +9,7 @@ import '../../core/theme/thread_theme.dart';
 import '../../data/graph_models.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/settings/settings.dart';
 import '../viewer/photo_viewer.dart';
 import 'cluster_page.dart';
 import 'graph_painter.dart';
@@ -18,9 +19,11 @@ import 'graph_sim.dart';
 /// ("content").
 class ShowThreadNotifier extends Notifier<bool> {
   @override
-  bool build() => true;
+  bool build() => ref.watch(settingsProvider.select((s) => s.showTimeThread));
 
-  void toggle() => state = !state;
+  void set(bool on) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(showTimeThread: on));
+
+  void toggle() => set(!state);
 }
 
 final showThreadProvider = NotifierProvider<ShowThreadNotifier, bool>(ShowThreadNotifier.new);
@@ -40,8 +43,10 @@ class GraphView extends ConsumerStatefulWidget {
 }
 
 class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMixin {
-  late final Ticker _ticker = createTicker(_tick);
-  late final AnimationController _camAnim = AnimationController(vsync: this, duration: const Duration(milliseconds: 450))..addListener(_onCamAnim);
+  // Made in initState, not lazily: a lazy one would first be created in
+  // dispose() when the graph was never shown, which Flutter rejects.
+  late final Ticker _ticker;
+  late final AnimationController _camAnim;
   final _frame = ValueNotifier(0);
 
   PhotoGraph? _graph;
@@ -66,6 +71,13 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   Offset _fling = Offset.zero;
   Duration? _lastTick;
   final _streams = <String, (ImageStream, ImageStreamListener)>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker(_tick);
+    _camAnim = AnimationController(vsync: this, duration: const Duration(milliseconds: 450))..addListener(_onCamAnim);
+  }
 
   @override
   void dispose() {

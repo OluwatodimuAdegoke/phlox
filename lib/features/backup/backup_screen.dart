@@ -1,0 +1,280 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/theme/thread_colors.dart';
+import '../../core/theme/thread_theme.dart';
+import '../../core/widgets/thread_widgets.dart';
+import '../../data/providers.dart';
+import '../../data/settings/settings.dart';
+
+Future<void> openBackup(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen()));
+
+/// "IMG_20261216_140212.jpg": the name the camera gives a photo.
+String cameraFileName(DateTime t) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return 'IMG_${t.year}${two(t.month)}${two(t.day)}_${two(t.hour)}${two(t.minute)}${two(t.second)}.jpg';
+}
+
+/// 1982 -> "1,982".
+String thousands(int n) => n.toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+
+/// The backup: a big count, the file uploading now, the queue, totals,
+/// folders to back up, and pause.
+class BackupScreen extends ConsumerWidget {
+  const BackupScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = ThreadColors.of(context);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final b = ref.watch(backupStatusProvider);
+    final backup = ref.read(backupStatusProvider.notifier);
+    final settings = ref.watch(settingsProvider);
+    final up = b.uploading;
+    String two(int n) => n.toString().padLeft(2, '0');
+
+    String nextUp() {
+      final parts = [
+        if (b.nextPhotos > 0) '${b.nextPhotos} ${b.nextPhotos == 1 ? 'photo' : 'photos'}',
+        if (b.nextVideos > 0) '${b.nextVideos} ${b.nextVideos == 1 ? 'video' : 'videos'}',
+      ];
+      return parts.isEmpty ? 'nothing' : parts.join(' · ');
+    }
+
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent),
+      child: Scaffold(
+        backgroundColor: c.background,
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 24),
+            children: [
+              const SubpageHeader('backup'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      label: '${b.done} of ${b.total} backed up',
+                      excludeSemantics: true,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.baseline,
+                        textBaseline: TextBaseline.alphabetic,
+                        children: [
+                          Text('${b.done}', style: ThreadText.sans(72, weight: FontWeight.w500, color: c.ink, letterSpacing: -2.9).copyWith(height: 1)),
+                          const SizedBox(width: 8),
+                          Text('/ ${b.total}', style: ThreadText.sans(28, color: c.muted)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      b.running ? 'uploading over ${b.network} · ${b.place} · ${b.route}' : 'paused · resume to carry on',
+                      style: ThreadText.mono(11, color: c.muted),
+                    ),
+                    const SizedBox(height: 12),
+                    _Bar(progress: b.progress, height: 4, color: c.accent),
+                  ],
+                ),
+              ),
+              if (up != null && b.running)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: SizedBox.square(
+                          dimension: 44,
+                          child: Image(image: ResizeImage(up.image, width: (44 * MediaQuery.devicePixelRatioOf(context) * up.aspectRatio).round()), fit: BoxFit.cover),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(cameraFileName(up.takenAt), style: ThreadText.mono(12, color: c.ink), overflow: TextOverflow.ellipsis),
+                            const SizedBox(height: 6),
+                            Row(
+                              children: [
+                                Expanded(child: _Bar(progress: b.uploadProgress, height: 2, color: c.ink)),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${((up.sizeBytes ?? 0) / 1e6).toStringAsFixed(1)}\u00a0mb · ${(b.uploadProgress * 100).round()}%',
+                                  style: ThreadText.mono(11, color: c.muted),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                child: Stack(
+                  children: [
+                    Positioned(left: 5, top: 0, bottom: 0, child: SizedBox(width: 1, child: ColoredBox(color: c.thread))),
+                    Column(
+                      children: [
+                        _QueueRow(knot: c.accent, title: 'next up', value: nextUp()),
+                        if (b.failed > 0)
+                          _QueueRow(
+                            knot: c.danger,
+                            title: '${b.failed} failed',
+                            note: b.failReason,
+                            action: 'retry',
+                            onAction: backup.retry,
+                          ),
+                        _QueueRow(knot: c.ink, title: 'done today', value: '${b.doneToday}'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+                child: Row(
+                  children: [
+                    _Total(value: thousands(b.onServer), label: 'on server'),
+                    _Total(value: thousands(b.phoneOnly), label: 'phone only'),
+                    _Total(value: b.lastFinished == null ? '–' : '${two(b.lastFinished!.hour)}:${two(b.lastFinished!.minute)}', label: 'last finished'),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SectionLabel('folders to back up', top: 20),
+                    for (final f in b.folders)
+                      SettingRow(
+                        title: f.name,
+                        subtitle: thousands(f.count),
+                        trailing: ThreadSwitch(
+                          label: 'back up ${f.name}',
+                          value: !settings.foldersOff.contains(f.id),
+                          onChanged: (on) => ref.read(settingsProvider.notifier).update(
+                                (s) => s.copyWith(foldersOff: on ? ({...s.foldersOff}..remove(f.id)) : {...s.foldersOff, f.id}),
+                              ),
+                        ),
+                      ),
+                    const SizedBox(height: 16),
+                    OutlineButton(label: b.running ? 'pause backup' : 'resume backup', onTap: b.running ? backup.pause : backup.resume),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Bar extends StatelessWidget {
+  const _Bar({required this.progress, required this.height, required this.color});
+
+  final double progress;
+  final double height;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: height,
+      child: Stack(
+        children: [
+          Positioned.fill(child: ColoredBox(color: ThreadColors.of(context).line)),
+          Positioned.fill(
+            child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: progress.clamp(0, 1), child: ColoredBox(color: color)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _QueueRow extends StatelessWidget {
+  const _QueueRow({required this.knot, required this.title, this.value, this.note, this.action, this.onAction});
+
+  final Color knot;
+  final String title;
+  final String? value;
+  final String? note;
+  final String? action;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    return Row(
+      children: [
+        SizedBox(width: 26, child: Align(alignment: Alignment.centerLeft, child: Knot(size: 11, color: knot))),
+        Expanded(
+          child: DecoratedBox(
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 46),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: title),
+                        if (note != null && note!.isNotEmpty) TextSpan(text: ' · $note', style: ThreadText.mono(11, color: c.danger)),
+                      ]),
+                      style: ThreadText.sans(15, color: c.ink),
+                    ),
+                  ),
+                  if (value != null) Text(value!, style: ThreadText.mono(12, color: c.muted)),
+                  if (action != null)
+                    Semantics(
+                      button: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: onAction,
+                        child: SizedBox(
+                          height: 44,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 12),
+                            child: Center(child: Text(action!, style: ThreadText.mono(12, color: c.accent))),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Total extends StatelessWidget {
+  const _Total({required this.value, required this.label});
+
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(value, style: ThreadText.sans(20, weight: FontWeight.w500, color: c.ink)),
+          Text(label, style: ThreadText.mono(11, color: c.muted)),
+        ],
+      ),
+    );
+  }
+}

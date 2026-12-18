@@ -5,6 +5,7 @@ import '../../core/theme/thread_colors.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/providers.dart';
+import '../../data/settings/settings.dart';
 import '../graph/graph_view.dart';
 import '../shell/tab_header.dart';
 import '../viewer/photo_viewer.dart';
@@ -12,13 +13,13 @@ import 'photo_grid.dart';
 
 enum PhotosView { graph, grid }
 
-/// Which view the Photos tab shows. Opens on the graph the first time.
-/// TODO(phase 1, step 6): remember the last view across app restarts.
+/// Which view the Photos tab shows: the graph the first time, then
+/// whichever was used last (saved on the phone).
 class PhotosViewNotifier extends Notifier<PhotosView> {
   @override
-  PhotosView build() => PhotosView.graph;
+  PhotosView build() => ref.watch(settingsProvider.select((s) => s.photosView)) == 'grid' ? PhotosView.grid : PhotosView.graph;
 
-  void show(PhotosView view) => state = view;
+  void show(PhotosView view) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(photosView: view.name));
 }
 
 final photosViewProvider = NotifierProvider<PhotosViewNotifier, PhotosView>(PhotosViewNotifier.new);

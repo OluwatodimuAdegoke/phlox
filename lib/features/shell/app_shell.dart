@@ -58,28 +58,3 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 }
 
-/// Simple stand-in for screens built later in phase 1.
-class ComingLater extends StatelessWidget {
-  const ComingLater({super.key, required this.title, required this.note});
-
-  final String title;
-  final String note;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
-    return SafeArea(
-      bottom: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            PageTitle(title),
-            Expanded(child: Center(child: Text(note, style: ThreadText.mono(12, color: c.muted)))),
-          ],
-        ),
-      ),
-    );
-  }
-}
