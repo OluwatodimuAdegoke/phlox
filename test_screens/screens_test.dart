@@ -1,0 +1,51 @@
+// Renders screens to PNGs for checking against the design canvas.
+// Run: flutter test test_screens --update-goldens
+// Output: test_screens/out/*.png (gitignored)
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thread/app.dart';
+import 'package:thread/data/providers.dart';
+import 'package:thread/features/photos/photos_tab.dart';
+
+Future<void> loadFonts() async {
+  for (final (family, file) in [('Geist', 'assets/fonts/Geist.ttf'), ('GeistMono', 'assets/fonts/GeistMono.ttf')]) {
+    final bytes = File(file).readAsBytesSync();
+    await (FontLoader(family)..addFont(Future.value(ByteData.view(bytes.buffer)))).load();
+  }
+}
+
+Future<void> shoot(WidgetTester tester, String name, {required Brightness brightness, required PhotosView view}) async {
+  tester.view.physicalSize = const Size(1170, 2532); // 390 x 844 at 3x
+  tester.view.devicePixelRatio = 3;
+  tester.platformDispatcher.platformBrightnessTestValue = brightness;
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+  imageCache..clear()..clearLiveImages();
+  final container = ProviderContainer();
+  addTearDown(container.dispose);
+  container.read(photosViewProvider.notifier).show(view);
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const ThreadApp()));
+  final photos = await tester.runAsync(() => container.read(photosProvider.future));
+  await tester.runAsync(() async {
+    for (final p in photos!) {
+      await precacheImage(p.image, tester.element(find.byType(Scaffold)));
+    }
+  });
+  for (var i = 0; i < 5; i++) {
+    await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+    await tester.pumpAndSettle();
+  }
+  await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$name.png'));
+}
+
+void main() {
+  setUpAll(loadFonts);
+  testWidgets('grid light', (t) => shoot(t, 'grid_light', brightness: Brightness.light, view: PhotosView.grid));
+  testWidgets('grid dark', (t) => shoot(t, 'grid_dark', brightness: Brightness.dark, view: PhotosView.grid));
+  testWidgets('graph placeholder', (t) => shoot(t, 'graph_placeholder', brightness: Brightness.light, view: PhotosView.graph));
+}

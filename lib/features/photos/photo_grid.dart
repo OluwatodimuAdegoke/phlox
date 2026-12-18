@@ -1,0 +1,330 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/theme/thread_colors.dart';
+import '../../core/theme/thread_theme.dart';
+import '../../core/widgets/thread_widgets.dart';
+import '../../data/models.dart';
+import '../../data/providers.dart';
+import 'mosaic_layout.dart';
+
+/// The Photos grid: one bento mosaic per month, a thread down the left edge
+/// with a knot per month, and a month ruler on the right for fast scrolling.
+class PhotoGrid extends ConsumerStatefulWidget {
+  const PhotoGrid({super.key, this.onOpenPhoto});
+
+  final void Function(Photo photo, List<Photo> context)? onOpenPhoto;
+
+  @override
+  ConsumerState<PhotoGrid> createState() => _PhotoGridState();
+}
+
+// Layout constants, from the design (390pt wide artboard).
+const _leftPad = 44.0; // content starts right of the thread
+const _rightPad = 36.0; // room for the month ruler
+const _threadX = 21.0; // the thread's x position
+const _gap = 6.0;
+const _headerTop = 8.0;
+const _headerRow = 24.0;
+const _headerBottom = 10.0;
+const _sectionBottom = 22.0;
+const _topPad = 4.0;
+
+class _PhotoGridState extends ConsumerState<PhotoGrid> {
+  final _scroll = ScrollController();
+  final _expanded = <String>{};
+  int _current = 0;
+  List<double> _offsets = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onScroll() {
+    final y = _scroll.offset + 1;
+    var i = 0;
+    while (i + 1 < _offsets.length && _offsets[i + 1] <= y) {
+      i++;
+    }
+    if (i != _current) setState(() => _current = i);
+  }
+
+  MosaicLayout _layoutFor(MonthGroup m, int index) =>
+      MosaicLayout.forMonth(m.photos.length, expanded: _expanded.contains(m.key), variant: index);
+
+  double _sectionHeight(MosaicLayout l, double rowH) {
+    final grid = l.rows == 0 ? 0.0 : l.rows * rowH + (l.rows - 1) * _gap;
+    return _headerTop + _headerRow + _headerBottom + grid + _sectionBottom;
+  }
+
+  void _jumpTo(int index) {
+    if (index < 0 || index >= _offsets.length || !_scroll.hasClients) return;
+    final target = min(_offsets[index], _scroll.position.maxScrollExtent);
+    _scroll.animateTo(target, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic);
+  }
+
+  void _toggle(MonthGroup m) => setState(() {
+        if (!_expanded.remove(m.key)) _expanded.add(m.key);
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    final months = ref.watch(monthsProvider);
+    return months.when(
+      loading: () => const SizedBox.shrink(),
+      error: (e, _) => Center(child: Text("couldn't load photos", style: ThreadText.mono(12, color: c.muted))),
+      data: (months) {
+        if (months.isEmpty) {
+          return Center(child: Text('no photos yet', style: ThreadText.mono(12, color: c.muted)));
+        }
+        return LayoutBuilder(builder: (context, box) {
+          final gridW = box.maxWidth - _leftPad - _rightPad;
+          final colW = (gridW - _gap * (MosaicLayout.columns - 1)) / MosaicLayout.columns;
+          final rowH = colW; // square cells, like the design
+          final layouts = [for (var i = 0; i < months.length; i++) _layoutFor(months[i], i)];
+          final offsets = <double>[];
+          var y = _topPad;
+          for (final l in layouts) {
+            offsets.add(y - _topPad);
+            y += _sectionHeight(l, rowH);
+          }
+          _offsets = offsets;
+          final now = DateTime.now();
+
+          return Stack(
+            children: [
+              Positioned(left: _threadX, top: 0, bottom: 0, width: 1, child: ColoredBox(color: c.thread)),
+              CustomScrollView(
+                controller: _scroll,
+                slivers: [
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(_leftPad, _topPad, _rightPad, 24),
+                    sliver: SliverList.builder(
+                      itemCount: months.length,
+                      itemBuilder: (context, i) => _MonthSection(
+                        month: months[i],
+                        layout: layouts[i],
+                        colW: colW,
+                        rowH: rowH,
+                        height: _sectionHeight(layouts[i], rowH),
+                        label: months[i].label(now),
+                        expanded: _expanded.contains(months[i].key),
+                        onToggle: () => _toggle(months[i]),
+                        onOpen: (p) => widget.onOpenPhoto?.call(p, months[i].photos),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              Positioned(
+                right: 2,
+                top: 8,
+                bottom: 24,
+                width: 32,
+                child: _MonthRuler(
+                  labels: [for (final m in months) m.shortLabel(now)],
+                  current: _current,
+                  onPick: _jumpTo,
+                ),
+              ),
+            ],
+          );
+        });
+      },
+    );
+  }
+}
+
+class _MonthSection extends StatelessWidget {
+  const _MonthSection({
+    required this.month,
+    required this.layout,
+    required this.colW,
+    required this.rowH,
+    required this.height,
+    required this.label,
+    required this.expanded,
+    required this.onToggle,
+    required this.onOpen,
+  });
+
+  final MonthGroup month;
+  final MosaicLayout layout;
+  final double colW;
+  final double rowH;
+  final double height;
+  final String label;
+  final bool expanded;
+  final VoidCallback onToggle;
+  final ValueChanged<Photo> onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    final n = month.photos.length;
+    // Bigger months get slightly bigger knots.
+    final knot = 11.0 + min(7.0, n / 8);
+    return SizedBox(
+      height: height,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: _threadX - _leftPad - knot / 2 + 0.5,
+            top: _headerTop + (_headerRow - knot) / 2,
+            child: Knot(size: knot),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: _headerTop,
+            height: _headerRow,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(child: Text(label, style: ThreadText.sans(17, weight: FontWeight.w500, color: c.ink))),
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: expanded ? onToggle : null,
+                  child: Text(expanded ? '$n · less' : '$n', style: ThreadText.mono(12, color: c.muted)),
+                ),
+              ],
+            ),
+          ),
+          for (var i = 0; i < layout.slots.length; i++)
+            _positioned(
+              layout.slots[i],
+              _Tile(
+                photo: month.photos[i],
+                more: (i == layout.slots.length - 1) ? layout.more : 0,
+                onTap: (i == layout.slots.length - 1 && layout.more > 0) ? onToggle : () => onOpen(month.photos[i]),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _positioned(TileSlot s, Widget child) {
+    const top = _headerTop + _headerRow + _headerBottom;
+    return Positioned(
+      left: s.col * (colW + _gap),
+      top: top + s.row * (rowH + _gap),
+      width: s.colSpan * colW + (s.colSpan - 1) * _gap,
+      height: s.rowSpan * rowH + (s.rowSpan - 1) * _gap,
+      child: child,
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({required this.photo, required this.more, required this.onTap});
+
+  final Photo photo;
+  final int more;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    return LayoutBuilder(builder: (context, box) {
+      final dpr = MediaQuery.devicePixelRatioOf(context);
+      // Decode only as big as the tile needs, never the full photo.
+      final decodeW = (max(box.maxWidth, box.maxHeight * photo.aspectRatio) * dpr).round();
+      return Semantics(
+        button: true,
+        label: more > 0 ? '$more more photos' : 'photo',
+        child: GestureDetector(
+          onTap: onTap,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(color: c.line),
+                Image(
+                  image: ResizeImage(photo.image, width: decodeW, policy: ResizeImagePolicy.fit),
+                  fit: BoxFit.cover,
+                  gaplessPlayback: true,
+                  frameBuilder: (context, child, frame, sync) => AnimatedOpacity(
+                    opacity: sync || frame != null ? 1 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: child,
+                  ),
+                ),
+                if (more > 0) ...[
+                  ColoredBox(color: c.accent.withValues(alpha: 0.88)),
+                  Center(child: Text('+$more', style: ThreadText.sans(17, weight: FontWeight.w500, color: c.onAccent))),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    });
+  }
+}
+
+/// Month labels down the right edge, with ticks between them. Tap or drag
+/// to jump to a month; the month on screen is shown in the accent color.
+class _MonthRuler extends StatelessWidget {
+  const _MonthRuler({required this.labels, required this.current, required this.onPick});
+
+  final List<String> labels;
+  final int current;
+  final ValueChanged<int> onPick;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    // Show at most 9 labels; long libraries skip some (the drag still
+    // reaches every month).
+    final step = max(1, (labels.length / 9).ceil());
+    final shown = [for (var i = 0; i < labels.length; i += step) i];
+
+    return LayoutBuilder(builder: (context, box) {
+      void pick(double y) {
+        if (labels.length == 1) return onPick(0);
+        final f = (y / box.maxHeight).clamp(0.0, 1.0);
+        onPick((f * (labels.length - 1)).round());
+      }
+
+      final children = <Widget>[];
+      for (var k = 0; k < shown.length; k++) {
+        final i = shown[k];
+        final active = i == current || (current > i && (k + 1 == shown.length || current < shown[k + 1]));
+        children.add(Text(labels[i],
+            style: ThreadText.mono(11, color: active ? c.accent : c.muted, weight: active ? FontWeight.w500 : FontWeight.w400)));
+        if (k + 1 < shown.length) {
+          for (var t = 0; t < 2; t++) {
+            children.add(Container(width: 8, height: 1, color: c.tick));
+          }
+        }
+      }
+
+      return Semantics(
+        label: 'month ruler',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => pick(d.localPosition.dy),
+          onVerticalDragUpdate: (d) => pick(d.localPosition.dy),
+          child: Column(
+            mainAxisAlignment: shown.length == 1 ? MainAxisAlignment.start : MainAxisAlignment.spaceBetween,
+            children: children,
+          ),
+        ),
+      );
+    });
+  }
+}

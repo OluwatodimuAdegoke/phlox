@@ -148,11 +148,20 @@ CLIP only ever runs on the Pi (Immich's machine-learning container). The phone d
 Nothing. All planning decisions are made (2026-12-18).
 
 ## Build order
-1. Project setup: Flutter, Android SDK, GitHub repo, a signing key for builds
-2. Connect to the server and upload one photo by hand
-3. Find new photos and track what's been uploaded
-4. Background backup with retries, Wi-Fi only and charging only
-5. Backup status screen and first-time setup
-6. Helper service on the Pi
-7. Graph
-8. Other screens: Photos, viewer, Search, Library and the rest
+Changed 2026-12-18: UI first with sample data, then the backend. The official Immich app keeps backing up until phase 2 step 8 is proven.
+
+Done: project setup (Flutter, Android SDK, private GitHub repo, signing key).
+
+Phase 1, UI with sample data (bundled stock photos, removed in phase 2):
+1. Theme and shared pieces: Tangerine colors, Geist fonts, text tabs, thread line, switches
+2. Photos grid (bento mosaic), light and dark
+3. Photo viewer
+4. Graph with a fake graph of about 100 photos: clusters and zooming
+5. Library and Search
+6. Backup, Settings and first-time setup screens
+
+Phase 2, backend:
+7. Immich connection, address switching, real login in setup
+8. Background backup (Kotlin uploader) wired into the Backup screen
+9. Phone database and sync: real photos in grid, viewer, library, search
+10. Helper service on the Pi: real graph
