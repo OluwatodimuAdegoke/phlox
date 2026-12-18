@@ -78,6 +78,14 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
 
   /// Glide after a flick, in pixels per second; slows down each frame.
   Offset _fling = Offset.zero;
+
+  /// Where the finger or flick would put the camera with no edge. What's
+  /// drawn ([_cam]) is this pulled back by the stretchy edge ([_soft]).
+  Camera _raw = const Camera(1, Offset.zero);
+
+  /// The curve of the current camera animation: ease in and out for
+  /// "zoom in" and "center", ease out for springing back from the edge.
+  Curve _camCurve = Curves.easeInOutCubic;
   Duration? _lastTick;
   final _streams = <String, (ImageStream, ImageStreamListener)>{};
 
@@ -121,11 +129,15 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       moved = true;
     }
     if (_fling != Offset.zero) {
-      final next = Camera(_cam.scale, _cam.offset + _fling * dt);
-      _cam = _clamp(next);
-      _fling *= exp(-4.0 * dt);
-      // Stop at the edge instead of pushing against it.
-      if (_fling.distance < 25 || _cam.offset != next.offset) _fling = Offset.zero;
+      _raw = Camera(_raw.scale, _raw.offset + _fling * dt);
+      _cam = _soft(_raw);
+      // Past the edge the glide slows down much faster, then springs back.
+      final past = _clamp(_raw).offset != _raw.offset;
+      _fling *= exp(-(past ? 16.0 : 4.0) * dt);
+      if (_fling.distance < 25) {
+        _fling = Offset.zero;
+        _springBack();
+      }
       moved = true;
     }
     if (moved) {
@@ -161,6 +173,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       _maxScale = fit * 14;
       _home = Camera(fit, Offset(viewport.width / 2, viewport.height / 2) - b.center * fit);
       _cam = _home;
+      _raw = _home;
       _awayFromHome.value = false;
     }
   }
@@ -178,6 +191,43 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     return Camera(c.scale, mid - kept * c.scale);
   }
 
+  /// The stretchy edge: past the limit the graph still follows the
+  /// finger, but less and less the further it goes (like scrolling past
+  /// the end of a list on a phone), so it never stops dead.
+  Camera _soft(Camera raw) => _stretch(raw, inverse: false);
+
+  /// The raw camera that [_soft] would turn into [shown]. Used when a
+  /// finger lands mid-stretch, so the graph doesn't jump.
+  Camera _unsoft(Camera shown) => _stretch(shown, inverse: true);
+
+  Camera _stretch(Camera c, {required bool inverse}) {
+    final v = _viewport;
+    if (v == null) return c;
+    final kept = _clamp(c);
+    final excess = (kept.offset - c.offset); // screen pixels past the edge
+    if (excess == Offset.zero) return c;
+    final dim = v.shortestSide * 0.5;
+    double f(double px) {
+      final a = px.abs();
+      final out = inverse
+          ? dim * (1 / (1 - min(a, dim * 0.999) / dim) - 1) / 0.55 // undo the curve
+          : dim * (1 - 1 / (a * 0.55 / dim + 1)); // grows slower and slower, never past dim
+      return px.sign * out;
+    }
+    return Camera(c.scale, kept.offset - Offset(f(excess.dx), f(excess.dy)));
+  }
+
+  /// If the graph was left stretched past the edge, ease it back.
+  void _springBack() {
+    final kept = _clamp(_cam);
+    if ((kept.offset - _cam.offset).distance < 0.5) {
+      _raw = _cam;
+      _loadVisibleThumbs();
+      return;
+    }
+    _animateCamera(kept, curve: Curves.easeOutCubic, duration: const Duration(milliseconds: 420));
+  }
+
   /// Back to the starting view.
   void _recenter() {
     _fling = Offset.zero;
@@ -189,14 +239,17 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   void _onCamAnim() {
     final a = _camFrom, b = _camTo;
     if (a == null || b == null) return;
-    _cam = Camera.lerp(a, b, Curves.easeInOutCubic.transform(_camAnim.value));
+    _cam = Camera.lerp(a, b, _camCurve.transform(_camAnim.value));
+    _raw = _cam;
     _loadVisibleThumbs();
     _repaint();
   }
 
-  void _animateCamera(Camera to) {
+  void _animateCamera(Camera to, {Curve curve = Curves.easeInOutCubic, Duration duration = const Duration(milliseconds: 450)}) {
     _camFrom = _cam;
     _camTo = to;
+    _camCurve = curve;
+    _camAnim.duration = duration;
     _camAnim.forward(from: 0);
   }
 
@@ -281,8 +334,10 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
         return;
       }
     }
-    _startScale = _cam.scale;
-    _startFocalWorld = _cam.toWorld(d.localFocalPoint);
+    // Grabbing mid-stretch carries on from what's on screen.
+    _raw = _unsoft(_cam);
+    _startScale = _raw.scale;
+    _startFocalWorld = _raw.toWorld(d.localFocalPoint);
   }
 
   void _onScaleUpdate(ScaleUpdateDetails d) {
@@ -293,7 +348,8 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       return;
     }
     final s = (_startScale * d.scale).clamp(_minScale, _maxScale);
-    _cam = _clamp(Camera(s, d.localFocalPoint - _startFocalWorld * s));
+    _raw = Camera(s, d.localFocalPoint - _startFocalWorld * s);
+    _cam = _soft(_raw);
     // Thumbnails load as you zoom in, not on every pan frame.
     if (d.scale != 1) _loadVisibleThumbs();
     _repaint();
@@ -310,10 +366,12 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     // A flick keeps the graph gliding, like Obsidian.
     final v = d.velocity.pixelsPerSecond;
     if (v.distance > 120 && d.scaleVelocity.abs() < 0.2) {
+      // Already past the edge: no glide, just spring back.
+      if (_clamp(_raw).offset != _raw.offset) return _springBack();
       _fling = v;
       _wake();
     } else {
-      _loadVisibleThumbs();
+      _springBack();
     }
   }
 

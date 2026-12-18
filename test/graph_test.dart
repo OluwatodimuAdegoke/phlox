@@ -96,6 +96,22 @@ void main() {
     final home = state.hubOnScreen(sea.id)!;
     final view = Offset.zero & tester.getSize(graphView);
 
+    // Dragging past the edge stretches: the graph follows the finger less
+    // and less, then springs back on release.
+    final finger = await tester.startGesture(tester.getTopLeft(graphView) + const Offset(4, 4));
+    for (var k = 0; k < 30; k++) {
+      await finger.moveBy(const Offset(-100, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final stretched = state.hubOnScreen(sea.id)!.dx;
+    final moved = home.dx - stretched;
+    expect(moved, greaterThan(100), reason: 'it still follows the finger');
+    expect(moved, lessThan(3000 * 0.6), reason: 'but less than the finger moved');
+    await finger.up();
+    await tester.pumpAndSettle();
+    final settled = state.hubOnScreen(sea.id)!.dx;
+    expect(home.dx - settled, lessThan(moved), reason: 'springs back after letting go');
+
     // A huge drag from an empty corner stops before the clusters leave.
     await tester.dragFrom(tester.getTopLeft(graphView) + const Offset(4, 4), const Offset(-5000, -5000));
     await tester.pumpAndSettle();
