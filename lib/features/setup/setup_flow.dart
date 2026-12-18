@@ -35,6 +35,11 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
   static const steps = ['server', 'sign in', 'permissions', 'folders'];
 
   late int _step = widget.startAt;
+
+  /// Signing in again, but went back to change the addresses first.
+  var _fixing = false;
+
+  bool get _justSignIn => widget.signInOnly && !_fixing;
   late final TextEditingController _home;
   late final TextEditingController _away;
   final _email = TextEditingController();
@@ -61,7 +66,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
     if (_step == 0) {
       ref.read(settingsProvider.notifier).update((s) => s.copyWith(homeAddress: normalizeAddress(_home.text), awayAddress: normalizeAddress(_away.text)));
     }
-    if (widget.signInOnly) return; // the app shell comes back by itself
+    if (widget.signInOnly && _step == 1) return; // the app shell comes back by itself
     if (_step < steps.length - 1) {
       setState(() => _step++);
     } else {
@@ -79,7 +84,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
     final c = ThreadColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     return PopScope(
-      canPop: _step == 0 || widget.signInOnly,
+      canPop: _step == 0 || _justSignIn,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
@@ -97,7 +102,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
                     height: 44,
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: _step == 0 || widget.signInOnly
+                      child: _step == 0 || _justSignIn
                           ? null
                           : Semantics(
                               button: true,
@@ -125,6 +130,12 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
                               password: _password,
                               onNext: _next,
                               note: widget.signInOnly ? "Thread isn't signed in to your server (never signed in, signed out there, or the login expired). Sign in to keep backing up." : null,
+                              onChangeAddresses: widget.signInOnly
+                                  ? () => setState(() {
+                                        _fixing = true;
+                                        _step = 0;
+                                      })
+                                  : null,
                             ),
                           2 => _PermissionsStep(onNext: _next),
                           _ => _FoldersStep(onNext: _next),
@@ -357,11 +368,11 @@ class _ServerStepState extends ConsumerState<_ServerStep> {
       ),
       children: [
         const _FieldLabel('home address'),
-        LineField(controller: widget.home, mono: true, keyboardType: TextInputType.url, hint: 'http://byte.local:2283', label: 'home address'),
-        const _Hint('used on your home wi-fi'),
+        LineField(controller: widget.home, mono: true, keyboardType: TextInputType.url, hint: '192.168.1.20:2283', label: 'home address'),
+        const _Hint("the pi's number on your home wi-fi · names like byte.local don't work on android"),
         const _FieldLabel('away address'),
-        LineField(controller: widget.away, mono: true, keyboardType: TextInputType.url, hint: 'http://byte:2283', label: 'away address', onSubmitted: (_) => _test()),
-        const _Hint('your tailscale address · tailscale must be on'),
+        LineField(controller: widget.away, mono: true, keyboardType: TextInputType.url, hint: '100.64.0.1:2283', label: 'away address', onSubmitted: (_) => _test()),
+        const _Hint('its tailscale address, starts with 100. · tailscale must be on'),
         const SizedBox(height: 18),
         Align(alignment: Alignment.centerLeft, child: OutlineButton(label: 'test both', expand: false, busy: _busy, onTap: _test)),
         if (_homeCheck != null) ...[
@@ -376,7 +387,10 @@ class _ServerStepState extends ConsumerState<_ServerStep> {
 }
 
 class _SignInStep extends ConsumerStatefulWidget {
-  const _SignInStep({required this.email, required this.password, required this.onNext, this.note});
+  const _SignInStep({required this.email, required this.password, required this.onNext, this.note, this.onChangeAddresses});
+
+  /// A way back to the addresses (when signing in again).
+  final VoidCallback? onChangeAddresses;
 
   /// Shown instead of the usual text (when a session ended).
   final String? note;
@@ -400,8 +414,9 @@ class _SignInStepState extends ConsumerState<_SignInStep> {
     final connection = ref.read(connectionProvider.notifier);
     final address = (await connection.look()).address;
     if (!mounted) return;
+    final s = ref.read(settingsProvider);
     final error = address == null
-        ? "can't reach your server · check the addresses"
+        ? "can't reach your server at ${[s.homeAddress, s.awayAddress].where((a) => a.isNotEmpty).map((a) => a.replaceFirst(RegExp('^https?://'), '')).join(' or ')}"
         : await ref.read(serverSourceProvider).signIn(address, widget.email.text.trim(), widget.password.text);
     if (!mounted) return;
     if (error == null) {
@@ -432,6 +447,10 @@ class _SignInStepState extends ConsumerState<_SignInStep> {
         if (_error != null) ...[
           const SizedBox(height: 12),
           StatusLine(text: _error!, ok: false),
+        ],
+        if (widget.onChangeAddresses != null) ...[
+          const SizedBox(height: 18),
+          Align(alignment: Alignment.centerLeft, child: OutlineButton(label: 'change server addresses', expand: false, onTap: widget.onChangeAddresses)),
         ],
       ],
     );

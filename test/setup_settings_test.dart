@@ -133,6 +133,13 @@ void main() {
     await settle(tester);
     expect(find.text('sign in to immich'), findsOneWidget);
     expect(find.textContaining("isn't signed in to your server"), findsOneWidget);
+    // Wrong addresses can be fixed from here, then it comes back to sign in.
+    await tester.tap(find.text('change server addresses'));
+    await tester.pumpAndSettle();
+    expect(find.text('connect to your server'), findsOneWidget);
+    await tester.tap(find.text('continue'));
+    await settle(tester);
+    expect(find.text('sign in to immich'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(0), 'me@example.com');
     await tester.enterText(find.byType(TextField).at(1), 'secret');
     await tester.tap(find.text('sign in').last);

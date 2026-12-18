@@ -227,7 +227,7 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
           mono: true,
           autofocus: true,
           keyboardType: TextInputType.url,
-          hint: widget.home ? 'http://byte.local:2283' : 'http://byte:2283',
+          hint: widget.home ? '192.168.1.20:2283' : '100.64.0.1:2283',
           onSubmitted: (_) => _test(),
         ),
         const SizedBox(height: 6),
