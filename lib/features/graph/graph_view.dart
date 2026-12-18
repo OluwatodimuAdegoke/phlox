@@ -41,8 +41,7 @@ class GraphView extends ConsumerStatefulWidget {
 
 class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_tick);
-  late final AnimationController _camAnim = AnimationController(vsync: this, duration: const Duration(milliseconds: 450))
-    ..addListener(_onCamAnim);
+  late final AnimationController _camAnim = AnimationController(vsync: this, duration: const Duration(milliseconds: 450))..addListener(_onCamAnim);
   final _frame = ValueNotifier(0);
 
   PhotoGraph? _graph;
@@ -60,6 +59,11 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   Offset _startFocalWorld = Offset.zero;
 
   final _thumbs = <String, ui.Image>{};
+  Map<String, Photo> _photos = const {};
+
+  /// Glide after a flick, in pixels per second; slows down each frame.
+  Offset _fling = Offset.zero;
+  Duration? _lastTick;
   final _streams = <String, (ImageStream, ImageStreamListener)>{};
 
   @override
@@ -75,14 +79,28 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
 
   void _repaint() => _frame.value++;
 
-  void _tick(Duration _) {
+  void _tick(Duration elapsed) {
     final sim = _sim;
     if (sim == null) return;
+    final dt = _lastTick == null ? 1 / 60 : (elapsed - _lastTick!).inMicroseconds / 1e6;
+    _lastTick = elapsed;
+    var moved = false;
     if (!sim.settled) {
       sim.step();
+      moved = true;
+    }
+    if (_fling != Offset.zero) {
+      _cam = Camera(_cam.scale, _cam.offset + _fling * dt);
+      _fling *= exp(-4.0 * dt);
+      if (_fling.distance < 25) _fling = Offset.zero;
+      moved = true;
+    }
+    if (moved) {
       _repaint();
     } else if (_dragging == null) {
       _ticker.stop();
+      _lastTick = null;
+      _loadVisibleThumbs();
     }
   }
 
@@ -147,7 +165,9 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   void _loadVisibleThumbs() {
     final sim = _sim, v = _viewport;
     if (sim == null || v == null) return;
-    final photos = {for (final p in ref.read(photosProvider).value ?? const <Photo>[]) p.id: p};
+    // Cheap way out while zoomed out: no photo dot is big enough yet.
+    if (_cam.scale * 7.5 < GraphPainter.thumbFrom * 0.7) return;
+    final photos = _photos;
     final view = Offset.zero & v;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     for (final n in sim.nodes) {
@@ -157,8 +177,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       if (!view.inflate(60).contains(_cam.toScreen(n.position))) continue;
       final photo = photos[id];
       if (photo == null) continue;
-      final stream = ResizeImage(photo.image, width: (40 * dpr).round(), policy: ResizeImagePolicy.fit)
-          .resolve(createLocalImageConfiguration(context));
+      final stream = ResizeImage(photo.image, width: (40 * dpr).round(), policy: ResizeImagePolicy.fit).resolve(createLocalImageConfiguration(context));
       final listener = ImageStreamListener((info, _) {
         _thumbs[id] = info.image;
         _repaint();
@@ -172,6 +191,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
 
   void _onScaleStart(ScaleStartDetails d) {
     _camAnim.stop();
+    _fling = Offset.zero;
     final sim = _sim;
     if (sim == null) return;
     if (d.pointerCount == 1) {
@@ -196,7 +216,8 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     }
     final s = (_startScale * d.scale).clamp(_minScale, _maxScale);
     _cam = Camera(s, d.localFocalPoint - _startFocalWorld * s);
-    _loadVisibleThumbs();
+    // Thumbnails load as you zoom in, not on every pan frame.
+    if (d.scale != 1) _loadVisibleThumbs();
     _repaint();
   }
 
@@ -206,6 +227,15 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       drag.pinned = false;
       _sim?.cool();
       _dragging = null;
+      return;
+    }
+    // A flick keeps the graph gliding, like Obsidian.
+    final v = d.velocity.pixelsPerSecond;
+    if (v.distance > 120 && d.scaleVelocity.abs() < 0.2) {
+      _fling = v;
+      _wake();
+    } else {
+      _loadVisibleThumbs();
     }
   }
 
@@ -260,66 +290,80 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     final showThread = ref.watch(showThreadProvider);
     return graph.when(
       loading: () => const SizedBox.shrink(),
-      error: (e, _) => Center(child: Text("couldn't load the graph", style: ThreadText.mono(12, color: GraphColors.label))),
+      error: (e, _) => Center(
+        child: Text("couldn't load the graph", style: ThreadText.mono(12, color: GraphColors.label)),
+      ),
       data: (g) {
         if (g.nodes.isEmpty) {
-          return Center(child: Text('no photos in the graph yet', style: ThreadText.mono(12, color: GraphColors.label)));
+          return Center(
+            child: Text('no photos in the graph yet', style: ThreadText.mono(12, color: GraphColors.label)),
+          );
         }
         final byId = {for (final p in photos) p.id: p};
-        return LayoutBuilder(builder: (context, box) {
-          _setup(g, box.biggest);
-          final sim = _sim!;
-          final selectedNode = _selected == null ? null : sim.nodes[_selected!];
-          final cluster = selectedNode?.hub == true ? g.clusters.firstWhere((c) => c.id == selectedNode!.clusterId) : null;
-          return ClipRect(
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onScaleStart: _onScaleStart,
-                    onScaleUpdate: _onScaleUpdate,
-                    onScaleEnd: _onScaleEnd,
-                    onTapUp: (d) => _onTap(d.localPosition, byId, photos),
-                    child: CustomPaint(
-                      painter: GraphPainter(
-                        sim: sim,
-                        graph: g,
-                        camera: () => _cam,
-                        selected: _selected,
-                        highlight: _highlight,
-                        showThread: showThread,
-                        thumbs: _thumbs,
-                        repaint: _frame,
+        _photos = byId;
+        return LayoutBuilder(
+          builder: (context, box) {
+            _setup(g, box.biggest);
+            final sim = _sim!;
+            final selectedNode = _selected == null ? null : sim.nodes[_selected!];
+            final cluster = selectedNode?.hub == true ? g.clusters.firstWhere((c) => c.id == selectedNode!.clusterId) : null;
+            return ClipRect(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onScaleStart: _onScaleStart,
+                      onScaleUpdate: _onScaleUpdate,
+                      onScaleEnd: _onScaleEnd,
+                      onTapUp: (d) => _onTap(d.localPosition, byId, photos),
+                      // Its own layer: redrawing the graph each frame doesn't
+                      // redraw the rest of the screen.
+                      child: RepaintBoundary(
+                        child: CustomPaint(
+                          painter: GraphPainter(
+                            sim: sim,
+                            graph: g,
+                            camera: () => _cam,
+                            selected: _selected,
+                            highlight: _highlight,
+                            showThread: showThread,
+                            thumbs: _thumbs,
+                            repaint: _frame,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Positioned(
-                  left: 12,
-                  right: 12,
-                  bottom: 12,
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 200),
-                    transitionBuilder: (child, a) => FadeTransition(
-                      opacity: a,
-                      child: SlideTransition(position: Tween(begin: const Offset(0, 0.15), end: Offset.zero).animate(a), child: child),
+                  Positioned(
+                    left: 12,
+                    right: 12,
+                    bottom: 12,
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      transitionBuilder: (child, a) => FadeTransition(
+                        opacity: a,
+                        child: SlideTransition(
+                          position: Tween(begin: const Offset(0, 0.15), end: Offset.zero).animate(a),
+                          child: child,
+                        ),
+                      ),
+                      child: cluster == null
+                          ? const SizedBox.shrink()
+                          : _ClusterCard(
+                              key: ValueKey(cluster.id),
+                              cluster: cluster,
+                              photos: [for (final id in cluster.photoIds.reversed) ?byId[id]],
+                              onOpen: () => openCluster(context, cluster, [for (final id in cluster.photoIds.reversed) ?byId[id]]),
+                              onZoom: () => _zoomInOn(cluster),
+                            ),
                     ),
-                    child: cluster == null
-                        ? const SizedBox.shrink()
-                        : _ClusterCard(
-                            key: ValueKey(cluster.id),
-                            cluster: cluster,
-                            photos: [for (final id in cluster.photoIds.reversed) ?byId[id]],
-                            onOpen: () => openCluster(context, cluster, [for (final id in cluster.photoIds.reversed) ?byId[id]]),
-                            onZoom: () => _zoomInOn(cluster),
-                          ),
                   ),
-                ),
-              ],
-            ),
-          );
-        });
+                ],
+              ),
+            );
+          },
+        );
       },
     );
   }
@@ -353,12 +397,13 @@ class _ClusterCard extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Expanded(
-                child: Text(cluster.label, style: ThreadText.sans(20, weight: FontWeight.w500, color: GraphColors.hub), overflow: TextOverflow.ellipsis),
+                child: Text(
+                  cluster.label,
+                  style: ThreadText.sans(20, weight: FontWeight.w500, color: GraphColors.hub),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              Text(
-                '${cluster.size} photos · ${cluster.dateRange(DateTime.now())}',
-                style: ThreadText.mono(11, color: GraphColors.label),
-              ),
+              Text('${cluster.size} photos · ${cluster.dateRange(DateTime.now())}', style: ThreadText.mono(11, color: GraphColors.label)),
             ],
           ),
           const SizedBox(height: 12),
@@ -393,7 +438,9 @@ class _ClusterCard extends StatelessWidget {
                 child: _CardButton(label: 'Open cluster', filled: true, onTap: onOpen),
               ),
               const SizedBox(width: 8),
-              Expanded(child: _CardButton(label: 'Zoom in', onTap: onZoom)),
+              Expanded(
+                child: _CardButton(label: 'Zoom in', onTap: onZoom),
+              ),
             ],
           ),
         ],

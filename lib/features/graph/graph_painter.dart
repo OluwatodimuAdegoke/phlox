@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
@@ -85,11 +86,25 @@ class GraphPainter extends CustomPainter {
       ..strokeWidth = 1.4 * px
       ..color = GraphColors.accent.withValues(alpha: 0.75);
     link.color = GraphColors.edge.withValues(alpha: dim ? 0.35 : 1);
+    // All links in one draw call (and the lit ones in a second), which
+    // keeps panning smooth.
+    final plain = Float32List(sim.links.length * 4);
+    final hot = <double>[];
+    var k = 0;
     for (final (i, j) in sim.links) {
       final a = sim.nodes[i].position, b = sim.nodes[j].position;
-      final on = dim && (i == selected || j == selected);
-      canvas.drawLine(a, b, on ? lit : link);
+      if (dim && (i == selected || j == selected)) {
+        hot.addAll([a.dx, a.dy, b.dx, b.dy]);
+      } else {
+        plain
+          ..[k++] = a.dx
+          ..[k++] = a.dy
+          ..[k++] = b.dx
+          ..[k++] = b.dy;
+      }
     }
+    canvas.drawRawPoints(ui.PointMode.lines, Float32List.sublistView(plain, 0, k), link);
+    if (hot.isNotEmpty) canvas.drawRawPoints(ui.PointMode.lines, Float32List.fromList(hot), lit);
 
     // The time thread, dotted, through the clusters oldest to newest.
     if (showThread && graph.clusters.length > 1) {
@@ -102,7 +117,8 @@ class GraphPainter extends CustomPainter {
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2 * px
         ..strokeCap = StrokeCap.round;
-      _dashed(canvas, smoothPath(pts), thread, 2 * px, 5 * px);
+      // Straight from cluster to cluster.
+      _dashedLines(canvas, pts, thread, 2 * px, 5 * px);
     }
 
     // Nodes.
@@ -120,19 +136,26 @@ class GraphPainter extends CustomPainter {
       canvas.drawCircle(n.position, r, Paint()..color = base.withValues(alpha: faded ? 0.18 : 1));
 
       if (!n.hub && img != null && t > 0) {
-        canvas.save();
-        canvas.clipPath(Path()..addOval(Rect.fromCircle(center: n.position, radius: r)));
+        // The photo, center-cropped into the circle (a shader, not a clip,
+        // which is much cheaper per frame).
         final side = min(img.width, img.height).toDouble();
-        final src = Rect.fromCenter(center: Offset(img.width / 2, img.height / 2), width: side, height: side);
-        canvas.drawImageRect(
-          img,
-          src,
-          Rect.fromCircle(center: n.position, radius: r),
+        final k = 2 * r / side;
+        final tx = n.position.dx - r - (img.width - side) / 2 * k;
+        final ty = n.position.dy - r - (img.height - side) / 2 * k;
+        final m = Float64List(16)
+          ..[0] = k
+          ..[5] = k
+          ..[10] = 1
+          ..[12] = tx
+          ..[13] = ty
+          ..[15] = 1;
+        canvas.drawCircle(
+          n.position,
+          r,
           Paint()
-            ..color = Color.fromRGBO(255, 255, 255, faded ? t * 0.25 : t)
-            ..filterQuality = FilterQuality.medium,
+            ..shader = ImageShader(img, TileMode.clamp, TileMode.clamp, m, filterQuality: FilterQuality.medium)
+            ..color = Color.fromRGBO(255, 255, 255, faded ? t * 0.25 : t),
         );
-        canvas.restore();
       }
 
       if (i == selected) {
@@ -164,8 +187,39 @@ class GraphPainter extends CustomPainter {
       final c = graph.clusters.firstWhere((c) => c.id == n.clusterId);
       final faded = dim && !highlight.contains(i);
       final p = cam.toScreen(n.position);
-      final text = '${c.label} · ${c.size}';
-      final style = ThreadText.mono(11, color: i == selected ? GraphColors.hub : GraphColors.label.withValues(alpha: faded ? 0.3 : 1));
+      final (tp, halo) = _label('${c.label} · ${c.size}', i == selected ? GraphColors.hub : GraphColors.label.withValues(alpha: faded ? 0.3 : 1));
+      // Kept on screen near the edges.
+      final double x = (p.dx - tp.width / 2).clamp(6.0, max(6.0, size.width - tp.width - 6));
+      halo.paint(canvas, Offset(x, p.dy + n.radius * s + 6));
+      tp.paint(canvas, Offset(x, p.dy + n.radius * s + 6));
+    }
+  }
+
+  /// Dashes along straight lines through [pts], all in one path.
+  void _dashedLines(Canvas canvas, List<Offset> pts, Paint paint, double dash, double gap) {
+    final path = Path();
+    for (var i = 0; i + 1 < pts.length; i++) {
+      final a = pts[i], d = pts[i + 1] - a;
+      final len = d.distance;
+      if (len == 0) continue;
+      final dir = d / len;
+      for (var t = 0.0; t < len; t += dash + gap) {
+        final p = a + dir * t, q = a + dir * min(t + dash, len);
+        path
+          ..moveTo(p.dx, p.dy)
+          ..lineTo(q.dx, q.dy);
+      }
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  /// Laid-out names, reused across frames: laying out text every frame
+  /// while panning was a big part of the stutter.
+  static final _labels = <(String, int), (TextPainter, TextPainter)>{};
+
+  static (TextPainter, TextPainter) _label(String text, Color color) {
+    return _labels.putIfAbsent((text, color.toARGB32()), () {
+      final style = ThreadText.mono(11, color: color);
       final tp = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr)..layout();
       // A dark outline behind the name keeps it readable over dots and links.
       final halo = TextPainter(
@@ -182,33 +236,10 @@ class GraphPainter extends CustomPainter {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-      // Kept on screen near the edges.
-      final double x = (p.dx - tp.width / 2).clamp(6.0, max(6.0, size.width - tp.width - 6));
-      halo.paint(canvas, Offset(x, p.dy + n.radius * s + 6));
-      tp.paint(canvas, Offset(x, p.dy + n.radius * s + 6));
-    }
-  }
-
-  void _dashed(Canvas canvas, Path path, Paint paint, double dash, double gap) {
-    for (final m in path.computeMetrics()) {
-      for (var d = 0.0; d < m.length; d += dash + gap) {
-        canvas.drawPath(m.extractPath(d, min(d + dash, m.length)), paint);
-      }
-    }
+      return (tp, halo);
+    });
   }
 
   @override
   bool shouldRepaint(GraphPainter old) => true;
-}
-
-/// A smooth curve through [points] (Catmull-Rom turned into cubic curves).
-Path smoothPath(List<Offset> points) {
-  final path = Path()..moveTo(points.first.dx, points.first.dy);
-  Offset at(int i) => points[i.clamp(0, points.length - 1)];
-  for (var i = 0; i < points.length - 1; i++) {
-    final c1 = at(i) + (at(i + 1) - at(i - 1)) / 6;
-    final c2 = at(i + 1) - (at(i + 2) - at(i)) / 6;
-    path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, at(i + 1).dx, at(i + 1).dy);
-  }
-  return path;
 }
