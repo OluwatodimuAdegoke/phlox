@@ -19,7 +19,7 @@ Future<void> loadFonts() async {
   }
 }
 
-Future<void> shoot(WidgetTester tester, String name, {required Brightness brightness, required PhotosView view, int? openPhoto}) async {
+Future<void> shoot(WidgetTester tester, String name, {required Brightness brightness, required PhotosView view, int? openPhoto, String? selectCluster, bool zoomIn = false, bool openIt = false}) async {
   tester.view.physicalSize = const Size(1170, 2532); // 390 x 844 at 3x
   tester.view.devicePixelRatio = 3;
   tester.platformDispatcher.platformBrightnessTestValue = brightness;
@@ -41,6 +41,20 @@ Future<void> shoot(WidgetTester tester, String name, {required Brightness bright
     await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
     await tester.pumpAndSettle();
   }
+  if (selectCluster != null) {
+    final g = (await tester.runAsync(() => container.read(graphProvider.future)))!;
+    final viewer = find.byType(InteractiveViewer);
+    final m = tester.widget<InteractiveViewer>(viewer).transformationController!.value;
+    final c = g.clusters.firstWhere((c) => c.label == selectCluster);
+    await tester.tapAt(tester.getTopLeft(viewer) + MatrixUtils.transformPoint(m, c.hub));
+    await tester.pumpAndSettle();
+    if (zoomIn) await tester.tap(find.text('Zoom in'));
+    if (openIt) await tester.tap(find.text('Open cluster'));
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 150)));
+      await tester.pumpAndSettle();
+    }
+  }
   if (openPhoto != null) {
     openViewer(tester.element(find.byType(Scaffold).first), photos![openPhoto], photos);
     for (var i = 0; i < 3; i++) {
@@ -57,5 +71,8 @@ void main() {
   testWidgets('grid dark', (t) => shoot(t, 'grid_dark', brightness: Brightness.dark, view: PhotosView.grid));
   testWidgets('viewer light', (t) => shoot(t, 'viewer_light', brightness: Brightness.light, view: PhotosView.grid, openPhoto: 2));
   testWidgets('viewer dark', (t) => shoot(t, 'viewer_dark', brightness: Brightness.dark, view: PhotosView.grid, openPhoto: 2));
-  testWidgets('graph placeholder', (t) => shoot(t, 'graph_placeholder', brightness: Brightness.light, view: PhotosView.graph));
+  testWidgets('graph', (t) => shoot(t, 'graph', brightness: Brightness.light, view: PhotosView.graph));
+  testWidgets('graph selected', (t) => shoot(t, 'graph_selected', brightness: Brightness.light, view: PhotosView.graph, selectCluster: 'hills & trails'));
+  testWidgets('graph zoomed', (t) => shoot(t, 'graph_zoomed', brightness: Brightness.light, view: PhotosView.graph, selectCluster: 'hills & trails', zoomIn: true));
+  testWidgets('cluster page', (t) => shoot(t, 'cluster_page', brightness: Brightness.light, view: PhotosView.graph, selectCluster: 'the sea', openIt: true));
 }

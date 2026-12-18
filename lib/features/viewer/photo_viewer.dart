@@ -9,6 +9,7 @@ import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../graph/cluster_page.dart';
 
 /// Opens the viewer on [photo], swiping through [photos] (newest first).
 Future<void> openViewer(BuildContext context, Photo photo, List<Photo> photos) {
@@ -103,6 +104,12 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
       ..sort((a, b) => a.takenAt.compareTo(b.takenAt));
     // Counted oldest first, like frames on a roll.
     final posInMonth = monthPhotos.length - monthPhotos.indexOf(photo);
+    // The photo's cluster in the graph; the month stands in when it has none.
+    final cluster = ref.watch(graphProvider).value?.clusterOf(photo.id);
+    final all = ref.watch(photosProvider).value ?? widget.photos;
+    final linkText = cluster != null
+        ? '${cluster.label} · photo ${cluster.photoIds.indexOf(photo.id) + 1} of ${cluster.size} ›'
+        : '${MonthGroup(year: photo.takenAt.year, month: photo.takenAt.month, photos: const []).label(now)} · photo $posInMonth of ${monthPhotos.length}';
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
@@ -184,7 +191,12 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                       button: true,
                       child: GestureDetector(
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => _comingLater('opening the cluster'), // graph cluster, step 4
+                        onTap: cluster == null
+                            ? null
+                            : () {
+                                final byId = {for (final p in all) p.id: p};
+                                openCluster(context, cluster, [for (final id in cluster.photoIds.reversed) ?byId[id]]);
+                              },
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 36),
                           child: Row(
@@ -197,7 +209,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                               const SizedBox(width: 8),
                               Flexible(
                                 child: Text(
-                                  '${MonthGroup(year: photo.takenAt.year, month: photo.takenAt.month, photos: const []).label(now)} · photo $posInMonth of ${monthPhotos.length} ›',
+                                  linkText,
                                   style: ThreadText.sans(16, color: c.ink),
                                   overflow: TextOverflow.ellipsis,
                                 ),

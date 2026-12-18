@@ -5,6 +5,7 @@ import '../../core/theme/thread_colors.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/providers.dart';
+import '../graph/graph_view.dart';
 import '../viewer/photo_viewer.dart';
 import 'photo_grid.dart';
 
@@ -62,10 +63,36 @@ class PhotosTab extends ConsumerWidget {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-            child: TextSegments(
-              labels: const ['graph', 'grid'],
-              selected: view.index,
-              onSelect: (i) => ref.read(photosViewProvider.notifier).show(PhotosView.values[i]),
+            child: Row(
+              children: [
+                TextSegments(
+                  labels: const ['graph', 'grid'],
+                  selected: view.index,
+                  onSelect: (i) => ref.read(photosViewProvider.notifier).show(PhotosView.values[i]),
+                ),
+                const Spacer(),
+                // What the graph shows: content links, plus the time thread.
+                if (view == PhotosView.graph)
+                  Semantics(
+                    button: true,
+                    toggled: ref.watch(showThreadProvider),
+                    label: 'show time thread',
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => ref.read(showThreadProvider.notifier).toggle(),
+                      child: SizedBox(
+                        height: 40,
+                        child: Center(
+                          child: Text(
+                            ref.watch(showThreadProvider) ? 'content · time' : 'content',
+                            style: ThreadText.mono(11, color: c.muted),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           Expanded(
@@ -79,10 +106,7 @@ class PhotosTab extends ConsumerWidget {
                       if (all != null) openViewer(context, photo, all);
                     },
                   ),
-                PhotosView.graph => Center(
-                    key: const ValueKey('graph'),
-                    child: Text('the graph comes in step 4', style: ThreadText.mono(12, color: c.muted)),
-                  ),
+                PhotosView.graph => const GraphView(key: ValueKey('graph')),
               },
             ),
           ),

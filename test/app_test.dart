@@ -8,7 +8,7 @@ void main() {
     await tester.pumpWidget(const ProviderScope(child: ThreadApp()));
     await tester.pump();
     expect(find.text('photos'), findsWidgets);
-    expect(find.text('the graph comes in step 4'), findsOneWidget);
+    expect(find.text('content · time'), findsOneWidget);
 
     await tester.tap(find.text('grid'));
     await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 300)));

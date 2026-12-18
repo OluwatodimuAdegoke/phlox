@@ -206,7 +206,7 @@ class _MonthSection extends StatelessWidget {
           for (var i = 0; i < layout.slots.length; i++)
             _positioned(
               layout.slots[i],
-              _Tile(
+              PhotoTile(
                 photo: month.photos[i],
                 more: (i == layout.slots.length - 1) ? layout.more : 0,
                 onTap: (i == layout.slots.length - 1 && layout.more > 0) ? onToggle : () => onOpen(month.photos[i]),
@@ -229,8 +229,8 @@ class _MonthSection extends StatelessWidget {
   }
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile({required this.photo, required this.more, required this.onTap});
+class PhotoTile extends StatelessWidget {
+  const PhotoTile({super.key, required this.photo, this.more = 0, required this.onTap});
 
   final Photo photo;
   final int more;

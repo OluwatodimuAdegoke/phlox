@@ -90,6 +90,7 @@ class TextSegments extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = dark ? ThreadColors.dark : ThreadColors.of(context);
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         for (var i = 0; i < labels.length; i++)
           Padding(
