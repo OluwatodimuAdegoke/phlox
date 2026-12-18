@@ -71,7 +71,11 @@ class BackupScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      b.running ? 'uploading over ${b.network} · ${b.place} · ${b.route}' : 'paused · resume to carry on',
+                      !b.running
+                          ? 'paused · resume to carry on'
+                          : b.waitingFor != null
+                              ? 'waiting for ${b.waitingFor} · ${b.network}'
+                              : 'uploading over ${b.network} · ${b.place} · ${b.route}',
                       style: ThreadText.mono(11, color: c.muted),
                     ),
                     const SizedBox(height: 12),
@@ -96,14 +100,14 @@ class BackupScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(cameraFileName(up.takenAt), style: ThreadText.mono(12, color: c.ink), overflow: TextOverflow.ellipsis),
+                            Text(b.uploadingName ?? cameraFileName(up.takenAt), style: ThreadText.mono(12, color: c.ink), overflow: TextOverflow.ellipsis),
                             const SizedBox(height: 6),
                             Row(
                               children: [
                                 Expanded(child: _Bar(progress: b.uploadProgress, height: 2, color: c.ink)),
                                 const SizedBox(width: 8),
                                 Text(
-                                  '${((up.sizeBytes ?? 0) / 1e6).toStringAsFixed(1)}\u00a0mb · ${(b.uploadProgress * 100).round()}%',
+                                  [if (up.sizeBytes != null) '${(up.sizeBytes! / 1e6).toStringAsFixed(1)}\u00a0mb', '${(b.uploadProgress * 100).round()}%'].join(' · '),
                                   style: ThreadText.mono(11, color: c.muted),
                                 ),
                               ],

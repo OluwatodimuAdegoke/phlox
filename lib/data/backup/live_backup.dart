@@ -1,0 +1,155 @@
+import 'dart:async';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../connection.dart';
+import '../db/phone_db.dart';
+import '../models.dart';
+import '../providers.dart';
+import '../repositories.dart';
+import '../settings/settings.dart';
+import 'backup_engine.dart';
+
+/// The phone database, opened once in main.dart.
+final phoneDbProvider = Provider<PhoneDb>((ref) => throw UnimplementedError('opened in main.dart'));
+
+/// Where uploads go, set in main.dart.
+final uploadServerProvider = Provider<UploadServer>((ref) => throw UnimplementedError('set in main.dart'));
+
+Network networkFrom(List<ConnectivityResult> r) => r.contains(ConnectivityResult.wifi) || r.contains(ConnectivityResult.ethernet)
+    ? Network.wifi
+    : r.contains(ConnectivityResult.mobile)
+        ? Network.mobile
+        : Network.none;
+
+/// The real backup, while Thread is open: runs the engine when it opens,
+/// when the network or the server comes back, when backup settings
+/// change, and every 10 minutes. (Part 2b adds the background.)
+class LiveBackupNotifier extends BackupNotifier {
+  late BackupEngine _engine;
+  var _counts = const BackupCounts();
+  var _net = 'wi-fi';
+  var _failReason = '';
+  Photo? _photo;
+  String? _photoFor;
+  double _shownProgress = 0;
+
+  @override
+  BackupStatus build() {
+    final db = ref.watch(phoneDbProvider);
+    final media = ref.read(phoneMediaProvider);
+    _engine = BackupEngine(
+      db: db,
+      media: media,
+      server: ref.read(uploadServerProvider),
+      settings: () => ref.read(settingsProvider),
+      updateSettings: (change) => ref.read(settingsProvider.notifier).update(change),
+      findServer: () async {
+        final c = ref.read(connectionProvider);
+        if (c.connected) return c.address;
+        return (await ref.read(connectionProvider.notifier).look()).address;
+      },
+      network: () async {
+        final n = networkFrom(await Connectivity().checkConnectivity());
+        _net = switch (n) { Network.wifi => 'wi-fi', Network.mobile => 'mobile data', Network.none => 'no connection' };
+        return n;
+      },
+    )..onSignedOut = () => ref.read(connectionProvider.notifier).look();
+
+    final counts = db.watchCounts().listen((c) async {
+      _counts = c;
+      _failReason = c.failed > 0 ? (await db.lastError() ?? '') : '';
+      if (ref.mounted) _emit();
+    });
+    void onUploading() {
+      final now = _engine.uploading.value;
+      if (now == null) {
+        _emit();
+        return;
+      }
+      if (now.asset.id != _photoFor) {
+        _photoFor = now.asset.id;
+        _photo = null;
+        media.thumbnail(now.asset.id).then((bytes) {
+          if (bytes == null || _photoFor != now.asset.id || !ref.mounted) return;
+          _photo = Photo(id: now.asset.id, image: MemoryImage(bytes), width: 1, height: 1, takenAt: now.asset.createdAt);
+          _emit();
+        });
+        _shownProgress = 0;
+        _emit();
+      } else if ((now.progress - _shownProgress).abs() >= 0.01 || now.progress == 1) {
+        // Redraw on whole percents, not on every chunk sent.
+        _shownProgress = now.progress;
+        _emit();
+      }
+    }
+
+    _engine.uploading.addListener(onUploading);
+    _engine.waitingFor.addListener(_emit);
+    final networkChanges = ref.read(networkChangesProvider).listen((_) => _kick());
+    final every = Timer.periodic(const Duration(minutes: 10), (_) => _kick());
+    final life = AppLifecycleListener(onResume: _kick);
+    ref.listen(connectionProvider.select((c) => c.connected), (_, now) {
+      if (now) _kick();
+      _emit();
+    });
+    ref.listen(settingsProvider.select((s) => (s.foldersOn, s.wifiOnly, s.videosOnMobileData, s.backupExisting, s.backupPaused)), (_, _) => _kick());
+    ref.onDispose(() {
+      counts.cancel();
+      networkChanges.cancel();
+      every.cancel();
+      life.dispose();
+      _engine.uploading.removeListener(onUploading);
+      _engine.waitingFor.removeListener(_emit);
+    });
+
+    Future.microtask(_kick);
+    return _status();
+  }
+
+  void _kick() {
+    if (ref.mounted) _engine.run();
+  }
+
+  void _emit() {
+    if (ref.mounted) state = _status();
+  }
+
+  BackupStatus _status() {
+    final c = _counts;
+    final conn = ref.read(connectionProvider);
+    final now = _engine.uploading.value;
+    final home = conn.place != Place.away;
+    return BackupStatus(
+      done: c.done,
+      total: c.total,
+      network: _net,
+      running: !ref.read(settingsProvider).backupPaused,
+      place: home ? 'home' : 'away',
+      route: home ? 'pi local address' : 'tailscale',
+      uploading: now == null ? null : _photo,
+      uploadingName: now?.asset.name,
+      uploadProgress: now?.progress ?? 0,
+      nextPhotos: c.nextPhotos,
+      nextVideos: c.nextVideos,
+      failed: c.failed,
+      failReason: _failReason,
+      doneToday: c.doneToday,
+      onServer: c.done,
+      phoneOnly: c.total - c.done,
+      lastFinished: c.lastDone,
+      waitingFor: _engine.waitingFor.value,
+    );
+  }
+
+  @override
+  void pause() => ref.read(settingsProvider.notifier).update((s) => s.copyWith(backupPaused: true));
+
+  @override
+  void resume() => ref.read(settingsProvider.notifier).update((s) => s.copyWith(backupPaused: false));
+
+  @override
+  void retry() => ref.read(phoneDbProvider).retryFailed().then((_) => _kick());
+}

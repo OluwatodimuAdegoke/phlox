@@ -108,6 +108,13 @@ class SampleMedia implements PhoneMedia {
         BackupFolder(id: 'screenshots', name: 'screenshots', count: 4),
         BackupFolder(id: 'whatsapp', name: 'whatsapp images', count: 3),
       ];
+
+  @override
+  Future<List<PhoneFile>> files(String folderId) async => const [];
+  @override
+  Future<String?> pathOf(String id) async => null;
+  @override
+  Future<Uint8List?> thumbnail(String id) async => null;
 }
 
 /// Phase 1 only: a server that answers like the Pi does.

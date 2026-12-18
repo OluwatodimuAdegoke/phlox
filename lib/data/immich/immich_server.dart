@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
@@ -10,7 +11,7 @@ import 'session_store.dart';
 
 /// The real Immich server: is it there, signing in and out, and whether
 /// the login session still works.
-class ImmichServer implements ServerSource {
+class ImmichServer implements ServerSource, UploadServer {
   ImmichServer({required this.sessions, http.Client? client, this.allowed = checkAllowed}) : _client = client ?? http.Client();
 
   final SessionStore sessions;
@@ -146,4 +147,89 @@ class ImmichServer implements ServerSource {
   // The graph helper on the Pi comes in step 10.
   @override
   bool? get helperRunning => null;
+
+  @override
+  Future<Map<String, (Verdict, String?)>?> whichToSend(String address, Map<String, String> checksums) async {
+    final s = await sessions.read();
+    if (s == null) return null;
+    final uri = _api(address, '/assets/bulk-upload-check');
+    if (await allowed(uri) != null) throw StateError('address not allowed');
+    final r = await _send(
+      'POST',
+      uri,
+      token: s.token,
+      json: {
+        'assets': [for (final e in checksums.entries) {'id': e.key, 'checksum': e.value}],
+      },
+      timeout: _slow,
+    );
+    if (r.statusCode == 401) return null;
+    if (r.statusCode != 200) throw StateError('server said ${r.statusCode}');
+    final body = _json(r);
+    final out = <String, (Verdict, String?)>{};
+    for (final item in (body is Map && body['results'] is List ? body['results'] as List : const [])) {
+      if (item is! Map || item['id'] is! String) continue;
+      final id = item['id'] as String;
+      out[id] = switch ((item['action'], item['reason'])) {
+        ('accept', _) => (Verdict.send, null),
+        ('reject', 'duplicate') => (Verdict.have, item['assetId'] as String?),
+        _ => (Verdict.cannot, null),
+      };
+    }
+    return out;
+  }
+
+  @override
+  Future<UploadResult> upload(String address, UploadItem item, void Function(double progress) progress) async {
+    final s = await sessions.read();
+    if (s == null) return const SignedOut();
+    final uri = _api(address, '/assets');
+    final refused = await allowed(uri);
+    if (refused != null) return NotSent(refused);
+    final file = File(item.path);
+    final int length;
+    try {
+      length = await file.length();
+    } on Object {
+      return const NotSent("can't read the file on the phone", giveUp: true);
+    }
+    var sent = 0;
+    final counted = file.openRead().map((chunk) {
+      sent += chunk.length;
+      progress(length == 0 ? 1 : sent / length);
+      return chunk;
+    });
+    final req = http.MultipartRequest('POST', uri)
+      ..followRedirects = false
+      ..headers.addAll({
+        'accept': 'application/json',
+        'user-agent': 'Thread (Android)',
+        'authorization': 'Bearer ${s.token}',
+        // Lets the server spot a duplicate before reading the whole file.
+        'x-immich-checksum': item.checksum,
+      })
+      ..fields.addAll({
+        'fileCreatedAt': item.createdAt.toUtc().toIso8601String(),
+        'fileModifiedAt': item.modifiedAt.toUtc().toIso8601String(),
+        'filename': item.name,
+        if (item.isVideo) 'duration': '${item.durationMs}',
+      })
+      ..files.add(http.MultipartFile('assetData', counted, length, filename: item.name));
+    try {
+      // Big videos take a while; give up only when nothing moves for long.
+      final streamed = await _client.send(req).timeout(const Duration(minutes: 30));
+      final r = await http.Response.fromStream(streamed).timeout(_slow);
+      final body = _json(r);
+      final id = body is Map ? body['id'] : null;
+      if ((r.statusCode == 200 || r.statusCode == 201) && id is String) return Sent(id, duplicate: body is Map && body['status'] == 'duplicate');
+      if (r.statusCode == 401) return const SignedOut();
+      if (r.statusCode == 413) return const NotSent('too big for the server', giveUp: true);
+      if (r.statusCode == 400) return const NotSent('the server refused this file', giveUp: true);
+      return NotSent('the server said ${r.statusCode}');
+    } on TimeoutException {
+      return const NotSent('the server stopped answering');
+    } on Object {
+      return const NotSent('lost the connection');
+    }
+  }
 }

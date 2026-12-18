@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:photo_manager/photo_manager.dart';
 
@@ -49,4 +51,33 @@ class DevicePhoneMedia implements PhoneMedia {
     found.sort((a, b) => a.camera != b.camera ? (a.camera ? -1 : 1) : b.count.compareTo(a.count));
     return found;
   }
+
+  @override
+  Future<List<PhoneFile>> files(String folderId) async {
+    final path = await AssetPathEntity.fromId(folderId, type: RequestType.common);
+    final count = await path.assetCountAsync;
+    final out = <PhoneFile>[];
+    // In pages, so a folder of thousands doesn't arrive in one go.
+    for (var start = 0; start < count; start += 500) {
+      final page = await path.getAssetListRange(start: start, end: start + 500 > count ? count : start + 500);
+      for (final a in page) {
+        out.add(PhoneFile(
+          id: a.id,
+          folderId: folderId,
+          name: a.title ?? await a.titleAsync,
+          createdAt: a.createDateTime,
+          modifiedAt: a.modifiedDateTime,
+          isVideo: a.type == AssetType.video,
+          durationMs: a.duration * 1000,
+        ));
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<String?> pathOf(String id) async => (await (await AssetEntity.fromId(id))?.originFile)?.path;
+
+  @override
+  Future<Uint8List?> thumbnail(String id) async => (await AssetEntity.fromId(id))?.thumbnailDataWithSize(const ThumbnailSize.square(132), quality: 80);
 }

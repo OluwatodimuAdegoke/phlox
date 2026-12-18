@@ -127,6 +127,59 @@ void main() {
     });
   });
 
+  group('uploads', () {
+    test('asks which to send, then uploads with the fingerprint', () async {
+      final store = MemorySessionStore();
+      await store.write(const Session(token: 'tok-123', email: 'me@home.lan'));
+      late http.BaseRequest got;
+      var body = '';
+      final client = MockClient.streaming((req, bytes) async {
+        got = req;
+        body = String.fromCharCodes(await bytes.expand((b) => b).toList());
+        if (req.url.path == '/api/assets/bulk-upload-check') {
+          return http.StreamedResponse(
+              Stream.value(utf8.encode('{"results":[{"id":"a","action":"accept"},{"id":"b","action":"reject","reason":"duplicate","assetId":"r-b"},{"id":"c","action":"reject","reason":"unsupported-format"}]}')),
+              200);
+        }
+        return http.StreamedResponse(Stream.value(utf8.encode('{"id":"r-a","status":"created"}')), 201);
+      });
+      final server = ImmichServer(sessions: store, client: client);
+      final v = (await server.whichToSend('http://10.96.86.194:2283', {'a': 'x', 'b': 'y', 'c': 'z'}))!;
+      expect(v['a']!.$1, Verdict.send);
+      expect(v['b'], (Verdict.have, 'r-b'));
+      expect(v['c']!.$1, Verdict.cannot);
+
+      final dir = await Directory.systemTemp.createTemp('thread');
+      addTearDown(() => dir.delete(recursive: true));
+      final f = File('${dir.path}/IMG_1.jpg')..writeAsBytesSync(List.filled(1000, 7));
+      final progress = <double>[];
+      final r = await server.upload(
+        'http://10.96.86.194:2283',
+        UploadItem(id: 'a', path: f.path, name: 'IMG_1.jpg', createdAt: DateTime.utc(2026, 12, 18, 9), modifiedAt: DateTime.utc(2026, 12, 18, 9), checksum: 'abc'),
+        progress.add,
+      );
+      expect(r, isA<Sent>());
+      expect((r as Sent).remoteId, 'r-a');
+      expect(got.url.path, '/api/assets');
+      expect(got.headers['x-immich-checksum'], 'abc');
+      expect(got.headers['authorization'], 'Bearer tok-123');
+      expect(body, contains('name="fileCreatedAt"'));
+      expect(body, contains('2026-12-18T09:00:00.000Z'));
+      expect(body, contains('filename="IMG_1.jpg"'));
+      expect(progress.last, 1.0);
+    });
+
+    test('an ended session and a missing file are told apart', () async {
+      final store = MemorySessionStore();
+      await store.write(const Session(token: 't', email: 'e'));
+      final server = ImmichServer(sessions: store, client: MockClient((_) async => http.Response('{}', 401)));
+      expect(await server.whichToSend('http://10.0.0.2', {'a': 'x'}), isNull);
+      final r = await server.upload('http://10.0.0.2', UploadItem(id: 'a', path: '/nope/missing.jpg', name: 'm.jpg', createdAt: DateTime(2026), modifiedAt: DateTime(2026), checksum: 'x'), (_) {});
+      expect(r, isA<NotSent>());
+      expect((r as NotSent).giveUp, isTrue);
+    });
+  });
+
   group('home or away', () {
     ProviderContainer make(ServerSource server) {
       final c = ProviderContainer(overrides: [serverSourceProvider.overrideWithValue(server)]);

@@ -112,7 +112,15 @@ class BackupStatus {
     this.onServer = 0,
     this.phoneOnly = 0,
     this.lastFinished,
+    this.waitingFor,
+    this.uploadingName,
   });
+
+  /// Why nothing is uploading right now ("wi-fi", "the server"), if so.
+  final String? waitingFor;
+
+  /// The file name of [uploading].
+  final String? uploadingName;
 
   final int done;
   final int total;
@@ -140,7 +148,13 @@ class BackupStatus {
 
   double get progress => total == 0 ? 1 : done / total;
 
-  String get label => running ? 'backing up · $done of $total' : (done >= total ? 'all backed up' : 'paused · $done of $total');
+  String get label => done >= total
+      ? 'all backed up'
+      : !running
+          ? 'paused · $done of $total'
+          : waitingFor != null
+              ? 'waiting for $waitingFor · $done of $total'
+              : 'backing up · $done of $total';
 
   BackupStatus copyWith({bool? running, int? failed, int? nextPhotos}) => BackupStatus(
         done: done,
@@ -159,6 +173,8 @@ class BackupStatus {
         onServer: onServer,
         phoneOnly: phoneOnly,
         lastFinished: lastFinished,
+        waitingFor: waitingFor,
+        uploadingName: uploadingName,
       );
 }
 
@@ -172,6 +188,19 @@ class BackupFolder {
   final String id;
   final String name;
   final int count;
+}
+
+/// A photo or video file on the phone, as the backup sees it.
+class PhoneFile {
+  const PhoneFile({required this.id, required this.folderId, required this.name, required this.createdAt, required this.modifiedAt, this.isVideo = false, this.durationMs = 0});
+
+  final String id;
+  final String folderId;
+  final String name;
+  final DateTime createdAt;
+  final DateTime modifiedAt;
+  final bool isVideo;
+  final int durationMs;
 }
 
 /// Whether Thread may read the phone's photos and videos.

@@ -1,0 +1,219 @@
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:crypto/crypto.dart';
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart';
+
+import '../db/phone_db.dart';
+import '../models.dart';
+import '../repositories.dart';
+import '../settings/settings.dart';
+
+enum Network { wifi, mobile, none }
+
+/// The file uploading now and how far along it is.
+class UploadingNow {
+  const UploadingNow(this.asset, this.progress);
+  final PhoneAsset asset;
+  final double progress;
+}
+
+/// SHA-1 of a file as hex, worked out off the main thread so the screens
+/// stay smooth.
+Future<String> sha1OfFile(String path) => Isolate.run(() async => (await sha1.bind(File(path).openRead()).first).toString());
+
+/// The backup, one pass at a time: find photos in the chosen folders,
+/// fingerprint them, ask the server which it already has, send the rest.
+/// The same code will run in the background (part 2b).
+class BackupEngine {
+  BackupEngine({
+    required this.db,
+    required this.media,
+    required this.server,
+    required this.settings,
+    required this.updateSettings,
+    required this.findServer,
+    required this.network,
+    this.hash = sha1OfFile,
+  });
+
+  final PhoneDb db;
+  final PhoneMedia media;
+  final UploadServer server;
+  final AppSettings Function() settings;
+  final void Function(AppSettings Function(AppSettings s) change) updateSettings;
+
+  /// The server address that answers right now, or null.
+  final Future<String?> Function() findServer;
+  final Future<Network> Function() network;
+  final Future<String> Function(String path) hash;
+
+  /// Automatic tries per file before it waits for retry.
+  static const maxTries = 3;
+
+  final uploading = ValueNotifier<UploadingNow?>(null);
+
+  /// Why the last pass stopped early, or null.
+  final waitingFor = ValueNotifier<String?>(null);
+
+  /// Called when the session ended on the server.
+  VoidCallback? onSignedOut;
+
+  var _busy = false;
+  var _again = false;
+
+  bool get busy => _busy;
+
+  /// Runs a pass. If one is running, another follows it.
+  Future<void> run() async {
+    if (_busy) {
+      _again = true;
+      return;
+    }
+    _busy = true;
+    try {
+      do {
+        _again = false;
+        await _pass();
+      } while (_again && !settings().backupPaused);
+    } finally {
+      _busy = false;
+      uploading.value = null;
+    }
+  }
+
+  Future<void> _scan() async {
+    final s = settings();
+    final folders = await media.folders();
+    final chosen = [for (final f in folders) if (s.backsUp(f)) f];
+    await db.dropFolders({for (final f in chosen) f.id});
+
+    DateTime? cutoff;
+    if (!s.backupExisting) {
+      cutoff = s.backupFrom;
+      if (cutoff == null) {
+        cutoff = DateTime.now();
+        updateSettings((s) => s.copyWith(backupFrom: cutoff));
+      }
+    }
+    for (final f in chosen) {
+      final files = await media.files(f.id);
+      await db.addNew([
+        for (final x in files)
+          PhoneAssetsCompanion.insert(
+            id: x.id,
+            folderId: x.folderId,
+            name: x.name,
+            createdAt: x.createdAt,
+            modifiedAt: x.modifiedAt,
+            isVideo: Value(x.isVideo),
+            durationMs: Value(x.durationMs),
+            state: cutoff != null && x.createdAt.isBefore(cutoff) ? BackupState.skipped : BackupState.waiting,
+          ),
+      ]);
+    }
+    await db.applyCutoff(cutoff);
+  }
+
+  Future<void> _pass() async {
+    if (await media.photoAccess() == MediaAccess.no) {
+      waitingFor.value = 'photo access';
+      return;
+    }
+    await _scan();
+    final s = settings();
+    if (s.backupPaused) return;
+
+    final net = await network();
+    if (net == Network.none) {
+      waitingFor.value = 'a connection';
+      return;
+    }
+    if (s.wifiOnly && net != Network.wifi) {
+      waitingFor.value = 'wi-fi';
+      return;
+    }
+    final videos = net == Network.wifi || s.videosOnMobileData;
+    final address = await findServer();
+    if (address == null) {
+      waitingFor.value = 'the server';
+      return;
+    }
+    waitingFor.value = null;
+
+    while (!settings().backupPaused) {
+      // Fingerprint a few, then send what's ready.
+      final unhashed = await db.needingChecksum(20);
+      for (final a in unhashed) {
+        final path = await media.pathOf(a.id);
+        if (path == null) {
+          await db.mark(a.id, BackupState.failed, error: "the file isn't on the phone any more", giveUp: true);
+          continue;
+        }
+        try {
+          await db.setChecksum(a.id, await hash(path));
+        } on Object {
+          await db.mark(a.id, BackupState.failed, error: "couldn't read the file", tried: true);
+        }
+      }
+      final batch = await db.toSend(50, maxTries: maxTries, videos: videos);
+      if (batch.isEmpty) {
+        if (unhashed.isEmpty) break;
+        continue;
+      }
+
+      final Map<String, (Verdict, String?)>? verdicts;
+      try {
+        verdicts = await server.whichToSend(address, {for (final a in batch) a.id: a.checksum!});
+      } on Object {
+        waitingFor.value = 'the server';
+        return;
+      }
+      if (verdicts == null) return _signedOut();
+
+      for (final a in batch) {
+        if (settings().backupPaused) return;
+        final (verdict, remoteId) = verdicts[a.id] ?? (Verdict.send, null);
+        switch (verdict) {
+          case Verdict.have:
+            await db.mark(a.id, BackupState.onServer, remoteId: remoteId);
+          case Verdict.cannot:
+            await db.mark(a.id, BackupState.failed, error: "immich can't take this kind of file", giveUp: true);
+          case Verdict.send:
+            final path = await media.pathOf(a.id);
+            if (path == null) {
+              await db.mark(a.id, BackupState.failed, error: "the file isn't on the phone any more", giveUp: true);
+              continue;
+            }
+            uploading.value = UploadingNow(a, 0);
+            final result = await server.upload(
+              address,
+              UploadItem(id: a.id, path: path, name: a.name, createdAt: a.createdAt, modifiedAt: a.modifiedAt, checksum: a.checksum!, isVideo: a.isVideo, durationMs: a.durationMs),
+              (p) => uploading.value = UploadingNow(a, p),
+            );
+            uploading.value = null;
+            switch (result) {
+              case Sent(:final remoteId, :final duplicate):
+                await db.mark(a.id, duplicate ? BackupState.onServer : BackupState.uploaded, remoteId: remoteId);
+              case NotSent(:final reason, :final giveUp):
+                await db.mark(a.id, BackupState.failed, error: reason, tried: true, giveUp: giveUp);
+                // The connection or server is the problem: stop this pass
+                // instead of failing every file in turn.
+                if (!giveUp) {
+                  waitingFor.value = 'the server';
+                  return;
+                }
+              case SignedOut():
+                return _signedOut();
+            }
+        }
+      }
+    }
+  }
+
+  void _signedOut() {
+    waitingFor.value = 'sign in';
+    onSignedOut?.call();
+  }
+}

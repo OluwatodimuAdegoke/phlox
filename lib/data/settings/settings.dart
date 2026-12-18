@@ -53,6 +53,8 @@ class AppSettings {
     this.videosOnMobileData = false,
     this.backupExisting = true,
     this.foldersOn,
+    this.backupFrom,
+    this.backupPaused = false,
     this.photosView = 'graph',
     this.showTimeThread = true,
   });
@@ -72,6 +74,13 @@ class AppSettings {
   /// camera's folder (see [backsUp]), so a new folder never starts
   /// uploading by itself.
   final Set<String>? foldersOn;
+
+  /// With "photos already on the phone" off: only photos from this moment
+  /// on are backed up. Set the first time backup runs that way.
+  final DateTime? backupFrom;
+
+  /// Paused from the backup screen; stays paused after a restart.
+  final bool backupPaused;
 
   bool backsUp(BackupFolder f) => foldersOn?.contains(f.id) ?? f.camera;
 
@@ -95,6 +104,8 @@ class AppSettings {
     bool? videosOnMobileData,
     bool? backupExisting,
     Set<String>? foldersOn,
+    DateTime? backupFrom,
+    bool? backupPaused,
     String? photosView,
     bool? showTimeThread,
   }) {
@@ -107,6 +118,8 @@ class AppSettings {
       videosOnMobileData: videosOnMobileData ?? this.videosOnMobileData,
       backupExisting: backupExisting ?? this.backupExisting,
       foldersOn: foldersOn ?? this.foldersOn,
+      backupFrom: backupFrom ?? this.backupFrom,
+      backupPaused: backupPaused ?? this.backupPaused,
       photosView: photosView ?? this.photosView,
       showTimeThread: showTimeThread ?? this.showTimeThread,
     );
@@ -121,6 +134,8 @@ class AppSettings {
         'videosOnMobileData': videosOnMobileData,
         'backupExisting': backupExisting,
         if (foldersOn != null) 'foldersOn': foldersOn!.toList(),
+        if (backupFrom != null) 'backupFrom': backupFrom!.toIso8601String(),
+        'backupPaused': backupPaused,
         'photosView': photosView,
         'showTimeThread': showTimeThread,
       };
@@ -138,6 +153,8 @@ class AppSettings {
       videosOnMobileData: get('videosOnMobileData', d.videosOnMobileData),
       backupExisting: get('backupExisting', d.backupExisting),
       foldersOn: j['foldersOn'] is List ? {...(j['foldersOn'] as List).whereType<String>()} : d.foldersOn,
+      backupFrom: j['backupFrom'] is String ? DateTime.tryParse(j['backupFrom'] as String) : null,
+      backupPaused: j['backupPaused'] is bool ? j['backupPaused'] as bool : d.backupPaused,
       photosView: get('photosView', d.photosView),
       showTimeThread: get('showTimeThread', d.showTimeThread),
     );

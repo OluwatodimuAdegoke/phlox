@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'models.dart';
 
 /// Where photos come from. Phase 1: [SampleLibrary]. Phase 2: Immich plus
@@ -81,4 +83,72 @@ abstract interface class PhoneMedia {
 
   /// Folders with photos or videos in them, the camera's first.
   Future<List<BackupFolder>> folders();
+
+  /// Every photo and video in a folder.
+  Future<List<PhoneFile>> files(String folderId);
+
+  /// Where the original file is, to read it for upload.
+  Future<String?> pathOf(String id);
+
+  /// A small preview, for the backup screen.
+  Future<Uint8List?> thumbnail(String id);
+}
+
+/// A phone file to upload.
+class UploadItem {
+  const UploadItem({required this.id, required this.path, required this.name, required this.createdAt, required this.modifiedAt, required this.checksum, this.isVideo = false, this.durationMs = 0});
+
+  final String id;
+  final String path;
+  final String name;
+  final DateTime createdAt;
+  final DateTime modifiedAt;
+  final String checksum;
+  final bool isVideo;
+  final int durationMs;
+}
+
+/// What the server says about a fingerprint before uploading.
+enum Verdict {
+  /// Not there yet: send it.
+  send,
+
+  /// Already there.
+  have,
+
+  /// The server can't take this kind of file.
+  cannot,
+}
+
+sealed class UploadResult {
+  const UploadResult();
+}
+
+/// On the server now (or it already was).
+final class Sent extends UploadResult {
+  const Sent(this.remoteId, {this.duplicate = false});
+  final String remoteId;
+  final bool duplicate;
+}
+
+/// Didn't work. [giveUp]: trying again won't help.
+final class NotSent extends UploadResult {
+  const NotSent(this.reason, {this.giveUp = false});
+  final String reason;
+  final bool giveUp;
+}
+
+/// The login session ended: sign in again first.
+final class SignedOut extends UploadResult {
+  const SignedOut();
+}
+
+/// Sending photos to the server. Phase 2: [ImmichServer].
+abstract interface class UploadServer {
+  /// What the server says for each id's fingerprint. Throws when it can't
+  /// be asked (no answer); a null result means the session ended.
+  Future<Map<String, (Verdict, String?)>?> whichToSend(String address, Map<String, String> checksums);
+
+  /// Sends one file. [progress] goes from 0 to 1.
+  Future<UploadResult> upload(String address, UploadItem item, void Function(double progress) progress);
 }

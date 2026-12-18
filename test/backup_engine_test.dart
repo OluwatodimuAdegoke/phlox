@@ -1,0 +1,159 @@
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:thread/data/backup/backup_engine.dart';
+import 'package:thread/data/db/phone_db.dart';
+import 'package:thread/data/models.dart';
+import 'package:thread/data/repositories.dart';
+import 'package:thread/data/sample/sample_library.dart';
+import 'package:thread/data/settings/settings.dart';
+
+/// A phone with a camera folder and a screenshots folder.
+class FakePhone extends SampleMedia {
+  FakePhone() {
+    photos = MediaAccess.all;
+  }
+
+  final camera = <PhoneFile>[
+    for (var i = 0; i < 5; i++) PhoneFile(id: 'c$i', folderId: 'cam', name: 'IMG_$i.jpg', createdAt: DateTime(2026, 12, 10 + i), modifiedAt: DateTime(2026, 12, 10 + i)),
+    PhoneFile(id: 'v0', folderId: 'cam', name: 'VID_0.mp4', createdAt: DateTime(2026, 12, 16), modifiedAt: DateTime(2026, 12, 16), isVideo: true, durationMs: 4000),
+  ];
+  final shots = [PhoneFile(id: 's0', folderId: 'shots', name: 'Screenshot_0.png', createdAt: DateTime(2026, 12, 1), modifiedAt: DateTime(2026, 12, 1))];
+
+  @override
+  Future<List<BackupFolder>> folders() async => [
+        BackupFolder(id: 'cam', name: 'camera', count: camera.length, camera: true),
+        BackupFolder(id: 'shots', name: 'screenshots', count: shots.length),
+      ];
+
+  @override
+  Future<List<PhoneFile>> files(String folderId) async => folderId == 'cam' ? camera : shots;
+
+  @override
+  Future<String?> pathOf(String id) async => '/fake/$id';
+}
+
+/// A server that already has c0 and takes everything else.
+class FakeServer implements UploadServer {
+  final sent = <String>[];
+  final asked = <String>[];
+  var down = false;
+  var signedOut = false;
+
+  @override
+  Future<Map<String, (Verdict, String?)>?> whichToSend(String address, Map<String, String> checksums) async {
+    if (down) throw StateError('no answer');
+    if (signedOut) return null;
+    asked.addAll(checksums.keys);
+    return {for (final e in checksums.entries) e.key: e.value == 'sum-c0' ? (Verdict.have, 'remote-c0') : (Verdict.send, null)};
+  }
+
+  @override
+  Future<UploadResult> upload(String address, UploadItem item, void Function(double) progress) async {
+    progress(0.5);
+    progress(1);
+    sent.add(item.id);
+    return Sent('remote-${item.id}');
+  }
+}
+
+void main() {
+  late PhoneDb db;
+  late FakePhone phone;
+  late FakeServer server;
+  late AppSettings settings;
+  var net = Network.wifi;
+
+  BackupEngine engine() => BackupEngine(
+        db: db,
+        media: phone,
+        server: server,
+        settings: () => settings,
+        updateSettings: (change) => settings = change(settings),
+        findServer: () async => 'http://10.96.86.194:2283',
+        network: () async => net,
+        hash: (path) async => 'sum-${path.split('/').last}',
+      );
+
+  setUp(() {
+    db = PhoneDb(NativeDatabase.memory());
+    phone = FakePhone();
+    server = FakeServer();
+    settings = const AppSettings(setupDone: true);
+    net = Network.wifi;
+  });
+  tearDown(() => db.close());
+
+  Future<BackupCounts> counts() => db.watchCounts().first;
+
+  test('backs up the camera, skipping what the server has', () async {
+    await engine().run();
+    expect(server.sent, unorderedEquals(['c1', 'c2', 'c3', 'c4', 'v0']));
+    expect(server.sent, isNot(contains('s0')), reason: 'screenshots are off');
+    final c = await counts();
+    expect(c.done, 6);
+    expect(c.total, 6);
+    expect((await db.byId('c0'))!.state, BackupState.onServer);
+    // Newest first.
+    expect(server.sent.first, 'v0');
+
+    // A second pass sends nothing again.
+    server.sent.clear();
+    await engine().run();
+    expect(server.sent, isEmpty);
+  });
+
+  test('waits for wi-fi, and holds videos back on mobile data', () async {
+    net = Network.mobile;
+    final e = engine();
+    await e.run();
+    expect(server.sent, isEmpty);
+    expect(e.waitingFor.value, 'wi-fi');
+
+    settings = settings.copyWith(wifiOnly: false);
+    await e.run();
+    expect(server.sent, isNot(contains('v0')));
+    expect(server.sent, hasLength(4));
+    settings = settings.copyWith(videosOnMobileData: true);
+    await e.run();
+    expect(server.sent, contains('v0'));
+  });
+
+  test('photos already on the phone off: only new ones', () async {
+    settings = settings.copyWith(backupExisting: false, backupFrom: DateTime(2026, 12, 13));
+    await engine().run();
+    expect(server.sent, unorderedEquals(['c3', 'c4', 'v0']));
+    expect((await counts()).total, 3);
+    // Turning it back on brings the older ones.
+    settings = settings.copyWith(backupExisting: true);
+    await engine().run();
+    expect(server.sent, containsAll(['c1', 'c2']));
+  });
+
+  test('a server that does not answer leaves everything waiting', () async {
+    server.down = true;
+    final e = engine();
+    await e.run();
+    expect(e.waitingFor.value, 'the server');
+    expect((await counts()).nextPhotos, 5);
+    expect((await counts()).failed, 0);
+  });
+
+  test('a session that ended stops the backup and says so', () async {
+    server.signedOut = true;
+    var told = false;
+    final e = engine()..onSignedOut = () => told = true;
+    await e.run();
+    expect(told, isTrue);
+    expect(e.waitingFor.value, 'sign in');
+  });
+
+  test('paused sends nothing; switching a folder on adds it', () async {
+    settings = settings.copyWith(backupPaused: true);
+    await engine().run();
+    expect(server.sent, isEmpty);
+    settings = settings.copyWith(backupPaused: false);
+    settings = settings.withFolder(await phone.folders(), (await phone.folders())[1], true);
+    await engine().run();
+    expect(server.sent, contains('s0'));
+  });
+}
