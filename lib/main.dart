@@ -2,9 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'data/connection.dart';
+import 'data/immich/immich_server.dart';
+import 'data/immich/session_store.dart';
+import 'data/providers.dart';
 import 'data/settings/settings.dart';
 
 Future<void> main() async {
@@ -14,7 +19,14 @@ Future<void> main() async {
   // Settings live on the phone; read them once before the first frame.
   final prefs = await SharedPreferences.getInstance();
   runApp(ProviderScope(
-    overrides: [storeProvider.overrideWithValue(PrefsStore(prefs))],
+    overrides: [
+      storeProvider.overrideWithValue(PrefsStore(prefs)),
+      // The real server, with the login session in Android's secure storage.
+      // Photos, backup and the graph are still sample data (phase 2 steps
+      // 8-10).
+      serverSourceProvider.overrideWithValue(ImmichServer(sessions: SecureSessionStore())),
+      networkChangesProvider.overrideWithValue(Connectivity().onConnectivityChanged.map((_) {})),
+    ],
     child: const ThreadApp(),
   ));
 }

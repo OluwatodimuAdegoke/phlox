@@ -17,6 +17,9 @@ final graphSourceProvider = Provider<GraphSource>((ref) => SampleGraph());
 final collectionsSourceProvider = Provider<CollectionsSource>((ref) => SampleCollections());
 final searchSourceProvider = Provider<SearchSource>((ref) => SampleSearch());
 
+/// The email of the Immich account signed in.
+final signedInAsProvider = FutureProvider<String?>((ref) => ref.watch(serverSourceProvider).signedInAs);
+
 /// Every photo, newest first.
 final photosProvider = FutureProvider<List<Photo>>((ref) async {
   final photos = await ref.watch(photoLibraryProvider).loadAll();

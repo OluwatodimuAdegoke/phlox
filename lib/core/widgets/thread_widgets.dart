@@ -608,16 +608,18 @@ class StatusLine extends StatelessWidget {
   const StatusLine({super.key, required this.text, required this.ok});
 
   final String text;
-  final bool ok;
+
+  /// True good, false a problem, null still finding out.
+  final bool? ok;
 
   @override
   Widget build(BuildContext context) {
     final c = ThreadColors.of(context);
     return Row(
       children: [
-        Knot(size: 8, color: ok ? c.accent : c.danger),
+        Knot(size: 8, color: switch (ok) { true => c.accent, false => c.danger, null => c.muted }),
         const SizedBox(width: 8),
-        Flexible(child: Text(text, style: ThreadText.mono(12, color: ok ? c.ink : c.danger))),
+        Flexible(child: Text(text, style: ThreadText.mono(12, color: switch (ok) { true => c.ink, false => c.danger, null => c.muted }))),
       ],
     );
   }

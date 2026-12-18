@@ -6,12 +6,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:thread/app.dart';
 import 'package:thread/core/widgets/thread_widgets.dart';
 import 'package:thread/data/providers.dart';
+import 'package:thread/data/sample/sample_library.dart';
 import 'package:thread/data/settings/settings.dart';
 import 'package:thread/features/photos/photos_tab.dart';
 
 Future<void> settle(WidgetTester tester) async {
-  for (var i = 0; i < 3; i++) {
+  for (var i = 0; i < 5; i++) {
     await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 500)));
+    // Sample server delays run on the test's own clock.
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
   }
 }
@@ -106,8 +109,9 @@ void main() {
     expect(find.text('paused · 31 of 43'), findsOneWidget);
 
     await tester.tap(find.byType(SettingsIcon));
-    await tester.pumpAndSettle();
-    expect(find.text('connected at home · immich 3.4.2'), findsOneWidget);
+    await settle(tester);
+    expect(find.text('connected at home · immich 3.4.2 · 12 ms'), findsOneWidget);
+    expect(find.text('you@example.com'), findsOneWidget, reason: 'signed in as');
     await tester.tap(find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'only while charging'));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).chargingOnly, isTrue);
@@ -118,5 +122,22 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('connect to your server'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('when the server ends the login, sign in again, then back to the photos', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final server = SampleServer()..sessionEnds = true;
+    await tester.pumpWidget(ProviderScope(overrides: [serverSourceProvider.overrideWithValue(server)], child: const ThreadApp()));
+    await settle(tester);
+    expect(find.text('sign in to immich'), findsOneWidget);
+    expect(find.textContaining("isn't signed in to your server"), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'me@example.com');
+    await tester.enterText(find.byType(TextField).at(1), 'secret');
+    await tester.tap(find.text('sign in').last);
+    await settle(tester);
+    expect(find.text('sign in to immich'), findsNothing);
+    expect(find.byType(PhotosTab), findsOneWidget);
   });
 }

@@ -1,0 +1,183 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:thread/data/connection.dart';
+import 'package:thread/data/immich/immich_server.dart';
+import 'package:thread/data/immich/net_rules.dart';
+import 'package:thread/data/immich/session_store.dart';
+import 'package:thread/data/models.dart';
+import 'package:thread/data/providers.dart';
+import 'package:thread/data/repositories.dart';
+
+/// A pretend Immich. Remembers what it was sent.
+class FakeImmich {
+  final sent = <http.Request>[];
+  var password = 'right';
+  var tokenValid = true;
+
+  late final client = MockClient((req) async {
+    sent.add(req);
+    final p = req.url.path;
+    return switch (p) {
+      '/api/server/ping' => http.Response('{"res":"pong"}', 200),
+      '/api/server/version' => http.Response('{"major":3,"minor":4,"patch":2}', 200),
+      '/api/auth/login' => (jsonDecode(req.body) as Map)['password'] == password
+          ? http.Response('{"accessToken":"tok-123","userEmail":"me@home.lan"}', 201)
+          : http.Response('{"message":"Incorrect email or password"}', 401),
+      '/api/auth/validateToken' => tokenValid && req.headers['authorization'] == 'Bearer tok-123'
+          ? http.Response('{"authStatus":true}', 200)
+          : http.Response('{"message":"Invalid user token"}', 401),
+      '/api/auth/logout' => http.Response('{"successful":true}', 200),
+      _ => http.Response('nope', 404),
+    };
+  });
+}
+
+void main() {
+  group('plain http only on private addresses', () {
+    Future<String?> rule(String a) => checkAllowed(Uri.parse(a), lookup: (host) async => switch (host) {
+          'byte.local' => [InternetAddress('10.96.86.194')],
+          'example.com' => [InternetAddress('93.184.216.34')],
+          _ => throw const SocketException('no such host'),
+        });
+
+    test('home network and tailscale are fine', () async {
+      for (final a in [
+        'http://10.96.86.194:2283',
+        'http://192.168.1.20:2283',
+        'http://172.20.0.5',
+        'http://100.101.237.30:2283',
+        'http://[fd7a:115c:a1e0::1]:2283',
+        'http://byte.local:2283',
+      ]) {
+        expect(await rule(a), isNull, reason: a);
+      }
+    });
+
+    test('the public internet needs https', () async {
+      for (final a in ['http://93.184.216.34', 'http://8.8.8.8:2283', 'http://example.com', 'http://172.32.0.1', 'http://100.128.0.1']) {
+        expect(await rule(a), contains('use https'), reason: a);
+      }
+      expect(await rule('https://example.com'), isNull);
+      expect(await rule('http://nowhere.lan'), contains("can't find"));
+    });
+  });
+
+  group('immich server', () {
+    late FakeImmich fake;
+    late MemorySessionStore store;
+    late ImmichServer server;
+    setUp(() {
+      fake = FakeImmich();
+      store = MemorySessionStore();
+      server = ImmichServer(sessions: store, client: fake.client);
+    });
+
+    test('check reports the version', () async {
+      final r = await server.check('10.96.86.194:2283');
+      expect(r.ok, isTrue);
+      expect(r.version, '3.4.2');
+      expect(fake.sent.first.url.toString(), 'http://10.96.86.194:2283/api/server/ping');
+    });
+
+    test('check refuses plain http to a public address without sending anything', () async {
+      final r = await server.check('http://8.8.8.8:2283');
+      expect(r.ok, isFalse);
+      expect(fake.sent, isEmpty);
+    });
+
+    test('sign in keeps the session, never the password', () async {
+      expect(await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'wrong'), 'wrong email or password');
+      expect(await server.hasSession, isFalse);
+      expect(await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right'), isNull);
+      final s = (await store.read())!;
+      expect(s.token, 'tok-123');
+      expect(s.email, 'me@home.lan');
+      expect(jsonEncode(s.toJson()), isNot(contains('right')));
+      expect(s.toString(), isNot(contains('tok-123')), reason: 'never print the token');
+      // Login says which device this is (shown in Immich's device list).
+      expect(fake.sent.last.headers['deviceModel'], 'Thread');
+    });
+
+    test('a session the server ended is forgotten', () async {
+      await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right');
+      expect(await server.stillSignedIn('http://10.96.86.194:2283'), isTrue);
+      fake.tokenValid = false;
+      expect(await server.stillSignedIn('http://10.96.86.194:2283'), isFalse);
+      expect(await server.hasSession, isFalse);
+    });
+
+    test('no answer does not sign you out', () async {
+      await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right');
+      final offline = ImmichServer(sessions: store, client: MockClient((_) async => throw const SocketException('down')));
+      expect(await offline.stillSignedIn('http://10.96.86.194:2283'), isNull);
+      expect(await offline.hasSession, isTrue);
+    });
+
+    test('sign out ends the session on the server too', () async {
+      await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right');
+      await server.signOut('http://10.96.86.194:2283');
+      expect(await server.hasSession, isFalse);
+      expect(fake.sent.last.url.path, '/api/auth/logout');
+      expect(fake.sent.last.headers['authorization'], 'Bearer tok-123');
+    });
+  });
+
+  group('home or away', () {
+    ProviderContainer make(ServerSource server) {
+      final c = ProviderContainer(overrides: [serverSourceProvider.overrideWithValue(server)]);
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('home wins when both answer, else tailscale', () async {
+      final c = make(_Answers({'byte'}));
+      var conn = await c.read(connectionProvider.notifier).look();
+      expect(conn.place, Place.away, reason: 'only the away address answers');
+      final c2 = make(_Answers({'byte.local', 'byte'}));
+      conn = await c2.read(connectionProvider.notifier).look();
+      expect(conn.place, Place.home);
+      expect(conn.address, 'http://byte.local:2283');
+      final c3 = make(_Answers({}));
+      conn = await c3.read(connectionProvider.notifier).look();
+      expect(conn.connected, isFalse);
+    });
+
+    test('an ended session is noticed', () async {
+      final server = _Answers({'byte.local', 'byte'})..ended = true;
+      final c = make(server);
+      final conn = await c.read(connectionProvider.notifier).look();
+      expect(conn.sessionEnded, isTrue);
+    });
+  });
+}
+
+/// Answers only for the hosts given. (Test settings: home byte.local, away byte.)
+class _Answers implements ServerSource {
+  _Answers(this.up);
+  final Set<String> up;
+  var ended = false;
+
+  @override
+  Future<ServerCheck> check(String address) async {
+    final host = Uri.parse(normalizeAddress(address)).host;
+    return up.contains(host) ? const ServerCheck(ok: true, version: '3.4.2', millis: 5) : const ServerCheck(ok: false, error: 'no answer');
+  }
+
+  @override
+  Future<bool?> stillSignedIn(String address) async => !ended;
+  @override
+  Future<String?> signIn(String address, String email, String password) async => null;
+  @override
+  Future<void> signOut(String? address) async {}
+  @override
+  Future<bool> get hasSession async => true;
+  @override
+  Future<String?> get signedInAs async => null;
+  @override
+  bool? get helperRunning => null;
+}

@@ -1,0 +1,82 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'models.dart';
+import 'providers.dart';
+import 'settings/settings.dart';
+
+enum Place { home, away }
+
+/// Which address Thread is using right now.
+class Connection {
+  const Connection({this.place, this.address, this.check, this.looking = false, this.sessionEnded = false});
+
+  /// Null when neither address answers (or before the first look).
+  final Place? place;
+  final String? address;
+  final ServerCheck? check;
+
+  /// Trying the addresses right now.
+  final bool looking;
+
+  /// The server said the login session ended: sign in again.
+  final bool sessionEnded;
+
+  bool get connected => place != null;
+
+  Connection copyWith({bool? looking, bool? sessionEnded}) =>
+      Connection(place: place, address: address, check: check, looking: looking ?? this.looking, sessionEnded: sessionEnded ?? this.sessionEnded);
+}
+
+/// Something to listen to for network changes (wi-fi on or off, a new
+/// network). Nothing in tests; main.dart gives it the phone's.
+final networkChangesProvider = Provider<Stream<void>>((ref) => const Stream.empty());
+
+/// Finds the server: both addresses are tried at once, home wins when it
+/// answers (straight across the wi-fi), else the away address (Tailscale).
+/// Looks again when the network changes or an address is edited.
+class ConnectionNotifier extends Notifier<Connection> {
+  var _run = 0;
+  Future<Connection>? _looking;
+
+  @override
+  Connection build() {
+    ref.listen(settingsProvider.select((s) => (s.homeAddress, s.awayAddress, s.setupDone)), (_, _) => look());
+    final sub = ref.watch(networkChangesProvider).listen((_) => look());
+    ref.onDispose(sub.cancel);
+    if (ref.read(settingsProvider).setupDone) Future.microtask(look);
+    return const Connection(looking: true);
+  }
+
+  /// Tries the addresses now. Calls made while a look is running share it.
+  Future<Connection> look() => _looking ??= _look().whenComplete(() => _looking = null);
+
+  Future<Connection> _look() async {
+    final run = ++_run;
+    state = state.copyWith(looking: true);
+    final s = ref.read(settingsProvider);
+    final server = ref.read(serverSourceProvider);
+    Future<ServerCheck> tryOne(String a) => a.trim().isEmpty ? Future.value(const ServerCheck(ok: false, error: 'not set')) : server.check(a);
+    final checks = await Future.wait([tryOne(s.homeAddress), tryOne(s.awayAddress)]);
+    final (place, address, check) = checks[0].ok
+        ? (Place.home, s.homeAddress, checks[0])
+        : checks[1].ok
+            ? (Place.away, s.awayAddress, checks[1])
+            : (null, null, null);
+    var ended = state.sessionEnded;
+    if (address != null && s.setupDone && !ended) {
+      ended = await server.stillSignedIn(address) == false;
+    }
+    if (run != _run || !ref.mounted) return state;
+    return state = Connection(place: place, address: address, check: check, sessionEnded: ended);
+  }
+
+  /// After signing in again.
+  void signedIn() => state = state.copyWith(sessionEnded: false);
+
+  /// After signing out: nothing to check until setup is done again.
+  void signedOut() => state = const Connection();
+}
+
+final connectionProvider = NotifierProvider<ConnectionNotifier, Connection>(ConnectionNotifier.new);

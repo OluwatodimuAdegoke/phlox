@@ -165,15 +165,15 @@ What phase 1 only pretends (each sits behind an interface in lib/data/repositori
 Review before phase 2 (2026-12-18). Fixed: graph physics now only compares nearby dots (3,000 photos: 30 ms a frame down to 9 ms); graph thumbnails are released and capped at 300; the graph keeps its layout when switching to the grid and back; old search results are dropped; Android's cloud backup of app data is off; two crashes on closing screens; setup's continue tests the addresses itself.
 
 Must do in phase 2 (security):
-- Keep the api key in Android's secure storage (flutter_secure_storage, backed by the Keystore), never in the settings file.
-- Add the INTERNET permission to the main manifest (Flutter only adds it to debug builds) with a network security config.
+- Keep the login session in Android's secure storage (flutter_secure_storage, backed by the Keystore), never in the settings file. Done in step 7. The Kotlin uploader (step 8) needs the same session: decide then how it reads it.
+- Add the INTERNET permission to the main manifest (Flutter only adds it to debug builds) with a network security config. Done in step 7.
 - Plain http (decided 2026-12-18): Immich on the Pi only serves http on 2283 (checked: https doesn't answer), and the official app uses http too. Thread allows plain http only for private addresses (home network 10.x / 192.168.x / 172.16-31.x and Tailscale 100.64-127.x) and refuses it for anything public. Away traffic is encrypted by Tailscale anyway. If https is wanted later, Tailscale Serve (`tailscale serve --bg 2283`) or a subdomain of oluwatodimuadegoke.com with Caddy were the options; only the address in Settings would change. Cloudflare Tunnel was ruled out (public login page, Cloudflare decrypts traffic, 100 MB upload limit).
 - Never log the api key or full server responses.
 - Big libraries: lay out the graph off the main thread (an isolate), or start from positions the helper sends.
 - Build with `--split-per-abi` (about a third of the size).
 
 Phase 2, backend:
-7. Immich connection, address switching, real login in setup
+7. Immich connection, address switching, real login in setup — done 2026-12-18. Login session (not an API key; user's call) kept in Android secure storage; shows in Immich under Authorized Devices as Thread · Android. Both addresses tried at once, home wins; looks again on network change. Session ended on the server: sign-in screen, then straight back. Photos, backup and graph still sample data.
 8. Background backup (Kotlin uploader) wired into the Backup screen
 9. Phone database and sync: real photos in grid, viewer, library, search
 10. Helper service on the Pi: real graph

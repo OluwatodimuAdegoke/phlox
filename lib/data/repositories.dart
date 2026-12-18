@@ -34,18 +34,27 @@ abstract interface class SearchSource {
 }
 
 /// Talks to the Immich server about the connection itself. Phase 1:
-/// [SampleServer]. Phase 2: the real Immich client.
+/// [SampleServer]. Phase 2: [ImmichServer].
 abstract interface class ServerSource {
   /// Tries an address: is Immich there, which version, how fast.
   Future<ServerCheck> check(String address);
 
-  /// Signs in and keeps an API key on the phone. Returns an error to show,
-  /// or null when it worked.
-  Future<String?> signIn(String email, String password);
+  /// Signs in at [address] and keeps the login session on the phone (never
+  /// the password). Returns an error to show, or null when it worked.
+  Future<String?> signIn(String address, String email, String password);
 
-  /// The Immich version of the server in use right now.
-  String get version;
+  /// Whether the kept session still works: true yes, false it ended (it is
+  /// then forgotten), null couldn't tell (no answer).
+  Future<bool?> stillSignedIn(String address);
 
-  /// Whether the graph helper on the Pi answers.
-  bool get helperRunning;
+  /// Forgets the session, and ends it on the server when [address] answers.
+  Future<void> signOut(String? address);
+
+  Future<bool> get hasSession;
+
+  /// The email of the account signed in, if any.
+  Future<String?> get signedInAs;
+
+  /// Whether the graph helper on the Pi answers; null while there is none.
+  bool? get helperRunning;
 }

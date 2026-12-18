@@ -6,6 +6,7 @@ import '../../core/theme/thread_colors.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/models.dart';
+import '../../data/connection.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 import '../graph/graph_view.dart';
@@ -25,7 +26,8 @@ class SettingsScreen extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final s = ref.watch(settingsProvider);
     final server = ref.watch(serverSourceProvider);
-    final backup = ref.watch(backupStatusProvider);
+    final conn = ref.watch(connectionProvider);
+    final email = ref.watch(signedInAsProvider).value;
     final showThread = ref.watch(showThreadProvider);
     void set(AppSettings Function(AppSettings s) change) => ref.read(settingsProvider.notifier).update(change);
 
@@ -49,7 +51,12 @@ class SettingsScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SectionLabel('server', top: 18),
-                    SizedBox(height: 34, child: StatusLine(text: 'connected at ${backup.place} · immich ${server.version}', ok: true)),
+                    // Tap to look for the server again.
+                    GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => ref.read(connectionProvider.notifier).look(),
+                      child: SizedBox(height: 34, child: connectionLine(conn)),
+                    ),
                     SettingRow(
                       title: 'home address',
                       value: s.homeAddress.isEmpty ? 'not set' : shortAddress(s.homeAddress),
@@ -70,8 +77,8 @@ class SettingsScreen extends ConsumerWidget {
                     const SectionLabel('graph'),
                     SettingRow(
                       title: 'graph helper on the pi',
-                      value: server.helperRunning ? 'running' : 'not answering',
-                      valueColor: server.helperRunning ? c.accent : c.danger,
+                      value: switch (server.helperRunning) { true => 'running', false => 'not answering', null => 'not set up yet' },
+                      valueColor: switch (server.helperRunning) { true => c.accent, false => c.danger, null => c.muted },
                     ),
                     SettingRow(
                       title: 'group photos by',
@@ -81,7 +88,7 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     SettingRow(title: 'location', titleColor: c.muted, value: 'no locations yet'),
                     const SectionLabel('account'),
-                    const SettingRow(title: 'api key', value: 'saved on this phone'),
+                    SettingRow(title: 'signed in as', value: email ?? '—'),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: Semantics(
@@ -165,13 +172,19 @@ class SettingsScreen extends ConsumerWidget {
     final sure = await confirmDanger(
       context,
       title: 'sign out',
-      text: 'Backup stops and the api key is removed from this phone. Your photos stay on the Pi.',
+      text: 'Backup stops and this phone forgets its login. Your photos stay on the Pi.',
       button: 'sign out',
     );
     if (!sure || !context.mounted) return;
     // Take what's needed before this screen closes.
     final settings = ref.read(settingsProvider.notifier);
+    final connection = ref.read(connectionProvider.notifier);
+    final address = ref.read(connectionProvider).address;
+    await ref.read(serverSourceProvider).signOut(address);
+    ref.invalidate(signedInAsProvider);
+    if (!context.mounted) return;
     Navigator.of(context).popUntil((r) => r.isFirst);
+    connection.signedOut();
     settings.update((s) => s.copyWith(setupDone: false));
   }
 }
@@ -247,4 +260,15 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
       ],
     );
   }
+}
+
+/// The server line: where Thread is connected, or that it can't reach it.
+Widget connectionLine(Connection conn) {
+  final check = conn.check;
+  if (conn.connected && check != null) {
+    final where = conn.place == Place.home ? 'home' : 'away · tailscale';
+    return StatusLine(text: 'connected at $where · immich ${check.version} · ${check.millis} ms', ok: true);
+  }
+  if (conn.looking) return const StatusLine(text: 'looking for your server…', ok: null);
+  return const StatusLine(text: "can't reach your server · tap to try again", ok: false);
 }

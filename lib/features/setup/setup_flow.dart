@@ -6,6 +6,7 @@ import '../../core/theme/thread_colors.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/models.dart';
+import '../../data/connection.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 import '../backup/backup_screen.dart';
@@ -13,10 +14,18 @@ import '../backup/backup_screen.dart';
 /// First-time setup: four steps shown as knots on a thread
 /// (server, sign in, permissions, folders).
 class SetupFlow extends ConsumerStatefulWidget {
-  const SetupFlow({super.key, this.startAt = 0});
+  const SetupFlow({super.key, this.startAt = 0, this.signInOnly = false});
 
   /// For previews and tests.
   final int startAt;
+
+  /// Just the sign-in step, for when the server ended the session.
+  final bool signInOnly;
+
+  /// Signing in again after the session ended.
+  const SetupFlow.signInAgain({super.key})
+      : startAt = 1,
+        signInOnly = true;
 
   @override
   ConsumerState<SetupFlow> createState() => _SetupFlowState();
@@ -52,6 +61,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
     if (_step == 0) {
       ref.read(settingsProvider.notifier).update((s) => s.copyWith(homeAddress: normalizeAddress(_home.text), awayAddress: normalizeAddress(_away.text)));
     }
+    if (widget.signInOnly) return; // the app shell comes back by itself
     if (_step < steps.length - 1) {
       setState(() => _step++);
     } else {
@@ -69,7 +79,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
     final c = ThreadColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     return PopScope(
-      canPop: _step == 0,
+      canPop: _step == 0 || widget.signInOnly,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _back();
       },
@@ -87,7 +97,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
                     height: 44,
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: _step == 0
+                      child: _step == 0 || widget.signInOnly
                           ? null
                           : Semantics(
                               button: true,
@@ -110,7 +120,12 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
                         key: ValueKey(_step),
                         child: switch (_step) {
                           0 => _ServerStep(home: _home, away: _away, onNext: _next),
-                          1 => _SignInStep(email: _email, password: _password, onNext: _next),
+                          1 => _SignInStep(
+                              email: _email,
+                              password: _password,
+                              onNext: _next,
+                              note: widget.signInOnly ? "Thread isn't signed in to your server (never signed in, signed out there, or the login expired). Sign in to keep backing up." : null,
+                            ),
                           2 => _PermissionsStep(onNext: _next),
                           _ => _FoldersStep(onNext: _next),
                         },
@@ -361,7 +376,10 @@ class _ServerStepState extends ConsumerState<_ServerStep> {
 }
 
 class _SignInStep extends ConsumerStatefulWidget {
-  const _SignInStep({required this.email, required this.password, required this.onNext});
+  const _SignInStep({required this.email, required this.password, required this.onNext, this.note});
+
+  /// Shown instead of the usual text (when a session ended).
+  final String? note;
 
   final TextEditingController email;
   final TextEditingController password;
@@ -378,8 +396,20 @@ class _SignInStepState extends ConsumerState<_SignInStep> {
   Future<void> _signIn() async {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _busy = true);
-    final error = await ref.read(serverSourceProvider).signIn(widget.email.text.trim(), widget.password.text);
+    // Sign in wherever the server answers: home or Tailscale.
+    final connection = ref.read(connectionProvider.notifier);
+    final address = (await connection.look()).address;
     if (!mounted) return;
+    final error = address == null
+        ? "can't reach your server · check the addresses"
+        : await ref.read(serverSourceProvider).signIn(address, widget.email.text.trim(), widget.password.text);
+    if (!mounted) return;
+    if (error == null) {
+      // The password is only needed once.
+      widget.password.clear();
+      connection.signedIn();
+      ref.invalidate(signedInAsProvider);
+    }
     setState(() {
       _busy = false;
       _error = error;
@@ -392,7 +422,7 @@ class _SignInStepState extends ConsumerState<_SignInStep> {
     return _StepPage(
       number: 2,
       title: 'sign in to immich',
-      body: 'Use your Immich account. Thread keeps an api key on this phone, never your password.',
+      body: widget.note ?? 'Use your Immich account. Thread keeps a login session on this phone, never your password.',
       button: PrimaryButton(label: 'sign in', busy: _busy, onTap: _signIn),
       children: [
         const _FieldLabel('email'),

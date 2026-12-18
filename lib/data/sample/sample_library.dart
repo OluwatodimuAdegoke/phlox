@@ -89,26 +89,50 @@ class SampleBackup implements BackupSource {
 
 /// Phase 1 only: a server that answers like the Pi does.
 class SampleServer implements ServerSource {
+  var _signedIn = true;
+  String? _email = 'you@example.com';
+
+  /// For tests: whether the next session check says it ended.
+  var sessionEnds = false;
+
   @override
   Future<ServerCheck> check(String address) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final a = normalizeAddress(address);
     final host = Uri.tryParse(a)?.host ?? '';
     if (host.isEmpty) return const ServerCheck(ok: false, error: 'add an address, like 10.96.86.194:2283');
-    return ServerCheck(ok: true, version: version, millis: a.contains('local') || a.contains('192.168') || a.contains('10.') ? 12 : 84);
+    return ServerCheck(ok: true, version: '3.4.2', millis: a.contains('local') || a.contains('192.168') || a.contains('10.') ? 12 : 84);
   }
 
   @override
-  Future<String?> signIn(String email, String password) async {
+  Future<String?> signIn(String address, String email, String password) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     if (!email.contains('@')) return 'that email doesn\'t look right';
     if (password.isEmpty) return 'enter your password';
+    _signedIn = true;
+    _email = email;
+    sessionEnds = false;
     return null;
   }
 
   @override
-  String get version => '3.4.2';
+  Future<bool?> stillSignedIn(String address) async {
+    if (sessionEnds) _signedIn = false;
+    return _signedIn;
+  }
 
   @override
-  bool get helperRunning => true;
+  Future<void> signOut(String? address) async {
+    _signedIn = false;
+    _email = null;
+  }
+
+  @override
+  Future<bool> get hasSession async => _signedIn;
+
+  @override
+  Future<String?> get signedInAs async => _signedIn ? _email : null;
+
+  @override
+  bool? get helperRunning => true;
 }
