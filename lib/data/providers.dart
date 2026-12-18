@@ -3,14 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'graph_models.dart';
 import 'models.dart';
 import 'repositories.dart';
+import 'sample/sample_collections.dart';
 import 'sample/sample_graph.dart';
 import 'sample/sample_library.dart';
+import 'sample/sample_search.dart';
 
 /// Swap these two for the real sources in phase 2. Screens only ever read
 /// the providers below them.
 final photoLibraryProvider = Provider<PhotoLibrary>((ref) => SampleLibrary());
 final backupSourceProvider = Provider<BackupSource>((ref) => SampleBackup());
 final graphSourceProvider = Provider<GraphSource>((ref) => SampleGraph());
+final collectionsSourceProvider = Provider<CollectionsSource>((ref) => SampleCollections());
+final searchSourceProvider = Provider<SearchSource>((ref) => SampleSearch());
 
 /// Every photo, newest first.
 final photosProvider = FutureProvider<List<Photo>>((ref) async {
@@ -31,13 +35,49 @@ final graphProvider = FutureProvider<PhotoGraph>((ref) async {
 
 final backupStatusProvider = Provider<BackupStatus>((ref) => ref.watch(backupSourceProvider).current());
 
+/// Albums and the Library's lists.
+final collectionsProvider = FutureProvider<Collections>((ref) async {
+  final photos = await ref.watch(photosProvider.future);
+  return ref.watch(collectionsSourceProvider).load(photos, ref.watch(backupStatusProvider));
+});
+
 /// Favorite photo ids. Phase 1 keeps them in memory; phase 2 reads and
 /// writes Immich's favorite flag.
 class FavoritesNotifier extends Notifier<Set<String>> {
   @override
-  Set<String> build() => const {};
+  Set<String> build() => ref.watch(collectionsSourceProvider).initialFavorites();
 
   void toggle(String id) => state = state.contains(id) ? ({...state}..remove(id)) : {...state, id};
 }
 
 final favoritesProvider = NotifierProvider<FavoritesNotifier, Set<String>>(FavoritesNotifier.new);
+
+/// Favorite photos, newest first.
+final favoritePhotosProvider = Provider<List<Photo>>((ref) {
+  final ids = ref.watch(favoritesProvider);
+  return (ref.watch(photosProvider).value ?? const <Photo>[]).where((p) => ids.contains(p.id)).toList();
+});
+
+/// One search: the words and the filters.
+typedef SearchQuery = ({String text, SearchFilters filters});
+
+/// Search results, closest first.
+final searchResultsProvider = FutureProvider.family<List<Photo>, SearchQuery>((ref, q) async {
+  final photos = await ref.watch(photosProvider.future);
+  return ref.watch(searchSourceProvider).search(q.text, q.filters, photos);
+});
+
+/// Recent searches, newest first. Phase 1 keeps them in memory, starting
+/// with a few examples; later they're saved on the phone.
+class RecentSearchesNotifier extends Notifier<List<String>> {
+  @override
+  List<String> build() => const ['mountains', 'city at night', 'the sea'];
+
+  void add(String q) {
+    final t = q.trim();
+    if (t.isEmpty) return;
+    state = [t, ...state.where((s) => s != t)].take(6).toList();
+  }
+}
+
+final recentSearchesProvider = NotifierProvider<RecentSearchesNotifier, List<String>>(RecentSearchesNotifier.new);

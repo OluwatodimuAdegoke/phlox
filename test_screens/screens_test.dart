@@ -20,7 +20,7 @@ Future<void> loadFonts() async {
   }
 }
 
-Future<void> shoot(WidgetTester tester, String name, {required Brightness brightness, required PhotosView view, int? openPhoto, String? selectCluster, bool zoomIn = false, bool openIt = false}) async {
+Future<void> shoot(WidgetTester tester, String name, {required Brightness brightness, required PhotosView view, int? openPhoto, String? selectCluster, bool zoomIn = false, bool openIt = false, String? tab, String? search}) async {
   tester.view.physicalSize = const Size(1170, 2532); // 390 x 844 at 3x
   tester.view.devicePixelRatio = 3;
   tester.platformDispatcher.platformBrightnessTestValue = brightness;
@@ -56,6 +56,19 @@ Future<void> shoot(WidgetTester tester, String name, {required Brightness bright
       await tester.pumpAndSettle();
     }
   }
+  if (tab != null) {
+    await tester.tap(find.text(tab));
+    await tester.pumpAndSettle();
+  }
+  if (search != null) {
+    await tester.enterText(find.byType(TextField), search);
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    FocusManager.instance.primaryFocus?.unfocus();
+    for (var i = 0; i < 3; i++) {
+      await tester.runAsync(() => Future.delayed(const Duration(milliseconds: 100)));
+      await tester.pumpAndSettle();
+    }
+  }
   if (openPhoto != null) {
     openViewer(tester.element(find.byType(Scaffold).first), photos![openPhoto], photos);
     for (var i = 0; i < 3; i++) {
@@ -75,5 +88,9 @@ void main() {
   testWidgets('graph only', (t) => shoot(t, 'graph', brightness: Brightness.light, view: PhotosView.graph));
   testWidgets('graph selected', (t) => shoot(t, 'graph_selected', brightness: Brightness.light, view: PhotosView.graph, selectCluster: 'hills & trails'));
   testWidgets('graph zoomed', (t) => shoot(t, 'graph_zoomed', brightness: Brightness.light, view: PhotosView.graph, selectCluster: 'hills & trails', zoomIn: true));
+  testWidgets('library light', (t) => shoot(t, 'library_light', brightness: Brightness.light, view: PhotosView.grid, tab: 'library'));
+  testWidgets('library dark', (t) => shoot(t, 'library_dark', brightness: Brightness.dark, view: PhotosView.grid, tab: 'library'));
+  testWidgets('search light', (t) => shoot(t, 'search_light', brightness: Brightness.light, view: PhotosView.grid, tab: 'search', search: 'sunset over water'));
+  testWidgets('search dark', (t) => shoot(t, 'search_dark', brightness: Brightness.dark, view: PhotosView.grid, tab: 'search', search: 'sunset over water'));
   testWidgets('cluster page', (t) => shoot(t, 'cluster_page', brightness: Brightness.light, view: PhotosView.graph, selectCluster: 'the sea', openIt: true));
 }

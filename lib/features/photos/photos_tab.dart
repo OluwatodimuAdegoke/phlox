@@ -6,6 +6,7 @@ import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/providers.dart';
 import '../graph/graph_view.dart';
+import '../shell/tab_header.dart';
 import '../viewer/photo_viewer.dart';
 import 'photo_grid.dart';
 
@@ -29,38 +30,12 @@ class PhotosTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = ThreadColors.of(context);
     final view = ref.watch(photosViewProvider);
-    final backup = ref.watch(backupStatusProvider);
     return SafeArea(
       bottom: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 4, 0),
-            child: Row(
-              children: [
-                const Expanded(child: PageTitle('photos')),
-                Semantics(
-                  button: true,
-                  label: 'settings',
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {}, // settings screen comes in step 6
-                    child: const SizedBox(width: 48, height: 48, child: Center(child: SettingsIcon())),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: BackupLine(
-              progress: backup.progress,
-              label: backup.label,
-              trailing: backup.network,
-              onTap: () {}, // backup screen comes in step 6
-            ),
-          ),
+          const TabHeader('photos'),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
             child: Row(

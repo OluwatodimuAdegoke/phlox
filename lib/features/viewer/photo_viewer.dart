@@ -76,17 +76,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
     _pages?.animateToPage(index, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
   }
 
-  void _comingLater(String what) {
-    final c = ThreadColors.of(context);
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: c.ink,
-        duration: const Duration(seconds: 2),
-        content: Text('$what works once Thread is connected to immich', style: ThreadText.mono(12, color: c.background)),
-      ));
-  }
+  void _comingLater(String what) => showComingLater(context, what);
 
   @override
   Widget build(BuildContext context) {

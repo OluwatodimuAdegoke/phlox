@@ -8,7 +8,7 @@ import '../models.dart';
 /// in them (looked at by eye, standing in for CLIP). Links stand in for
 /// "these two photos are similar". Removed in phase 2.
 class SampleGraph implements GraphSource {
-  static const _clusters = {
+  static const groups = {
     'desk': ['p0.jpg', 'p8.jpg', 'p48.jpg', 'p24.jpg', 'p252.jpg', 'p373.jpg'],
     'the sea': ['p16.jpg', 'p269.jpg', 'p295.jpg', 'p381.jpg', 'p356.jpg', 'p131.jpg', 'p313.jpg'],
     'fields': ['p72.jpg', 'p89.jpg', 'p98.jpg', 'p107.jpg', 'p64.jpg', 'p277.jpg', 'p174.jpg'],
@@ -34,7 +34,7 @@ class SampleGraph implements GraphSource {
     final rng = Random(11);
 
     final specs = [
-      for (final e in _clusters.entries)
+      for (final e in groups.entries)
         (e.key, e.value.map((f) => byId[f]).whereType<Photo>().toList()..sort((a, b) => a.takenAt.compareTo(b.takenAt))),
     ].where((s) => s.$2.isNotEmpty).toList();
     DateTime middle(List<Photo> ps) => ps[ps.length ~/ 2].takenAt;

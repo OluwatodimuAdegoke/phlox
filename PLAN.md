@@ -157,7 +157,7 @@ Phase 1, UI with sample data (bundled stock photos, removed in phase 2):
 2. Photos grid (bento mosaic), light and dark
 3. Photo viewer
 4. Graph with a fake graph of about 100 photos: clusters and zooming
-5. Library and Search
+5. Library and Search (done 2026-12-18)
 6. Backup, Settings and first-time setup screens
 
 Phase 2, backend:

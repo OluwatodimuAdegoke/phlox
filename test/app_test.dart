@@ -19,7 +19,12 @@ void main() {
 
     await tester.tap(find.text('library'));
     await tester.pumpAndSettle();
-    expect(find.text('library comes in step 5'), findsOneWidget);
+    expect(find.text('albums'), findsOneWidget);
+    expect(find.text('on this phone only'), findsOneWidget);
+
+    await tester.tap(find.text('search'));
+    await tester.pumpAndSettle();
+    expect(find.text('describe a photo'), findsOneWidget);
     expect(tester.takeException(), isNull);
     expect(find.byType(Scaffold), findsOneWidget);
   });

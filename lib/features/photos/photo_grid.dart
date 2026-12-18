@@ -230,9 +230,12 @@ class _MonthSection extends StatelessWidget {
 }
 
 class PhotoTile extends StatelessWidget {
-  const PhotoTile({super.key, required this.photo, this.more = 0, required this.onTap});
+  const PhotoTile({super.key, required this.photo, this.more = 0, this.hero = true, required this.onTap});
 
   final Photo photo;
+
+  /// Off where the same photo may be in another tab's grid at once.
+  final bool hero;
   final int more;
   final VoidCallback onTap;
 
@@ -256,7 +259,7 @@ class PhotoTile extends StatelessWidget {
                 ColoredBox(color: c.line),
                 Hero(
                   // The "+N" tile isn't a photo you open, so it has no hero.
-                  tag: more > 0 ? Object() : heroTag(photo),
+                  tag: more > 0 || !hero ? Object() : heroTag(photo),
                   child: Image(
                     image: ResizeImage(photo.image, width: decodeW, policy: ResizeImagePolicy.fit),
                     fit: BoxFit.cover,

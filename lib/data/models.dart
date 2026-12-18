@@ -108,3 +108,61 @@ class BackupStatus {
 
   String get label => running ? 'backing up · $done of $total' : (done >= total ? 'all backed up' : 'paused · $done of $total');
 }
+
+/// An album: a name and its photos, newest first.
+class Album {
+  const Album({required this.id, required this.name, required this.photos});
+
+  final String id;
+  final String name;
+  final List<Photo> photos;
+
+  Photo? get cover => photos.isEmpty ? null : photos.first;
+}
+
+/// Everything the Library tab lists, apart from favorites (which change
+/// as you use the app, so they have their own provider).
+class Collections {
+  const Collections({
+    required this.albums,
+    required this.videos,
+    required this.phoneOnly,
+    required this.archive,
+    required this.trash,
+  });
+
+  final List<Album> albums;
+  final List<Photo> videos;
+
+  /// On this phone and not backed up yet.
+  final List<Photo> phoneOnly;
+  final List<Photo> archive;
+  final List<Photo> trash;
+}
+
+/// Search filters, as picked under the search box.
+enum SearchWhen { any, thisMonth, last3Months, thisYear }
+
+enum SearchType { photos, videos, all }
+
+class SearchFilters {
+  const SearchFilters({this.when = SearchWhen.any, this.type = SearchType.photos});
+
+  final SearchWhen when;
+  final SearchType type;
+
+  @override
+  bool operator ==(Object other) => other is SearchFilters && other.when == when && other.type == type;
+
+  @override
+  int get hashCode => Object.hash(when, type);
+
+  SearchFilters copyWith({SearchWhen? when, SearchType? type}) => SearchFilters(when: when ?? this.when, type: type ?? this.type);
+
+  bool keeps(Photo p, DateTime now) => switch (when) {
+        SearchWhen.any => true,
+        SearchWhen.thisMonth => p.takenAt.year == now.year && p.takenAt.month == now.month,
+        SearchWhen.last3Months => !p.takenAt.isBefore(DateTime(now.year, now.month - 2)),
+        SearchWhen.thisYear => p.takenAt.year == now.year,
+      };
+}

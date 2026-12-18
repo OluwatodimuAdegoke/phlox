@@ -304,7 +304,7 @@ class PageTitle extends StatelessWidget {
   }
 }
 
-enum ThreadIconKind { back, more, heart, heartFilled }
+enum ThreadIconKind { back, more, heart, heartFilled, close, caretDown }
 
 /// Thin line icons from the designs (24-unit grid, 1.6 stroke), drawn
 /// directly so they match the type instead of a stock icon font.
@@ -340,6 +340,11 @@ class _IconPainter extends CustomPainter {
     switch (kind) {
       case ThreadIconKind.back:
         canvas.drawPath(Path()..moveTo(15, 5)..lineTo(8, 12)..lineTo(15, 19), stroke);
+      case ThreadIconKind.caretDown:
+        canvas.drawPath(Path()..moveTo(7, 9.5)..lineTo(17, 9.5)..lineTo(12, 15.5)..close(), Paint()..color = color);
+      case ThreadIconKind.close:
+        canvas.drawLine(const Offset(6, 6), const Offset(18, 18), stroke);
+        canvas.drawLine(const Offset(18, 6), const Offset(6, 18), stroke);
       case ThreadIconKind.more:
         final fill = Paint()..color = color;
         for (final x in [5.0, 12.0, 19.0]) {
@@ -362,4 +367,18 @@ class _IconPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_IconPainter old) => old.kind != kind || old.color != color;
+}
+
+/// "x works once Thread is connected to immich": for buttons whose real
+/// action arrives in phase 2.
+void showComingLater(BuildContext context, String what) {
+  final c = ThreadColors.of(context);
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: c.ink,
+      duration: const Duration(seconds: 2),
+      content: Text('$what works once Thread is connected to immich', style: ThreadText.mono(12, color: c.background)),
+    ));
 }
