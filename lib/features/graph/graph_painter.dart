@@ -45,6 +45,7 @@ class GraphPainter extends CustomPainter {
     required this.camera,
     required this.selected,
     required this.highlight,
+    this.lit = const {},
     required this.showThread,
     required this.thumbs,
     required super.repaint,
@@ -59,6 +60,10 @@ class GraphPainter extends CustomPainter {
 
   /// The tapped node and its neighbors.
   final Set<int> highlight;
+
+  /// Nodes whose link to the selected one lights up orange. Highlighted
+  /// nodes not in here (the rest of a big group) only get a faint tint.
+  final Set<int> lit;
   final bool showThread;
 
   /// Loaded thumbnails by photo id.
@@ -82,7 +87,7 @@ class GraphPainter extends CustomPainter {
 
     // Links.
     final link = Paint()..strokeWidth = px;
-    final lit = Paint()
+    final litPaint = Paint()
       ..strokeWidth = 1.4 * px
       ..color = GraphColors.accent.withValues(alpha: 0.75);
     link.color = GraphColors.edge.withValues(alpha: dim ? 0.35 : 1);
@@ -93,7 +98,7 @@ class GraphPainter extends CustomPainter {
     var k = 0;
     for (final (i, j) in sim.links) {
       final a = sim.nodes[i].position, b = sim.nodes[j].position;
-      if (dim && (i == selected || j == selected)) {
+      if (dim && ((i == selected && lit.contains(j)) || (j == selected && lit.contains(i)))) {
         hot.addAll([a.dx, a.dy, b.dx, b.dy]);
       } else {
         plain
@@ -104,7 +109,7 @@ class GraphPainter extends CustomPainter {
       }
     }
     canvas.drawRawPoints(ui.PointMode.lines, Float32List.sublistView(plain, 0, k), link);
-    if (hot.isNotEmpty) canvas.drawRawPoints(ui.PointMode.lines, Float32List.fromList(hot), lit);
+    if (hot.isNotEmpty) canvas.drawRawPoints(ui.PointMode.lines, Float32List.fromList(hot), litPaint);
 
     // The time thread, dotted, through the clusters oldest to newest.
     if (showThread && graph.clusters.length > 1) {
@@ -172,7 +177,7 @@ class GraphPainter extends CustomPainter {
           n.position,
           r,
           Paint()
-            ..color = GraphColors.accent.withValues(alpha: 0.9)
+            ..color = GraphColors.accent.withValues(alpha: lit.contains(i) ? 0.9 : 0.3)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.2 * px,
         );

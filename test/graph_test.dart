@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thread/app.dart';
@@ -29,6 +31,29 @@ void main() {
         expect((sim.nodes[i].position - sim.nodes[j].position).distance, greaterThan(10));
       }
     }
+  });
+
+  test('a big group lights only its nearest links', () {
+    PhotoGraph group(int n) => PhotoGraph(
+          clusters: [GraphCluster(id: 'a', label: 'a', photoIds: [for (var k = 0; k < n; k++) 'p$k'], hub: Offset.zero, start: DateTime(2026), end: DateTime(2026))],
+          nodes: [for (var k = 0; k < n; k++) GraphNode(photoId: 'p$k', position: Offset(10.0 + k, 0), clusterId: 'a')],
+          links: [for (var k = 0; k < n; k++) GraphLink(PhotoGraph.hubId('a'), 'p$k')],
+        );
+
+    final small = GraphSim(group(8));
+    final s = small.focus(small.index[PhotoGraph.hubId('a')]!);
+    expect(s.lit.length, 8);
+    expect(s.tinted, isEmpty);
+
+    final big = GraphSim(group(60));
+    final hub = big.index[PhotoGraph.hubId('a')]!;
+    final b = big.focus(hub);
+    expect(b.lit.length, GraphSim.litLimit);
+    expect(b.tinted.length, 60 - GraphSim.litLimit);
+    // The lit ones are the nearest to the group's dot.
+    final far = b.lit.map((i) => (big.nodes[i].position - big.nodes[hub].position).distance).reduce(max);
+    final nearTinted = b.tinted.map((i) => (big.nodes[i].position - big.nodes[hub].position).distance).reduce(min);
+    expect(far, lessThanOrEqualTo(nearTinted));
   });
 
   test('cluster date range', () {

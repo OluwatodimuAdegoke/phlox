@@ -53,6 +53,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
 
   int? _selected;
   Set<int> _highlight = const {};
+  Set<int> _lit = const {};
 
   SimNode? _dragging;
   double _startScale = 1;
@@ -114,6 +115,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       _sim = GraphSim(g)..warmUp();
       _selected = null;
       _highlight = const {};
+      _lit = const {};
       _viewport = null;
       _wake();
     }
@@ -247,6 +249,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       setState(() {
         _selected = null;
         _highlight = const {};
+        _lit = const {};
       });
       _repaint();
       return;
@@ -263,7 +266,9 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     final i = sim.index[hit.id]!;
     setState(() {
       _selected = i;
-      _highlight = {i, ...sim.neighbors(i)};
+      final f = sim.focus(i);
+      _lit = f.lit;
+      _highlight = {i, ...f.lit, ...f.tinted};
     });
     // Keep the tapped cluster clear of its card: slide it up if it's low.
     final v = _viewport;
@@ -327,6 +332,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
                             camera: () => _cam,
                             selected: _selected,
                             highlight: _highlight,
+                            lit: _lit,
                             showThread: showThread,
                             thumbs: _thumbs,
                             repaint: _frame,

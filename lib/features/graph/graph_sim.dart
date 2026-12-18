@@ -159,6 +159,23 @@ class GraphSim {
   }
 
   /// Node indices linked to [i].
+  /// What lights up when node [i] is tapped. A small group lights every
+  /// link; a big one (more than [limit]) only the [limit] nearest, and the
+  /// rest of the group gets a faint tint, so it never turns into a blob.
+  ({Set<int> lit, Set<int> tinted}) focus(int i, {int limit = litLimit}) {
+    final near = {
+      ...neighbors(i),
+      for (var k = 0; k < nodes.length; k++)
+        if (k != i && nodes[i].hub && nodes[k].clusterId == nodes[i].clusterId) k,
+    }.toList();
+    if (near.length <= limit) return (lit: near.toSet(), tinted: const {});
+    final p = nodes[i].position;
+    near.sort((a, b) => (nodes[a].position - p).distanceSquared.compareTo((nodes[b].position - p).distanceSquared));
+    return (lit: near.take(limit).toSet(), tinted: near.skip(limit).toSet());
+  }
+
+  static const litLimit = 30;
+
   Set<int> neighbors(int i) => {
         for (final (a, b) in links)
           if (a == i) b else if (b == i) a,
