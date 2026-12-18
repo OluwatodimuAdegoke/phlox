@@ -1,0 +1,128 @@
+# Thread: photo app plan
+
+A personal Android app for my own Immich server on the Pi. It replaces the official Immich mobile app's UI with my own design, and its main feature is a graph of my photos.
+
+Status: planning. No code yet. The app is called Thread (decided 2026-12-18); the folder `photo-app` can be renamed to match.
+
+## Decisions so far
+
+### Platform
+- Android only, built with Flutter.
+- Main phone: Samsung S25 Ultra. Test phone: S22+.
+- Code on GitHub.
+- My own app, not a fork of the official Immich app. Code from the official app (AGPL-3.0) may be borrowed where useful. That's fine for personal use; if the app is ever published, its source must be published under AGPL and it can't use Immich's name or logo.
+
+### Server
+- Immich runs on the Pi (`/opt/stacks/immich`, Immich 3.4.2 when checked on 2026-12-18) and stays the official, unmodified version.
+- The app talks to Immich through its normal API, using an API key.
+- Server address is chosen automatically: the Pi's local address on home Wi-Fi, its Tailscale address away from home. Away from home, backup needs the Tailscale app connected on the phone.
+
+### Backup (built first)
+Settings are switches that can be changed at any time.
+
+First version:
+- Auto-backup of the camera
+- Choose extra folders to back up (Screenshots, WhatsApp and so on)
+- Wi-Fi only switch
+- Charging only switch
+- Back up the existing library, not only new photos
+- Backup status screen: uploaded, pending, failed, last backup time
+- Upload notification while backing up
+- Automatic home or Tailscale server address
+
+Later:
+- Free up space (delete local copies that are safely on the server)
+- Manual upload of chosen photos
+- Albums from phone folders
+
+While the app is new, the official Immich app keeps backing up too, as a safety net. Immich spots duplicates by checksum, so photos aren't stored twice.
+
+### Screens
+First version:
+- First-time setup
+- Backup status
+- Settings
+- Photos timeline
+- Photo viewer, with favorite, delete, share, add to album and download
+- Albums
+- Search (smart search)
+- Favorites
+- Videos
+- Archive
+- Trash
+- On this phone only (not backed up yet)
+- Graph (main feature, see below)
+
+Later: People, Map.
+Not planned: Memories.
+
+### Navigation
+- Bottom tabs, with backup status as a cloud icon in the top bar (shows pending count or a check, tap to open the backup screen) next to settings.
+- Library tab holds Albums, Favorites, Videos, Archive, Trash and On this phone only.
+- Taps between tabs, no swiping.
+- Three tabs: Photos, Search, Library.
+- The graph lives inside the Photos tab, with a Graph or Grid switch at the top of the tab.
+- The Photos tab opens on the graph the first time, then on whichever view was used last.
+
+### Design
+- The app follows the phone's light or dark setting.
+- The graph is always dark, in the style of the Photo Graph brief (near-black background, muted gray dots, thin faint lines, labels only on zoom or tap), whatever the phone's setting.
+- Direction (2026-12-18): "Thread", from the design canvas https://claude.ai/artifact/GHdQzUTpAi96YekzMDvsTg. Lowercase Geist with Geist Mono for numbers and dates, warm paper background (#F7F4EF) in light mode and near-black (#121212) in dark mode, with the Tangerine accent.
+  - Photos grid: months as mosaic sections (mixed tile sizes, rounded corners, a "+N" tile for the rest), with a thin vertical thread down the left edge and a knot at each month. A month ruler on the right edge for fast scrolling.
+  - Backup status as a thin progress line under the title ("backing up · 31 of 43").
+  - Graph: the brief's dark style plus a dotted "time thread" joining clusters in date order; tapping a cluster opens a card with thumbnails, Open cluster and Zoom in. This screen is the favorite so far.
+  - Navigation: lowercase text tabs (photos, search, library), with a dot marking the active one.
+- All first-version screens are drawn in this style on the canvas (2026-12-18): photos grid (light and dark), graph, photo viewer, library, search, backup, settings and first-time setup.
+  - Viewer (picked 2026-12-18, option B "print on paper"): the photo as a print with a white border, frame number and time, with the previous and next prints peeking in at the edges. Below it: a link into the photo's graph cluster, camera details, and that day's photos as dots on a thread. Plain text actions (favorite, share, album, save, delete). In dark mode the prints keep their light border on a near-black background (drawn on the canvas as "Viewer B · Print, dark").
+  - Library: albums as a row of covers, then favorites, videos, on this phone only, archive and trash as knots on a thread.
+  - Backup: a big "31 / 43" count, the file uploading now, the queue (next, failed with retry, done today), totals, and folder switches.
+  - Setup: four steps shown as knots on a thread (server, sign in, permissions, folders).
+- Theme (picked 2026-12-18, after trying indigo and ink): "Tangerine". Accent #FF5A1F in light mode and #FF7A45 in dark mode, with dark text (#1A0A00) on orange fills. The accent is used only for what's active: the backup line, active tab dot, switches, "+N" tiles, the graph's selected cluster and time thread, and the setup step.
+- App icon (picked 2026-12-18): "graph", a tiny version of the graph (a light hub dot, four gray dots, thin lines, a dotted light-gray time thread, and an orange #FF7A45 hub) on near-black #121212. At home-screen size the lines and dots are drawn thicker so they stay visible; the dotted thread is dropped at small sizes.
+
+## Graph (main feature)
+
+Based on my earlier Photo Graph design brief: an Obsidian-style map where photos cluster by what's in them, when they were taken and where. It uses semantic zoom: clusters as dots when zoomed out, sub-clusters in the middle, thumbnails when zoomed in. Tapping a photo opens quick actions.
+
+Built after backup works.
+
+### Where the graph data comes from
+Immich already stores an AI fingerprint for every photo (CLIP model `ViT-B-32__openai`, 512 numbers per photo, in the `smart_search` table of its database). The Immich API never returns these, so a small helper service provides them.
+
+### Helper service
+- A small container running next to Immich on the Pi, like the other stacks in Dockge.
+- Reads fingerprints, dates and locations from Immich's database, read-only. It never writes to Immich.
+- Works out clusters and distances and offers its own small API to the app, such as `/graph` and `/similar`.
+- Security: the app sends its Immich API key, and the helper checks it with Immich before answering, so only I can use it.
+- Immich itself is not modified, so it keeps updating the normal way.
+
+Rejected: modifying Immich's own server to add the endpoint. It would mean building and maintaining my own Immich server image and merging every Immich release, on the part that guards my photos.
+
+Maybe later: propose the endpoint to the Immich project. If they accept it, the helper can go away.
+
+### When something isn't working
+| What's down | What happens |
+|---|---|
+| Helper service | Only the graph is affected. It shows the last graph saved on the phone with a note that it can't update, or "Graph unavailable" with a retry button if nothing is saved yet. Backup, Photos, Search and Library keep working, because they talk to Immich directly. |
+| Immich, or the connection to the Pi | New photos queue on the phone and upload once the server is back. Nothing is lost, since the originals are still on the phone. Browsing shows what's saved on the phone and says the server is offline. |
+
+Keeping the helper running:
+- Restarts automatically if it crashes.
+- Added to the existing monitoring on the Pi (Prometheus, Grafana, blackbox checks) so I can see when it's down.
+- An Immich update that changes the database is the main risk. The helper should fail clearly rather than return wrong results, and the fix is updating its query. Immich updates stay deliberate: update, then check the graph.
+
+## Known issues
+- None of the 103 photos on the server has a location (checked 2026-12-18), so the graph's location signal has nothing to use yet. Turn on location tags in the Samsung camera, and find out whether location is also being lost during upload.
+
+## Still to decide
+Nothing. All planning decisions are made (2026-12-18).
+
+## Build order
+1. Project setup: Flutter, Android SDK, GitHub repo, a signing key for builds
+2. Connect to the server and upload one photo by hand
+3. Find new photos and track what's been uploaded
+4. Background backup with retries, Wi-Fi only and charging only
+5. Backup status screen and first-time setup
+6. Helper service on the Pi
+7. Graph
+8. Other screens: Photos, viewer, Search, Library and the rest
