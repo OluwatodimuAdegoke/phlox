@@ -148,8 +148,10 @@ class BackupStatus {
 
   double get progress => total == 0 ? 1 : done / total;
 
-  String get label => done >= total
-      ? 'all backed up'
+  String get label => total == 0
+      ? (waitingFor != null ? 'waiting for $waitingFor' : 'nothing to back up yet')
+      : done >= total
+          ? 'all backed up'
       : !running
           ? 'paused · $done of $total'
           : waitingFor != null

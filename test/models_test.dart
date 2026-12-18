@@ -30,4 +30,10 @@ void main() {
     expect(normalizeAddress('https://byte:2283'), 'https://byte:2283');
     expect(normalizeAddress(''), '');
   });
+
+  test('backup line never says all backed up before counting', () {
+    expect(const BackupStatus(done: 0, total: 0, network: 'wi-fi', running: true).label, 'nothing to back up yet');
+    expect(const BackupStatus(done: 5, total: 5, network: 'wi-fi', running: true).label, 'all backed up');
+    expect(const BackupStatus(done: 2, total: 5, network: 'wi-fi', running: true, waitingFor: 'wi-fi').label, 'waiting for wi-fi · 2 of 5');
+  });
 }
