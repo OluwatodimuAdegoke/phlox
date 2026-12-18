@@ -111,6 +111,36 @@ Keeping the helper running:
 - Added to the existing monitoring on the Pi (Prometheus, Grafana, blackbox checks) so I can see when it's down.
 - An Immich update that changes the database is the main risk. The helper should fail clearly rather than return wrong results, and the fix is updating its query. Immich updates stay deliberate: update, then check the graph.
 
+## System design (decided 2026-12-18)
+
+Three pieces:
+1. **Immich on the Pi, unchanged.** Stores photos, runs CLIP, handles search, albums and login.
+2. **Thread helper on the Pi.** One extra container in the Immich stack. Reads CLIP fingerprints and dates from Immich's database (read-only), builds the graph, serves it. Checks the app's Immich API key against Immich.
+3. **Thread app.** Backs up, browses, draws the graph. Talks to Immich for everything except the graph.
+
+CLIP only ever runs on the Pi (Immich's machine-learning container). The phone does no AI work.
+
+### App
+- **State:** Riverpod.
+- **Phone database:** Drift (SQLite). Keeps a copy of the library list (via Immich's sync endpoints, fetching only changes), each phone photo's backup status, and the last graph. The grid opens instantly and works offline; backup resumes where it left off.
+- **Layers:** screens → state → data (Immich client, helper client, local database). Screens never call servers directly.
+- **Code layout:** one folder per feature (backup, photos, graph, viewer, search, library, settings, setup), plus shared code.
+
+### Backup
+- **Upload:** native Kotlin using Android WorkManager; Flutter only for the screens.
+- Each phone photo is recorded once with a file fingerprint (checksum). Before uploading, ask Immich which ones it already has, so nothing uploads twice (including photos sent earlier by the official app).
+- New photos: Android notifies the app when one is added, and a job uploads it within minutes. Safety net: a periodic check every 15 minutes (Android's minimum).
+- Wi-Fi only and charging only use WorkManager's built-in conditions.
+- The first big backup runs with a visible notification so Android doesn't stop it.
+- Server address: try the home address first with a short timeout, then Tailscale. Check again whenever the network changes.
+
+### Helper and graph
+- **Language:** Python with FastAPI.
+- **Links:** each photo's nearest neighbors by CLIP fingerprint (done in Postgres with Immich's existing vector index), plus links between photos taken close in time.
+- **Clusters:** groups of linked photos, labeled with their date range.
+- **Layout:** computed on the Pi, so the graph is stable and the phone only draws. Updated within a few minutes of new fingerprints; the app fetches only what changed.
+- **Drawing:** one canvas. Zoomed out shows labeled cluster blobs; zooming in opens them into dots, then thumbnails, loaded only for what's on screen.
+
 ## Known issues
 - None of the 103 photos on the server has a location (checked 2026-12-18), so the graph's location signal has nothing to use yet. Turn on location tags in the Samsung camera, and find out whether location is also being lost during upload.
 
