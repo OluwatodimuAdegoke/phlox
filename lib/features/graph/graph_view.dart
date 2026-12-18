@@ -43,6 +43,9 @@ class GraphView extends ConsumerStatefulWidget {
   ConsumerState<GraphView> createState() => GraphViewState();
 }
 
+/// Laid-out graphs, kept while their graph data is.
+final _sims = Expando<GraphSim>('graph layout');
+
 class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMixin {
   // Made in initState, not lazily: a lazy one would first be created in
   // dispose() when the graph was never shown, which Flutter rejects.
@@ -94,6 +97,9 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     for (final (stream, listener) in _streams.values) {
       stream.removeListener(listener);
     }
+    for (final image in _thumbs.values) {
+      image.dispose();
+    }
     super.dispose();
   }
 
@@ -138,7 +144,9 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   void _setup(PhotoGraph g, Size viewport) {
     if (!identical(g, _graph)) {
       _graph = g;
-      _sim = GraphSim(g)..warmUp();
+      // Reuse the layout from last time this graph was shown (switching to
+      // the grid and back), so it doesn't redo the physics or jump around.
+      _sim = _sims[g] ??= GraphSim(g)..warmUp();
       _selected = null;
       _highlight = const {};
       _lit = const {};
@@ -228,11 +236,32 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       if (photo == null) continue;
       final stream = ResizeImage(photo.image, width: (40 * dpr).round(), policy: ResizeImagePolicy.fit).resolve(createLocalImageConfiguration(context));
       final listener = ImageStreamListener((info, _) {
+        // Each listener gets its own handle on the image and must let go of it.
+        _thumbs.remove(id)?.dispose();
         _thumbs[id] = info.image;
         _repaint();
       });
       stream.addListener(listener);
       _streams[id] = (stream, listener);
+    }
+    _forgetFarThumbs(view);
+  }
+
+  /// With a big library, zooming around would keep loading thumbnails
+  /// forever. Past [maxThumbs], drop the ones far off screen.
+  static const maxThumbs = 300;
+
+  void _forgetFarThumbs(Rect view) {
+    if (_streams.length <= maxThumbs) return;
+    final sim = _sim;
+    if (sim == null) return;
+    final keep = view.inflate(view.shortestSide);
+    for (final id in _streams.keys.toList()) {
+      final i = sim.index[id];
+      if (i != null && keep.contains(_cam.toScreen(sim.nodes[i].position))) continue;
+      final (stream, listener) = _streams.remove(id)!;
+      stream.removeListener(listener);
+      _thumbs.remove(id)?.dispose();
     }
   }
 

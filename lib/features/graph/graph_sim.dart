@@ -29,6 +29,9 @@ class SimNode {
 /// ([alpha]) cools each step until the graph settles; dragging a node
 /// warms it up again so its neighbors follow.
 class GraphSim {
+  /// Indices of the cluster nodes.
+  late final List<int> _hubs = [for (var i = 0; i < nodes.length; i++) if (nodes[i].hub) i];
+
   GraphSim(PhotoGraph graph) {
     for (final c in graph.clusters) {
       _add(SimNode(id: PhotoGraph.hubId(c.id), position: c.hub, clusterId: c.id, hub: true));
@@ -92,26 +95,55 @@ class GraphSim {
       if (!a.pinned) a.velocity += pull * (1 - wb);
     }
 
-    // Every pair pushes apart (fine for hundreds of nodes; the Pi's layout
-    // carries the weight for big libraries).
+    // Pushing apart, in two parts so it stays fast with thousands of photos:
+    // clusters push each other across the whole graph (there are few of
+    // them), and every node pushes only the nodes close to it. Nodes are
+    // sorted into a grid of squares as wide as that short reach, so each
+    // checks its own square and the eight around it.
+    void push(int i, int j, double charge, double reach2) {
+      final a = nodes[i], b = nodes[j];
+      var d = b.position - a.position;
+      var d2 = d.distanceSquared;
+      if (d2 == 0) {
+        d = Offset(0.01 * (i - j), 0.01);
+        d2 = d.distanceSquared;
+      }
+      if (d2 > reach2) return; // too far to matter
+      d2 = max(d2, 16);
+      final f = d * (-90 * charge * alpha / d2);
+      if (!a.pinned) a.velocity += f;
+      if (!b.pinned) b.velocity -= f;
+    }
+
+    for (var x = 0; x < _hubs.length; x++) {
+      for (var y = x + 1; y < _hubs.length; y++) {
+        push(_hubs[x], _hubs[y], 5, 640000);
+      }
+    }
+
+    const reach = 160.0;
+    final grid = <int, List<int>>{};
+    int key(int cx, int cy) => (cx + 0x8000) << 16 | (cy + 0x8000);
+    final cells = List<int>.filled(n, 0);
     for (var i = 0; i < n; i++) {
-      final a = nodes[i];
-      for (var j = i + 1; j < n; j++) {
-        final b = nodes[j];
-        var d = b.position - a.position;
-        var d2 = d.distanceSquared;
-        if (d2 == 0) {
-          d = Offset(0.01 * (i - j), 0.01);
-          d2 = d.distanceSquared;
+      final p = nodes[i].position;
+      final cx = (p.dx / reach).floor().clamp(-0x7fff, 0x7fff), cy = (p.dy / reach).floor().clamp(-0x7fff, 0x7fff);
+      cells[i] = key(cx, cy);
+      (grid[cells[i]] ??= []).add(i);
+    }
+    for (var i = 0; i < n; i++) {
+      final hubA = nodes[i].hub;
+      final cx = (cells[i] >> 16) - 0x8000, cy = (cells[i] & 0xffff) - 0x8000;
+      for (var ox = -1; ox <= 1; ox++) {
+        for (var oy = -1; oy <= 1; oy++) {
+          final bucket = grid[key(cx + ox, cy + oy)];
+          if (bucket == null) continue;
+          for (final j in bucket) {
+            // Each pair once; hub pairs were done above.
+            if (j <= i || (hubA && nodes[j].hub)) continue;
+            push(i, j, 1, reach * reach);
+          }
         }
-        if (d2 > 160000) continue; // too far to matter
-        d2 = max(d2, 16);
-        // Clusters push each other apart hard, so groups stay separate,
-        // but a cluster's own node sits in the middle of its photos.
-        final charge = (a.hub && b.hub) ? 5.0 : 1.0;
-        final push = d * (-90 * charge * alpha / d2);
-        if (!a.pinned) a.velocity += push;
-        if (!b.pinned) b.velocity -= push;
       }
     }
 

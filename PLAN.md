@@ -162,6 +162,16 @@ Phase 1, UI with sample data (bundled stock photos, removed in phase 2). All don
 
 What phase 1 only pretends (each sits behind an interface in lib/data/repositories.dart, swapped in phase 2): photos, albums and lists, search, the graph, backup progress, server checks and sign-in, Android permissions, pause/retry, favorites, new album, sharing, deleting.
 
+Review before phase 2 (2026-12-18). Fixed: graph physics now only compares nearby dots (3,000 photos: 30 ms a frame down to 9 ms); graph thumbnails are released and capped at 300; the graph keeps its layout when switching to the grid and back; old search results are dropped; Android's cloud backup of app data is off; two crashes on closing screens; setup's continue tests the addresses itself.
+
+Must do in phase 2 (security):
+- Keep the api key in Android's secure storage (flutter_secure_storage, backed by the Keystore), never in the settings file.
+- Add the INTERNET permission to the main manifest (Flutter only adds it to debug builds) with a network security config.
+- Plain http on the home Wi-Fi sends the api key unencrypted across the LAN. Tailscale is encrypted. Decide: allow http only for the home and Tailscale addresses, or put Immich behind https (Tailscale certificates).
+- Never log the api key or full server responses.
+- Big libraries: lay out the graph off the main thread (an isolate), or start from positions the helper sends.
+- Build with `--split-per-abi` (about a third of the size).
+
 Phase 2, backend:
 7. Immich connection, address switching, real login in setup
 8. Background backup (Kotlin uploader) wired into the Backup screen

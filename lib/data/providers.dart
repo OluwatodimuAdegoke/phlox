@@ -100,7 +100,7 @@ final favoritePhotosProvider = Provider<List<Photo>>((ref) {
 typedef SearchQuery = ({String text, SearchFilters filters});
 
 /// Search results, closest first.
-final searchResultsProvider = FutureProvider.family<List<Photo>, SearchQuery>((ref, q) async {
+final searchResultsProvider = FutureProvider.autoDispose.family<List<Photo>, SearchQuery>((ref, q) async {
   final photos = await ref.watch(photosProvider.future);
   return ref.watch(searchSourceProvider).search(q.text, q.filters, photos);
 });

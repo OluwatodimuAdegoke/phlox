@@ -50,8 +50,12 @@ void main() {
     await tester.tap(find.text('test both'));
     await settle(tester);
     expect(find.text('home · immich 3.4.2 · 12 ms'), findsOneWidget);
+    // Changing an address clears the old result; continue tests by itself.
+    await tester.enterText(find.byType(TextField).at(1), '100.101.237.30:2283');
+    await tester.pump();
+    expect(find.text('home · immich 3.4.2 · 12 ms'), findsNothing);
     await tester.tap(find.text('continue'));
-    await tester.pumpAndSettle();
+    await settle(tester);
 
     expect(find.text('sign in to immich'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(0), 'nope');

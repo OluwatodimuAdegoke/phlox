@@ -268,6 +268,35 @@ class _ServerStep extends ConsumerStatefulWidget {
 }
 
 class _ServerStepState extends ConsumerState<_ServerStep> {
+  @override
+  void initState() {
+    super.initState();
+    widget.home.addListener(_typed);
+    widget.away.addListener(_typed);
+  }
+
+  @override
+  void dispose() {
+    widget.home.removeListener(_typed);
+    widget.away.removeListener(_typed);
+    super.dispose();
+  }
+
+  var _tested = ('', '');
+
+  /// A changed address makes an old test result stale. (Moving the cursor
+  /// also notifies, so compare the text.)
+  void _typed() {
+    final now = (widget.home.text, widget.away.text);
+    if (now == _tested && _homeCheck != null) return;
+    setState(() {
+      if (now != _tested) {
+        _homeCheck = null;
+        _awayCheck = null;
+      }
+    });
+  }
+
   ServerCheck? _homeCheck;
   ServerCheck? _awayCheck;
   var _busy = false;
@@ -276,9 +305,11 @@ class _ServerStepState extends ConsumerState<_ServerStep> {
     FocusManager.instance.primaryFocus?.unfocus();
     setState(() => _busy = true);
     final server = ref.read(serverSourceProvider);
+    final tested = (widget.home.text, widget.away.text);
     final checks = await Future.wait([server.check(widget.home.text), server.check(widget.away.text)]);
     if (!mounted) return;
     setState(() {
+      _tested = tested;
       _busy = false;
       _homeCheck = checks[0];
       _awayCheck = checks[1];
@@ -289,13 +320,26 @@ class _ServerStepState extends ConsumerState<_ServerStep> {
 
   @override
   Widget build(BuildContext context) {
-    // At least one address must answer before going on.
+    // At least one address must answer before going on; continue runs the
+    // test itself if it hasn't been run.
     final reachable = (_homeCheck?.ok ?? false) || (_awayCheck?.ok ?? false);
+    final typed = widget.home.text.trim().isNotEmpty || widget.away.text.trim().isNotEmpty;
     return _StepPage(
       number: 1,
       title: 'connect to your server',
       body: 'Your photos stay on your Pi. Add both addresses so backup works at home and away.',
-      button: PrimaryButton(label: 'continue', onTap: reachable ? widget.onNext : null),
+      button: PrimaryButton(
+        label: 'continue',
+        busy: _busy,
+        onTap: reachable
+            ? widget.onNext
+            : typed
+                ? () async {
+                    await _test();
+                    if (mounted && ((_homeCheck?.ok ?? false) || (_awayCheck?.ok ?? false))) widget.onNext();
+                  }
+                : null,
+      ),
       children: [
         const _FieldLabel('home address'),
         LineField(controller: widget.home, mono: true, keyboardType: TextInputType.url, hint: 'http://byte.local:2283', label: 'home address'),
