@@ -74,6 +74,13 @@ class SettingsScreen extends ConsumerWidget {
                     toggle('only while charging', s.chargingOnly, (s, on) => s.copyWith(chargingOnly: on)),
                     toggle('videos on mobile data', s.videosOnMobileData, (s, on) => s.copyWith(videosOnMobileData: on)),
                     toggle('back up photos already on phone', s.backupExisting, (s, on) => s.copyWith(backupExisting: on)),
+                    SettingRow(
+                      title: 'check for new photos',
+                      subtitle: 'with thread closed, besides right after a new photo',
+                      value: everyLabel(s.checkEveryMinutes),
+                      chevron: true,
+                      onTap: () => _pickEvery(context, ref),
+                    ),
                     const SectionLabel('graph'),
                     SettingRow(
                       title: 'graph helper on the pi',
@@ -166,6 +173,52 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
     if (picked != null) ref.read(showThreadProvider.notifier).set(picked);
+  }
+
+  Future<void> _pickEvery(BuildContext context, WidgetRef ref) async {
+    final c = ThreadColors.of(context);
+    final current = ref.read(settingsProvider).checkEveryMinutes;
+    final picked = await showThreadSheet<int>(
+      context,
+      title: 'check for new photos',
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (minutes, note) in [
+            (15, "android's shortest · catches anything missed soonest"),
+            (60, 'a little easier on the battery'),
+            (360, 'easiest on the battery'),
+          ])
+            Semantics(
+              button: true,
+              selected: minutes == current,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).pop(minutes),
+                child: SizedBox(
+                  height: 58,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(everyLabel(minutes), style: ThreadText.sans(17, color: c.ink)),
+                            Text(note, style: ThreadText.mono(11, color: c.muted)),
+                          ],
+                        ),
+                      ),
+                      if (minutes == current) Knot(size: 8, color: c.accent),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked != null) ref.read(settingsProvider.notifier).update((s) => s.copyWith(checkEveryMinutes: picked));
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
@@ -272,3 +325,10 @@ Widget connectionLine(Connection conn) {
   if (conn.looking) return const StatusLine(text: 'looking for your server…', ok: null);
   return const StatusLine(text: "can't reach your server · tap to try again", ok: false);
 }
+
+/// "every 15 min", "every hour", "every 6 hours".
+String everyLabel(int minutes) => minutes < 60
+    ? 'every $minutes min'
+    : minutes == 60
+        ? 'every hour'
+        : 'every ${minutes ~/ 60} hours';

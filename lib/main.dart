@@ -6,6 +6,10 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+// The background backup's entry point: imported so it's built into the app.
+// ignore: unused_import
+import 'background.dart';
+import 'data/backup/background_schedule.dart';
 import 'data/backup/live_backup.dart';
 import 'data/connection.dart';
 import 'data/db/phone_db.dart';
@@ -32,6 +36,8 @@ Future<void> main() async {
       // The real backup, with its record of phone photos.
       phoneDbProvider.overrideWithValue(PhoneDb.open()),
       backupStatusProvider.overrideWith(LiveBackupNotifier.new),
+      // Android wakes the backup with Thread closed.
+      backgroundScheduleProvider.overrideWithValue(AndroidSchedule()),
       networkChangesProvider.overrideWithValue(Connectivity().onConnectivityChanged.map((_) {})),
       // The phone's real permissions and folders.
       phoneMediaProvider.overrideWithValue(DevicePhoneMedia()),

@@ -8,6 +8,20 @@ import '../repositories.dart';
 
 /// The real phone: Android's permissions and media folders.
 class DevicePhoneMedia implements PhoneMedia {
+  /// [background]: in the hidden engine there's no screen, and the photo
+  /// library's own permission check needs one; there, access is read
+  /// through permission_handler and the library's check is switched off
+  /// (see [forBackground]).
+  DevicePhoneMedia({this.background = false});
+
+  final bool background;
+
+  /// Set up for the hidden engine.
+  static Future<DevicePhoneMedia> forBackground() async {
+    await PhotoManager.setIgnorePermissionCheck(true);
+    return DevicePhoneMedia(background: true);
+  }
+
   // Photos and videos, with their location kept: without the location
   // permission Android strips GPS from photos as Thread reads them.
   static const _option = PermissionRequestOption(androidPermission: AndroidPermission(type: RequestType.common, mediaLocation: true));
@@ -19,7 +33,15 @@ class DevicePhoneMedia implements PhoneMedia {
       };
 
   @override
-  Future<MediaAccess> photoAccess() async => _map(await PhotoManager.getPermissionState(requestOption: _option));
+  Future<MediaAccess> photoAccess() async {
+    if (!background) return _map(await PhotoManager.getPermissionState(requestOption: _option));
+    final status = await ph.Permission.photos.status;
+    return status.isGranted
+        ? MediaAccess.all
+        : status.isLimited
+            ? MediaAccess.some
+            : MediaAccess.no;
+  }
 
   @override
   Future<MediaAccess> askPhotos() async => _map(await PhotoManager.requestPermissionExtend(requestOption: _option));

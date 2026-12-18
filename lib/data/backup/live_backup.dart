@@ -10,6 +10,7 @@ import '../models.dart';
 import '../providers.dart';
 import '../repositories.dart';
 import '../settings/settings.dart';
+import 'background_schedule.dart';
 import 'backup_engine.dart';
 
 /// The phone database, opened once in main.dart.
@@ -40,6 +41,7 @@ class LiveBackupNotifier extends BackupNotifier {
   BackupStatus build() {
     final db = ref.watch(phoneDbProvider);
     final media = ref.read(phoneMediaProvider);
+    final schedule = ref.read(backgroundScheduleProvider);
     _engine = BackupEngine(
       db: db,
       media: media,
@@ -56,6 +58,7 @@ class LiveBackupNotifier extends BackupNotifier {
         _net = switch (n) { Network.wifi => 'wi-fi', Network.mobile => 'mobile data', Network.none => 'no connection' };
         return n;
       },
+      charging: schedule.charging,
     )..onSignedOut = () => ref.read(connectionProvider.notifier).look();
 
     final counts = db.watchCounts().listen((c) async {
@@ -95,7 +98,11 @@ class LiveBackupNotifier extends BackupNotifier {
       if (now) _kick();
       _emit();
     });
-    ref.listen(settingsProvider.select((s) => (s.foldersOn, s.wifiOnly, s.videosOnMobileData, s.backupExisting, s.backupPaused)), (_, _) => _kick());
+    ref.listen(settingsProvider.select((s) => (s.foldersOn, s.wifiOnly, s.videosOnMobileData, s.backupExisting, s.backupPaused, s.chargingOnly)), (_, _) => _kick());
+    // Keep Android's wake-ups in step with the settings.
+    void reschedule() => schedule.apply(ref.read(settingsProvider));
+    ref.listen(settingsProvider.select((s) => (s.setupDone, s.backupPaused, s.wifiOnly, s.chargingOnly, s.checkEveryMinutes)), (_, _) => reschedule());
+    reschedule();
     ref.onDispose(() {
       counts.cancel();
       networkChanges.cancel();
@@ -109,7 +116,10 @@ class LiveBackupNotifier extends BackupNotifier {
     return _status();
   }
 
-  void _kick() {
+  void _kick() async {
+    if (!ref.mounted) return;
+    // A background backup that's already going finishes on its own.
+    if (await ref.read(backgroundScheduleProvider).runningInBackground()) return;
     if (ref.mounted) _engine.run();
   }
 

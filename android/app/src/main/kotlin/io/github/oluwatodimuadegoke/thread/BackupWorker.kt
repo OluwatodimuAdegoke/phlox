@@ -1,0 +1,128 @@
+package io.github.oluwatodimuadegoke.thread
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
+import androidx.work.WorkerParameters
+import io.flutter.FlutterInjector
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
+
+/**
+ * Runs the backup with Thread closed, the way the Immich app does: starts a
+ * hidden Flutter engine and runs the same Dart backup code as the screens
+ * (backgroundBackup in lib/background.dart). Shows a notification while it
+ * works so Android doesn't stop a long backup halfway.
+ */
+class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    companion object {
+        private const val CHANNEL = "backup"
+        private const val NOTE_ID = 7301
+        private const val TAG = "ThreadBackup"
+
+        @Volatile var appVisible = false
+        @Volatile var running = false
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+
+    override suspend fun doWork(): Result {
+        val newPhotos = inputData.getBoolean("newPhotos", false)
+        if (newPhotos) Schedule.armNewPhotoTrigger(applicationContext)
+        // Thread on a lit screen backs up by itself; behind the lock screen
+        // it may be held back, so the worker goes ahead then.
+        val screenOn = (applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
+        if ((appVisible && screenOn) || running) {
+            Log.i(TAG, "skipped: ${if (running) "already running" else "thread is on screen"}")
+            return Result.success()
+        }
+        Log.i(TAG, "started (${if (newPhotos) "new photos" else "safety check"})")
+        running = true
+        try {
+            try {
+                setForeground(foregroundInfo(note("looking for new photos", null, 0, 0)))
+            } catch (e: Exception) {
+                // Android may refuse from the background; then it simply runs
+                // without the notification, within WorkManager's time limit.
+            }
+            val ok = withTimeoutOrNull(55 * 60 * 1000L) { runDart() }
+            Log.i(TAG, "finished: ${when (ok) { true -> "ok"; false -> "with an error"; null -> "out of time" }}")
+            return Result.success()
+        } finally {
+            running = false
+        }
+    }
+
+    private suspend fun runDart(): Boolean = suspendCancellableCoroutine { cont ->
+        var engine: FlutterEngine? = null
+        main.post {
+            val loader = FlutterInjector.instance().flutterLoader()
+            loader.startInitialization(applicationContext)
+            loader.ensureInitializationComplete(applicationContext, null)
+            val e = FlutterEngine(applicationContext)
+            engine = e
+            MethodChannel(e.dartExecutor.binaryMessenger, "thread/background").setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "progress" -> {
+                        val done = call.argument<Int>("done") ?: 0
+                        val total = call.argument<Int>("total") ?: 0
+                        val name = call.argument<String>("name")
+                        Log.i(TAG, "progress $done of $total")
+                        show(note(if (total > done) "backing up · $done of $total" else "all backed up", name, done, total))
+                        result.success(null)
+                    }
+                    "finished" -> {
+                        result.success(null)
+                        main.post { e.destroy() }
+                        engine = null
+                        if (cont.isActive) cont.resume(call.argument<Boolean>("ok") ?: true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+            e.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "package:thread/background.dart", "backgroundBackup"))
+        }
+        cont.invokeOnCancellation { main.post { engine?.destroy() } }
+    }
+
+    private fun note(title: String, file: String?, done: Int, total: Int): android.app.Notification {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL) == null) {
+            manager.createNotificationChannel(NotificationChannel(CHANNEL, "Backup", NotificationManager.IMPORTANCE_LOW))
+        }
+        return NotificationCompat.Builder(applicationContext, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText(file)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setSilent(true)
+            .setProgress(total, done, total == 0)
+            .build()
+    }
+
+    private fun show(n: android.app.Notification) {
+        try {
+            val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(NOTE_ID, n)
+        } catch (e: SecurityException) {
+            // Notifications not allowed: backup goes on without them.
+        }
+    }
+
+    private fun foregroundInfo(n: android.app.Notification) =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ForegroundInfo(NOTE_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) else ForegroundInfo(NOTE_ID, n)
+}

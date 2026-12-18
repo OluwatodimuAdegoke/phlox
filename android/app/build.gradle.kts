@@ -52,6 +52,7 @@ android {
             // Use the real key when android/key.properties exists, so every
             // build installs over the last one. Without it, fall back to the
             // debug key so a fresh checkout still builds.
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
@@ -69,4 +70,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // Background backup: Android's job scheduler.
+    implementation("androidx.work:work-runtime-ktx:2.10.5")
 }

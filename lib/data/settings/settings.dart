@@ -55,6 +55,7 @@ class AppSettings {
     this.foldersOn,
     this.backupFrom,
     this.backupPaused = false,
+    this.checkEveryMinutes = 15,
     this.photosView = 'graph',
     this.showTimeThread = true,
   });
@@ -82,6 +83,10 @@ class AppSettings {
   /// Paused from the backup screen; stays paused after a restart.
   final bool backupPaused;
 
+  /// The background safety check, besides the new-photo wake-up. 15 is
+  /// Android's minimum.
+  final int checkEveryMinutes;
+
   bool backsUp(BackupFolder f) => foldersOn?.contains(f.id) ?? f.camera;
 
   /// The choice after switching [f] on or off, out of [all] folders.
@@ -106,6 +111,7 @@ class AppSettings {
     Set<String>? foldersOn,
     DateTime? backupFrom,
     bool? backupPaused,
+    int? checkEveryMinutes,
     String? photosView,
     bool? showTimeThread,
   }) {
@@ -120,6 +126,7 @@ class AppSettings {
       foldersOn: foldersOn ?? this.foldersOn,
       backupFrom: backupFrom ?? this.backupFrom,
       backupPaused: backupPaused ?? this.backupPaused,
+      checkEveryMinutes: checkEveryMinutes ?? this.checkEveryMinutes,
       photosView: photosView ?? this.photosView,
       showTimeThread: showTimeThread ?? this.showTimeThread,
     );
@@ -136,6 +143,7 @@ class AppSettings {
         if (foldersOn != null) 'foldersOn': foldersOn!.toList(),
         if (backupFrom != null) 'backupFrom': backupFrom!.toIso8601String(),
         'backupPaused': backupPaused,
+        'checkEveryMinutes': checkEveryMinutes,
         'photosView': photosView,
         'showTimeThread': showTimeThread,
       };
@@ -155,6 +163,7 @@ class AppSettings {
       foldersOn: j['foldersOn'] is List ? {...(j['foldersOn'] as List).whereType<String>()} : d.foldersOn,
       backupFrom: j['backupFrom'] is String ? DateTime.tryParse(j['backupFrom'] as String) : null,
       backupPaused: j['backupPaused'] is bool ? j['backupPaused'] as bool : d.backupPaused,
+      checkEveryMinutes: j['checkEveryMinutes'] is int && (j['checkEveryMinutes'] as int) >= 15 ? j['checkEveryMinutes'] as int : d.checkEveryMinutes,
       photosView: get('photosView', d.photosView),
       showTimeThread: get('showTimeThread', d.showTimeThread),
     );

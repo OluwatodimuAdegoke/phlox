@@ -35,8 +35,13 @@ class BackupEngine {
     required this.updateSettings,
     required this.findServer,
     required this.network,
+    this.charging,
     this.hash = sha1OfFile,
   });
+
+  /// Whether the phone is charging; null when Android already checked
+  /// (the background worker only starts while charging, if asked).
+  final Future<bool> Function()? charging;
 
   final PhoneDb db;
   final PhoneMedia media;
@@ -132,6 +137,10 @@ class BackupEngine {
     }
     if (s.wifiOnly && net != Network.wifi) {
       waitingFor.value = 'wi-fi';
+      return;
+    }
+    if (s.chargingOnly && charging != null && !await charging!()) {
+      waitingFor.value = 'charging';
       return;
     }
     final videos = net == Network.wifi || s.videosOnMobileData;

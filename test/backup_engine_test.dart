@@ -156,4 +156,32 @@ void main() {
     await engine().run();
     expect(server.sent, contains('s0'));
   });
+
+  test('only while charging waits for the charger', () async {
+    settings = settings.copyWith(chargingOnly: true);
+    var plugged = false;
+    final e = BackupEngine(
+      db: db,
+      media: phone,
+      server: server,
+      settings: () => settings,
+      updateSettings: (change) => settings = change(settings),
+      findServer: () async => 'http://10.96.86.194:2283',
+      network: () async => net,
+      charging: () async => plugged,
+      hash: (path) async => 'sum-${path.split('/').last}',
+    );
+    await e.run();
+    expect(server.sent, isEmpty);
+    expect(e.waitingFor.value, 'charging');
+    plugged = true;
+    await e.run();
+    expect(server.sent, hasLength(5));
+  });
+
+  test('the safety check setting keeps to android\'s minimum', () {
+    expect(const AppSettings().checkEveryMinutes, 15);
+    expect(AppSettings.fromJson({'checkEveryMinutes': 360}).checkEveryMinutes, 360);
+    expect(AppSettings.fromJson({'checkEveryMinutes': 5}).checkEveryMinutes, 15);
+  });
 }

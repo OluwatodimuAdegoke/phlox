@@ -57,6 +57,14 @@ class PhoneDb extends _$PhoneDb {
   @override
   int get schemaVersion => 1;
 
+  // The screens and the background backup can both have it open: wait for
+  // the other instead of failing with "database is locked".
+  @override
+  MigrationStrategy get migration => MigrationStrategy(beforeOpen: (_) async {
+        await customStatement('PRAGMA busy_timeout = 5000');
+        await customStatement('PRAGMA journal_mode = WAL');
+      });
+
   /// Adds photos not seen before; ones already known are left alone.
   Future<void> addNew(List<PhoneAssetsCompanion> rows) => batch((b) => b.insertAll(phoneAssets, rows, mode: InsertMode.insertOrIgnore));
 
