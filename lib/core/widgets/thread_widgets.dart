@@ -615,3 +615,76 @@ class StatusLine extends StatelessWidget {
     );
   }
 }
+
+/// A bottom sheet in the app's style: a small gray title, then content.
+Future<T?> showThreadSheet<T>(BuildContext context, {required String title, required WidgetBuilder builder}) {
+  final c = ThreadColors.of(context);
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: c.background,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
+    builder: (context) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, style: ThreadText.mono(11, color: c.muted)),
+              const SizedBox(height: 8),
+              builder(context),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Asks before something that can't be undone. Returns true to go ahead.
+Future<bool> confirmDanger(BuildContext context, {required String title, required String text, required String button}) async {
+  final c = ThreadColors.of(context);
+  final sure = await showThreadSheet<bool>(
+    context,
+    title: title,
+    builder: (context) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(text, style: ThreadText.sans(15, color: c.ink).copyWith(height: 1.5)),
+        const SizedBox(height: 18),
+        Semantics(
+          button: true,
+          child: GestureDetector(
+            onTap: () => Navigator.of(context).pop(true),
+            child: Container(
+              height: 50,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: c.danger, borderRadius: BorderRadius.circular(12)),
+              child: Text(button, style: ThreadText.sans(16, weight: FontWeight.w500, color: c.background)),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        OutlineButton(label: 'cancel', onTap: () => Navigator.of(context).pop(false)),
+      ],
+    ),
+  );
+  return sure ?? false;
+}
+
+/// A short note at the bottom of the screen ("restored").
+void showNote(BuildContext context, String text) {
+  final c = ThreadColors.of(context);
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: c.ink,
+      duration: const Duration(seconds: 2),
+      content: Text(text, style: ThreadText.mono(12, color: c.background)),
+    ));
+}

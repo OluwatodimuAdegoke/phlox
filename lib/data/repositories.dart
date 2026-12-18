@@ -19,6 +19,12 @@ abstract interface class CollectionsSource {
 
   /// Photo ids marked favorite when the app starts.
   Set<String> initialFavorites();
+
+  /// Takes photos out of the trash, back into the library.
+  Future<void> restore(Set<String> ids);
+
+  /// Deletes photos in the trash for good, from the server too.
+  Future<void> deleteForGood(Set<String> ids);
 }
 
 /// Smart search: photos that match a description, closest first.

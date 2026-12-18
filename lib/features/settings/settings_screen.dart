@@ -162,70 +162,18 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    final c = ThreadColors.of(context);
-    final sure = await showThreadSheet<bool>(
+    final sure = await confirmDanger(
       context,
       title: 'sign out',
-      builder: (context) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            'Backup stops and the api key is removed from this phone. Your photos stay on the Pi.',
-            style: ThreadText.sans(15, color: c.ink).copyWith(height: 1.5),
-          ),
-          const SizedBox(height: 18),
-          Semantics(
-            button: true,
-            child: GestureDetector(
-              onTap: () => Navigator.of(context).pop(true),
-              child: Container(
-                height: 50,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(color: c.danger, borderRadius: BorderRadius.circular(12)),
-                child: Text('sign out', style: ThreadText.sans(16, weight: FontWeight.w500, color: c.background)),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          OutlineButton(label: 'cancel', onTap: () => Navigator.of(context).pop(false)),
-        ],
-      ),
+      text: 'Backup stops and the api key is removed from this phone. Your photos stay on the Pi.',
+      button: 'sign out',
     );
-    if (sure != true || !context.mounted) return;
+    if (!sure || !context.mounted) return;
     // Take what's needed before this screen closes.
     final settings = ref.read(settingsProvider.notifier);
     Navigator.of(context).popUntil((r) => r.isFirst);
     settings.update((s) => s.copyWith(setupDone: false));
   }
-}
-
-/// A bottom sheet in the app's style: a small gray title, then content.
-Future<T?> showThreadSheet<T>(BuildContext context, {required String title, required WidgetBuilder builder}) {
-  final c = ThreadColors.of(context);
-  return showModalBottomSheet<T>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: c.background,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(16))),
-    builder: (context) => Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 18, 16, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(title, style: ThreadText.mono(11, color: c.muted)),
-              const SizedBox(height: 8),
-              builder(context),
-            ],
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class _AddressEditor extends ConsumerStatefulWidget {

@@ -12,12 +12,13 @@ import '../../data/providers.dart';
 import '../graph/cluster_page.dart';
 
 /// Opens the viewer on [photo], swiping through [photos] (newest first).
-Future<void> openViewer(BuildContext context, Photo photo, List<Photo> photos) {
+/// From the trash ([inTrash]) the actions are restore and delete for good.
+Future<void> openViewer(BuildContext context, Photo photo, List<Photo> photos, {bool inTrash = false}) {
   final index = max(0, photos.indexWhere((p) => p.id == photo.id));
   return Navigator.of(context).push(PageRouteBuilder(
     transitionDuration: const Duration(milliseconds: 280),
     reverseTransitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (_, _, _) => PhotoViewer(photos: photos, initialIndex: index),
+    pageBuilder: (_, _, _) => PhotoViewer(photos: photos, initialIndex: index, inTrash: inTrash),
     transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
   ));
 }
@@ -40,10 +41,11 @@ String viewerDate(DateTime t, DateTime now) {
 /// edges, then details, that day's photos as dots on a thread, and plain
 /// text actions.
 class PhotoViewer extends ConsumerStatefulWidget {
-  const PhotoViewer({super.key, required this.photos, required this.initialIndex});
+  const PhotoViewer({super.key, required this.photos, required this.initialIndex, this.inTrash = false});
 
   final List<Photo> photos;
   final int initialIndex;
+  final bool inTrash;
 
   @override
   ConsumerState<PhotoViewer> createState() => _PhotoViewerState();
@@ -77,6 +79,31 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
   }
 
   void _comingLater(String what) => showComingLater(context, what);
+
+  /// Back to the library; the viewer closes and the trash page updates.
+  Future<void> _restore() async {
+    final trash = ref.read(trashGoneProvider.notifier);
+    final nav = Navigator.of(context);
+    await trash.restore({_photo.id});
+    if (!mounted) return;
+    // The note lives above every screen, so it stays after the viewer closes.
+    showNote(context, 'restored to your library');
+    nav.pop();
+  }
+
+  Future<void> _deleteForGood() async {
+    final sure = await confirmDanger(
+      context,
+      title: 'delete for good',
+      text: 'This photo is removed from the Pi and can\'t be brought back.',
+      button: 'delete for good',
+    );
+    if (!sure || !mounted) return;
+    final trash = ref.read(trashGoneProvider.notifier);
+    final nav = Navigator.of(context);
+    await trash.deleteForGood({_photo.id});
+    nav.pop();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -223,11 +250,14 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                   onPick: (p) => _goTo(widget.photos.indexOf(p)),
                 ),
               ),
-              _Actions(
-                favorite: favorite,
-                onFavorite: () => ref.read(favoritesProvider.notifier).toggle(photo.id),
-                onOther: _comingLater,
-              ),
+              if (widget.inTrash)
+                _TrashActions(onRestore: _restore, onDelete: _deleteForGood)
+              else
+                _Actions(
+                  favorite: favorite,
+                  onFavorite: () => ref.read(favoritesProvider.notifier).toggle(photo.id),
+                  onOther: _comingLater,
+                ),
             ],
           ),
         ),
@@ -434,6 +464,46 @@ class _Actions extends StatelessWidget {
               action('album', () => onOther('adding to an album')),
               action('save', () => onOther('save')),
               action('delete', () => onOther('delete')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The actions for a photo in the trash.
+class _TrashActions extends StatelessWidget {
+  const _TrashActions({required this.onRestore, required this.onDelete});
+
+  final VoidCallback onRestore;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    Widget action(String label, Color color, VoidCallback onTap) => Semantics(
+          button: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
+              child: Center(child: Text(label, style: ThreadText.sans(14, color: color))),
+            ),
+          ),
+        );
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(top: BorderSide(color: c.line))),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              action('restore', c.ink, onRestore),
+              action('delete for good', c.danger, onDelete),
             ],
           ),
         ),

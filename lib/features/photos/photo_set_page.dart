@@ -12,13 +12,16 @@ import 'photo_grid.dart';
 /// Photos as one mosaic block (no "+N" tile), tapping opens the viewer
 /// with just these photos.
 class PhotoMosaic extends StatelessWidget {
-  const PhotoMosaic({super.key, required this.photos, this.hero = true});
+  const PhotoMosaic({super.key, required this.photos, this.hero = true, this.inTrash = false});
 
   /// Newest (or closest) first.
   final List<Photo> photos;
 
   /// Off where the same photo can also be on screen in another tab.
   final bool hero;
+
+  /// Photos in the trash open with restore and delete-for-good.
+  final bool inTrash;
 
   static const gap = 6.0;
 
@@ -39,7 +42,7 @@ class PhotoMosaic extends StatelessWidget {
                 top: layout.slots[i].row * (col + gap),
                 width: layout.slots[i].colSpan * col + (layout.slots[i].colSpan - 1) * gap,
                 height: layout.slots[i].rowSpan * col + (layout.slots[i].rowSpan - 1) * gap,
-                child: PhotoTile(photo: photos[i], hero: hero, onTap: () => openViewer(context, photos[i], photos)),
+                child: PhotoTile(photo: photos[i], hero: hero, onTap: () => openViewer(context, photos[i], photos, inTrash: inTrash)),
               ),
           ],
         ),
@@ -56,7 +59,7 @@ Future<void> openPhotoSet(BuildContext context, {required String title, required
 
 /// A page of photos under a title: an album, a cluster, favorites, trash.
 class PhotoSetPage extends StatelessWidget {
-  const PhotoSetPage({super.key, required this.title, required this.subtitle, required this.photos, this.empty = 'nothing here yet'});
+  const PhotoSetPage({super.key, required this.title, required this.subtitle, required this.photos, this.empty = 'nothing here yet', this.action, this.inTrash = false});
 
   final String title;
 
@@ -68,6 +71,11 @@ class PhotoSetPage extends StatelessWidget {
 
   /// Shown when there are no photos.
   final String empty;
+
+  /// A text button at the top right ("empty trash").
+  final Widget? action;
+
+  final bool inTrash;
 
   @override
   Widget build(BuildContext context) {
@@ -96,6 +104,8 @@ class PhotoSetPage extends StatelessWidget {
                           child: const SizedBox(width: 48, height: 48, child: Center(child: ThreadIcon(ThreadIconKind.back))),
                         ),
                       ),
+                      const Spacer(),
+                      ?action,
                     ],
                   ),
                 ),
@@ -124,7 +134,7 @@ class PhotoSetPage extends StatelessWidget {
               else
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-                  sliver: SliverToBoxAdapter(child: PhotoMosaic(photos: photos)),
+                  sliver: SliverToBoxAdapter(child: PhotoMosaic(photos: photos, inTrash: inTrash)),
                 ),
             ],
           ),

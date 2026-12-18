@@ -30,4 +30,11 @@ class SampleCollections implements CollectionsSource {
 
   @override
   Set<String> initialFavorites() => const {'p166.jpg', 'p198.jpg', 'p225.jpg', 'p269.jpg', 'p295.jpg', 'p356.jpg', 'p131.jpg'};
+
+  // Phase 1: nothing to tell; the app keeps track in memory.
+  @override
+  Future<void> restore(Set<String> ids) async {}
+
+  @override
+  Future<void> deleteForGood(Set<String> ids) async {}
 }

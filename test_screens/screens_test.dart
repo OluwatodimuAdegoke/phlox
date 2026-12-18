@@ -66,6 +66,13 @@ Future<void> shoot(WidgetTester tester, String name, {required Brightness bright
   }
   if (open == 'backup') {
     await tester.tap(find.text('backing up · 31 of 43'));
+  } else if (open == 'trash' || open == 'trash confirm' || open == 'trash photo') {
+    await tester.tap(find.text('library'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('trash'));
+    await tester.pumpAndSettle();
+    if (open == 'trash confirm') await tester.tap(find.text('empty trash'));
+    if (open == 'trash photo') await tester.tap(find.bySemanticsLabel('photo').first);
   } else if (open == 'settings') {
     await tester.tap(find.byType(SettingsIcon));
   }
@@ -143,5 +150,8 @@ void main() {
   testWidgets('setup sign in', (t) => shootSetup(t, 'setup_2', 1));
   testWidgets('setup permissions', (t) => shootSetup(t, 'setup_3', 2));
   testWidgets('setup folders', (t) => shootSetup(t, 'setup_4', 3));
+  testWidgets('trash', (t) => shoot(t, 'trash', brightness: Brightness.light, view: PhotosView.grid, open: 'trash'));
+  testWidgets('trash confirm', (t) => shoot(t, 'trash_confirm', brightness: Brightness.light, view: PhotosView.grid, open: 'trash confirm'));
+  testWidgets('trash photo', (t) => shoot(t, 'trash_photo', brightness: Brightness.light, view: PhotosView.grid, open: 'trash photo'));
   testWidgets('cluster page', (t) => shoot(t, 'cluster_page', brightness: Brightness.light, view: PhotosView.graph, selectCluster: 'the sea', openIt: true));
 }

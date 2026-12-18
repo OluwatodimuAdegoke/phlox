@@ -119,3 +119,28 @@ class RecentSearchesNotifier extends Notifier<List<String>> {
 }
 
 final recentSearchesProvider = NotifierProvider<RecentSearchesNotifier, List<String>>(RecentSearchesNotifier.new);
+
+/// Photos that have left the trash this session (restored or deleted for
+/// good), so the Trash list updates without reloading.
+class TrashNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  Future<void> restore(Set<String> ids) async {
+    await ref.read(collectionsSourceProvider).restore(ids);
+    state = {...state, ...ids};
+  }
+
+  Future<void> deleteForGood(Set<String> ids) async {
+    await ref.read(collectionsSourceProvider).deleteForGood(ids);
+    state = {...state, ...ids};
+  }
+}
+
+final trashGoneProvider = NotifierProvider<TrashNotifier, Set<String>>(TrashNotifier.new);
+
+/// What's in the trash now, newest first.
+final trashPhotosProvider = Provider<List<Photo>>((ref) {
+  final gone = ref.watch(trashGoneProvider);
+  return (ref.watch(collectionsProvider).value?.trash ?? const <Photo>[]).where((p) => !gone.contains(p.id)).toList();
+});

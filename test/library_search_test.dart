@@ -59,6 +59,27 @@ void main() {
     await tester.tap(find.bySemanticsLabel('back'));
     await tester.pumpAndSettle();
 
+    // Trash: restore one from the viewer, then empty the rest.
+    await tester.tap(find.text('trash'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 photos · deleted for good after 30 days'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('photo').first);
+    await tester.pumpAndSettle();
+    expect(find.text('favorite'), findsNothing);
+    await tester.tap(find.text('restore'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 photos · deleted for good after 30 days'), findsOneWidget);
+    await tester.tap(find.text('empty trash'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Delete 2 photos for good?'), findsOneWidget);
+    await tester.tap(find.text('empty trash').last);
+    await tester.pumpAndSettle();
+    expect(find.text('trash is empty'), findsOneWidget);
+    expect(find.text('empty trash'), findsNothing);
+    await tester.tap(find.byWidgetPredicate((w) => w is ThreadIcon && w.kind == ThreadIconKind.back));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('trash, 0'), findsOneWidget);
+
     // Search.
     await tester.tap(find.text('search'));
     await tester.pumpAndSettle();

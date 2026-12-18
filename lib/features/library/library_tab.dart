@@ -10,6 +10,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../photos/photo_set_page.dart';
 import '../shell/tab_header.dart';
+import 'trash_page.dart';
 
 /// Albums as a row of covers, then favorites, videos, on this phone only,
 /// archive and trash as knots on a thread.
@@ -21,6 +22,7 @@ class LibraryTab extends ConsumerWidget {
     final c = ThreadColors.of(context);
     final collections = ref.watch(collectionsProvider).value;
     final favorites = ref.watch(favoritePhotosProvider);
+    final trash = ref.watch(trashPhotosProvider);
     String photos(int n) => n == 1 ? '1 photo' : '$n photos';
 
     final rows = collections == null
@@ -30,7 +32,7 @@ class LibraryTab extends ConsumerWidget {
             _Row('videos', collections.videos, knot: c.ink, empty: 'no videos yet'),
             _Row('on this phone only', collections.phoneOnly, knot: c.accent, sub: 'not backed up yet', subColor: c.accent, empty: 'everything is backed up'),
             _Row('archive', collections.archive, knot: c.dotLater, empty: 'nothing archived'),
-            _Row('trash', collections.trash, knot: c.dotLater, sub: 'deleted for good after 30 days', empty: 'trash is empty'),
+            _Row('trash', trash, knot: c.dotLater, sub: 'deleted for good after 30 days', empty: 'trash is empty'),
           ];
 
     return SafeArea(
@@ -90,7 +92,9 @@ class LibraryTab extends ConsumerWidget {
                     for (final r in rows)
                       _LibraryRow(
                         row: r,
-                        onTap: () => openPhotoSet(context, title: r.name, subtitle: photos(r.photos.length), photos: r.photos, empty: r.empty),
+                        onTap: () => r.name == 'trash'
+                            ? openTrash(context)
+                            : openPhotoSet(context, title: r.name, subtitle: photos(r.photos.length), photos: r.photos, empty: r.empty),
                       ),
                   ],
                 ),
