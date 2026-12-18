@@ -92,10 +92,9 @@ class SampleServer implements ServerSource {
   @override
   Future<ServerCheck> check(String address) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    final a = address.trim();
-    if (!(a.startsWith('http://') || a.startsWith('https://')) || a.length < 12) {
-      return const ServerCheck(ok: false, error: 'not an address');
-    }
+    final a = normalizeAddress(address);
+    final host = Uri.tryParse(a)?.host ?? '';
+    if (host.isEmpty) return const ServerCheck(ok: false, error: 'add an address, like 10.96.86.194:2283');
     return ServerCheck(ok: true, version: version, millis: a.contains('local') || a.contains('192.168') || a.contains('10.') ? 12 : 84);
   }
 

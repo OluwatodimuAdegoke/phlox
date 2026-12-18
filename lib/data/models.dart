@@ -243,3 +243,11 @@ class SearchFilters {
         SearchWhen.thisYear => p.takenAt.year == now.year,
       };
 }
+
+/// Tidies a typed server address: trims it and adds "http://" when no
+/// scheme was typed ("10.96.86.194:2283" -> "http://10.96.86.194:2283").
+String normalizeAddress(String typed) {
+  final a = typed.trim().replaceAll(RegExp(r'/+$'), '');
+  if (a.isEmpty) return a;
+  return RegExp(r'^https?://', caseSensitive: false).hasMatch(a) ? a : 'http://$a';
+}

@@ -50,7 +50,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
   void _next() {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_step == 0) {
-      ref.read(settingsProvider.notifier).update((s) => s.copyWith(homeAddress: _home.text.trim(), awayAddress: _away.text.trim()));
+      ref.read(settingsProvider.notifier).update((s) => s.copyWith(homeAddress: normalizeAddress(_home.text), awayAddress: normalizeAddress(_away.text)));
     }
     if (_step < steps.length - 1) {
       setState(() => _step++);

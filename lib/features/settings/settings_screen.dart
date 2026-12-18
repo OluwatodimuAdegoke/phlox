@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/thread_colors.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
+import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 import '../graph/graph_view.dart';
@@ -283,7 +284,7 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
               child: Semantics(
                 button: true,
                 child: GestureDetector(
-                  onTap: () => Navigator.of(context).pop(widget.controller.text.trim()),
+                  onTap: () => Navigator.of(context).pop(normalizeAddress(widget.controller.text)),
                   child: Container(
                     height: 46,
                     alignment: Alignment.center,

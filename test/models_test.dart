@@ -24,4 +24,10 @@ void main() {
     expect(const BackupStatus(done: 31, total: 43, network: 'wi-fi', running: true).label, 'backing up · 31 of 43');
     expect(const BackupStatus(done: 43, total: 43, network: 'wi-fi', running: false).label, 'all backed up');
   });
+
+  test('server addresses get http:// when typed without it', () {
+    expect(normalizeAddress(' 10.96.86.194:2283/ '), 'http://10.96.86.194:2283');
+    expect(normalizeAddress('https://byte:2283'), 'https://byte:2283');
+    expect(normalizeAddress(''), '');
+  });
 }
