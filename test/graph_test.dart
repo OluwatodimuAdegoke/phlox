@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:thread/app.dart';
 import 'package:thread/data/graph_models.dart';
 import 'package:thread/data/providers.dart';
+import 'package:thread/core/widgets/thread_widgets.dart';
 import 'package:thread/features/graph/graph_sim.dart';
 import 'package:thread/features/graph/graph_view.dart';
 
@@ -91,7 +92,22 @@ void main() {
 
     final sea = g.clusters.firstWhere((c) => c.label == 'the sea');
     final graphView = find.byType(GraphView);
-    final hub = tester.state<GraphViewState>(graphView).hubOnScreen(sea.id)!;
+    final state = tester.state<GraphViewState>(graphView);
+    final home = state.hubOnScreen(sea.id)!;
+    final view = Offset.zero & tester.getSize(graphView);
+
+    // A huge drag from an empty corner stops before the clusters leave.
+    await tester.dragFrom(tester.getTopLeft(graphView) + const Offset(4, 4), const Offset(-5000, -5000));
+    await tester.pumpAndSettle();
+    expect(g.clusters.any((c) => view.contains(state.hubOnScreen(c.id)!)), isTrue, reason: 'some cluster is still on screen');
+    expect((state.hubOnScreen(sea.id)! - home).distance, greaterThan(50));
+
+    // The center button brings back the starting view.
+    await tester.tap(find.byWidgetPredicate((w) => w is ThreadIcon && w.kind == ThreadIconKind.center));
+    await tester.pumpAndSettle();
+    expect((state.hubOnScreen(sea.id)! - home).distance, lessThan(2));
+
+    final hub = state.hubOnScreen(sea.id)!;
     await tester.tapAt(tester.getTopLeft(graphView) + hub);
     await tester.pumpAndSettle();
     expect(find.text('Open cluster'), findsOneWidget);

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../data/graph_models.dart';
 import '../../data/models.dart';
+import '../../core/widgets/thread_widgets.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 import '../viewer/photo_viewer.dart';
@@ -49,6 +50,11 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   late final AnimationController _camAnim;
   final _frame = ValueNotifier(0);
 
+  /// The starting view (everything fitted), and whether we've moved away
+  /// from it, which shows the center button.
+  Camera _home = const Camera(1, Offset.zero);
+  final _awayFromHome = ValueNotifier(false);
+
   PhotoGraph? _graph;
   GraphSim? _sim;
   Size? _viewport;
@@ -84,13 +90,19 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     _ticker.dispose();
     _camAnim.dispose();
     _frame.dispose();
+    _awayFromHome.dispose();
     for (final (stream, listener) in _streams.values) {
       stream.removeListener(listener);
     }
     super.dispose();
   }
 
-  void _repaint() => _frame.value++;
+  void _repaint() {
+    _frame.value++;
+    // Away once zoomed or moved noticeably from the starting view.
+    final zoomed = (_cam.scale / _home.scale - 1).abs() > 0.08;
+    _awayFromHome.value = zoomed || (_cam.offset - _home.offset).distance > 24;
+  }
 
   void _tick(Duration elapsed) {
     final sim = _sim;
@@ -103,9 +115,11 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       moved = true;
     }
     if (_fling != Offset.zero) {
-      _cam = Camera(_cam.scale, _cam.offset + _fling * dt);
+      final next = Camera(_cam.scale, _cam.offset + _fling * dt);
+      _cam = _clamp(next);
       _fling *= exp(-4.0 * dt);
-      if (_fling.distance < 25) _fling = Offset.zero;
+      // Stop at the edge instead of pushing against it.
+      if (_fling.distance < 25 || _cam.offset != next.offset) _fling = Offset.zero;
       moved = true;
     }
     if (moved) {
@@ -137,8 +151,29 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       final fit = min(viewport.width / b.width, viewport.height / b.height);
       _minScale = fit * 0.5;
       _maxScale = fit * 14;
-      _cam = Camera(fit, Offset(viewport.width / 2, viewport.height / 2) - b.center * fit);
+      _home = Camera(fit, Offset(viewport.width / 2, viewport.height / 2) - b.center * fit);
+      _cam = _home;
+      _awayFromHome.value = false;
     }
+  }
+
+  /// Keeps the graph on screen: the middle of the view can't leave the
+  /// area around the clusters, so you can't scroll off into empty space.
+  Camera _clamp(Camera c) {
+    final sim = _sim, v = _viewport;
+    if (sim == null || v == null) return c;
+    final mid = Offset(v.width / 2, v.height / 2);
+    final area = sim.bounds().inflate(40);
+    final world = (mid - c.offset) / c.scale;
+    final kept = Offset(world.dx.clamp(area.left, area.right), world.dy.clamp(area.top, area.bottom));
+    if (kept == world) return c;
+    return Camera(c.scale, mid - kept * c.scale);
+  }
+
+  /// Back to the starting view.
+  void _recenter() {
+    _fling = Offset.zero;
+    _animateCamera(_home);
   }
 
   // Camera.
@@ -171,7 +206,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     b = b.inflate(24);
     // Fill the space above the card.
     final s = min(v.width / b.width, v.height * 0.55 / b.height).clamp(_minScale, _maxScale);
-    _animateCamera(Camera(s, Offset(v.width / 2, v.height * 0.3) - b.center * s));
+    _animateCamera(_clamp(Camera(s, Offset(v.width / 2, v.height * 0.3) - b.center * s)));
   }
 
   // Thumbnails: load the photos once their dots are big enough to show them.
@@ -229,7 +264,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       return;
     }
     final s = (_startScale * d.scale).clamp(_minScale, _maxScale);
-    _cam = Camera(s, d.localFocalPoint - _startFocalWorld * s);
+    _cam = _clamp(Camera(s, d.localFocalPoint - _startFocalWorld * s));
     // Thumbnails load as you zoom in, not on every pan frame.
     if (d.scale != 1) _loadVisibleThumbs();
     _repaint();
@@ -348,6 +383,42 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
                             showThread: showThread,
                             thumbs: _thumbs,
                             repaint: _frame,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Back to the starting view, once you've moved away.
+                  Positioned(
+                    top: 4,
+                    right: 8,
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _awayFromHome,
+                      builder: (context, away, _) => IgnorePointer(
+                        ignoring: !away,
+                        child: AnimatedOpacity(
+                          opacity: away ? 1 : 0,
+                          duration: const Duration(milliseconds: 180),
+                          child: Semantics(
+                            button: true,
+                            label: 'center the graph',
+                            excludeSemantics: true,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: _recenter,
+                              child: SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: Center(
+                                  child: Container(
+                                    width: 34,
+                                    height: 34,
+                                    decoration: BoxDecoration(color: GraphColors.card, shape: BoxShape.circle, border: Border.all(color: GraphColors.cardEdge)),
+                                    child: const Center(child: ThreadIcon(ThreadIconKind.center, size: 18, color: GraphColors.hub)),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),

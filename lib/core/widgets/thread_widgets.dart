@@ -304,7 +304,7 @@ class PageTitle extends StatelessWidget {
   }
 }
 
-enum ThreadIconKind { back, more, heart, heartFilled, close, caretDown }
+enum ThreadIconKind { back, more, heart, heartFilled, close, caretDown, center }
 
 /// Thin line icons from the designs (24-unit grid, 1.6 stroke), drawn
 /// directly so they match the type instead of a stock icon font.
@@ -340,6 +340,13 @@ class _IconPainter extends CustomPainter {
     switch (kind) {
       case ThreadIconKind.back:
         canvas.drawPath(Path()..moveTo(15, 5)..lineTo(8, 12)..lineTo(15, 19), stroke);
+      case ThreadIconKind.center:
+        // A small target: a ring with four ticks and a dot.
+        canvas.drawCircle(const Offset(12, 12), 6, stroke);
+        canvas.drawCircle(const Offset(12, 12), 1.6, Paint()..color = color);
+        for (final (a, b) in const [(Offset(12, 2.5), Offset(12, 5.5)), (Offset(12, 18.5), Offset(12, 21.5)), (Offset(2.5, 12), Offset(5.5, 12)), (Offset(18.5, 12), Offset(21.5, 12))]) {
+          canvas.drawLine(a, b, stroke);
+        }
       case ThreadIconKind.caretDown:
         canvas.drawPath(Path()..moveTo(7, 9.5)..lineTo(17, 9.5)..lineTo(12, 15.5)..close(), Paint()..color = color);
       case ThreadIconKind.close:
