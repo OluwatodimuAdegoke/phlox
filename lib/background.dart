@@ -45,7 +45,9 @@ Future<void> backgroundBackup() async {
         updateSettings: (change) => container.read(settingsProvider.notifier).update(change),
         findServer: () async => (await container.read(connectionProvider.notifier).look()).address,
         network: () async => networkFrom(await Connectivity().checkConnectivity()),
-      );
+      )
+        // ignore: avoid_print
+        ..log = (line) => print('ThreadBackup background $line');
       Future<void> tell() => db!.watchCounts().first.then((c) => channel.invokeMethod('progress', {'done': c.done, 'total': c.total, 'name': engine.uploading.value?.asset.name}));
       engine.uploading.addListener(() {
         // A new file started (progress within a file isn't shown here).

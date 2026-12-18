@@ -59,7 +59,10 @@ class LiveBackupNotifier extends BackupNotifier {
         return n;
       },
       charging: schedule.charging,
-    )..onSignedOut = () => ref.read(connectionProvider.notifier).look();
+    )
+      ..onSignedOut = (() => ref.read(connectionProvider.notifier).look())
+      // ignore: avoid_print
+      ..log = (line) => print('ThreadBackup app $line');
 
     final counts = db.watchCounts().listen((c) async {
       _counts = c;
@@ -119,8 +122,12 @@ class LiveBackupNotifier extends BackupNotifier {
   void _kick() async {
     if (!ref.mounted) return;
     // A background backup that's already going finishes on its own.
-    if (await ref.read(backgroundScheduleProvider).runningInBackground()) return;
-    if (ref.mounted) _engine.run();
+    if (await ref.read(backgroundScheduleProvider).runningInBackground()) {
+      // ignore: avoid_print
+      print('ThreadBackup app: background run going, skipped');
+      return;
+    }
+    if (ref.mounted) _engine.run().catchError((Object _) {});
   }
 
   void _emit() {

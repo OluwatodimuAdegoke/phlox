@@ -24,7 +24,12 @@ object Schedule {
     private const val PREFS = "thread_schedule"
 
     fun apply(context: Context, everyMinutes: Long, wifiOnly: Boolean, charging: Boolean) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Thread calls this every time it opens. Replacing the new-photo job
+        // then would drop a trigger that's waiting to fire, so it's only
+        // replaced when its conditions changed.
+        val same = prefs.getBoolean("on", false) && prefs.getBoolean("wifiOnly", true) == wifiOnly && prefs.getBoolean("charging", false) == charging
+        prefs.edit()
             .putBoolean("on", true)
             .putBoolean("wifiOnly", wifiOnly)
             .putBoolean("charging", charging)
@@ -33,7 +38,7 @@ object Schedule {
             .setConstraints(constraints(wifiOnly, charging, newPhotos = false))
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, periodic)
-        armNewPhotoTrigger(context, ExistingWorkPolicy.REPLACE)
+        armNewPhotoTrigger(context, if (same) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE)
     }
 
     fun cancel(context: Context) {

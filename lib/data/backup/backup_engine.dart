@@ -65,6 +65,9 @@ class BackupEngine {
   /// Called when the session ended on the server.
   VoidCallback? onSignedOut;
 
+  /// A short line per pass for the phone's log (no names or keys).
+  void Function(String line)? log;
+
   var _busy = false;
   var _again = false;
 
@@ -80,8 +83,14 @@ class BackupEngine {
     try {
       do {
         _again = false;
+        final before = await db.watchCounts().first;
         await _pass();
+        final after = await db.watchCounts().first;
+        log?.call('pass: ${after.done} of ${after.total} backed up, sent ${after.done - before.done}${waitingFor.value == null ? '' : ', waiting for ${waitingFor.value}'}');
       } while (_again && !settings().backupPaused);
+    } on Object catch (e) {
+      log?.call('pass failed: ${e.runtimeType}');
+      rethrow;
     } finally {
       _busy = false;
       uploading.value = null;
