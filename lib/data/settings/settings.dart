@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models.dart';
+
 /// Small key-value storage for settings. The app uses the phone's
 /// storage ([PrefsStore]); tests and previews use [MemoryStore].
 abstract interface class KeyValueStore {
@@ -50,7 +52,7 @@ class AppSettings {
     this.chargingOnly = false,
     this.videosOnMobileData = false,
     this.backupExisting = true,
-    this.foldersOff = const {'whatsapp', 'downloads'},
+    this.foldersOn,
     this.photosView = 'graph',
     this.showTimeThread = true,
   });
@@ -66,7 +68,19 @@ class AppSettings {
   final bool backupExisting;
 
   /// Phone folders not backed up, by id.
-  final Set<String> foldersOff;
+  /// Folders to back up, by id. Null until you choose: then only the
+  /// camera's folder (see [backsUp]), so a new folder never starts
+  /// uploading by itself.
+  final Set<String>? foldersOn;
+
+  bool backsUp(BackupFolder f) => foldersOn?.contains(f.id) ?? f.camera;
+
+  /// The choice after switching [f] on or off, out of [all] folders.
+  AppSettings withFolder(List<BackupFolder> all, BackupFolder f, bool on) {
+    final now = {for (final x in all) if (backsUp(x)) x.id, ...?foldersOn};
+    on ? now.add(f.id) : now.remove(f.id);
+    return copyWith(foldersOn: now);
+  }
 
   /// The Photos tab's last view: "graph" or "grid".
   final String photosView;
@@ -80,7 +94,7 @@ class AppSettings {
     bool? chargingOnly,
     bool? videosOnMobileData,
     bool? backupExisting,
-    Set<String>? foldersOff,
+    Set<String>? foldersOn,
     String? photosView,
     bool? showTimeThread,
   }) {
@@ -92,7 +106,7 @@ class AppSettings {
       chargingOnly: chargingOnly ?? this.chargingOnly,
       videosOnMobileData: videosOnMobileData ?? this.videosOnMobileData,
       backupExisting: backupExisting ?? this.backupExisting,
-      foldersOff: foldersOff ?? this.foldersOff,
+      foldersOn: foldersOn ?? this.foldersOn,
       photosView: photosView ?? this.photosView,
       showTimeThread: showTimeThread ?? this.showTimeThread,
     );
@@ -106,7 +120,7 @@ class AppSettings {
         'chargingOnly': chargingOnly,
         'videosOnMobileData': videosOnMobileData,
         'backupExisting': backupExisting,
-        'foldersOff': foldersOff.toList(),
+        if (foldersOn != null) 'foldersOn': foldersOn!.toList(),
         'photosView': photosView,
         'showTimeThread': showTimeThread,
       };
@@ -123,7 +137,7 @@ class AppSettings {
       chargingOnly: get('chargingOnly', d.chargingOnly),
       videosOnMobileData: get('videosOnMobileData', d.videosOnMobileData),
       backupExisting: get('backupExisting', d.backupExisting),
-      foldersOff: j['foldersOff'] is List ? {...(j['foldersOff'] as List).whereType<String>()} : d.foldersOff,
+      foldersOn: j['foldersOn'] is List ? {...(j['foldersOn'] as List).whereType<String>()} : d.foldersOn,
       photosView: get('photosView', d.photosView),
       showTimeThread: get('showTimeThread', d.showTimeThread),
     );

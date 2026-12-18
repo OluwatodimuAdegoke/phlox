@@ -112,7 +112,6 @@ class BackupStatus {
     this.onServer = 0,
     this.phoneOnly = 0,
     this.lastFinished,
-    this.folders = const [],
   });
 
   final int done;
@@ -139,9 +138,6 @@ class BackupStatus {
   final int phoneOnly;
   final DateTime? lastFinished;
 
-  /// Phone folders that can be backed up.
-  final List<BackupFolder> folders;
-
   double get progress => total == 0 ? 1 : done / total;
 
   String get label => running ? 'backing up · $done of $total' : (done >= total ? 'all backed up' : 'paused · $done of $total');
@@ -163,17 +159,30 @@ class BackupStatus {
         onServer: onServer,
         phoneOnly: phoneOnly,
         lastFinished: lastFinished,
-        folders: folders,
       );
 }
 
 /// A folder on the phone ("camera", "screenshots") and how many photos it has.
 class BackupFolder {
-  const BackupFolder({required this.id, required this.name, required this.count});
+  const BackupFolder({required this.id, required this.name, required this.count, this.camera = false});
+
+  /// The camera's own folder: backed up unless you turn it off.
+  final bool camera;
 
   final String id;
   final String name;
   final int count;
+}
+
+/// Whether Thread may read the phone's photos and videos.
+enum MediaAccess {
+  /// Not allowed (or not asked yet).
+  no,
+
+  /// Only the photos picked in Android's "select photos" (Android 14+).
+  some,
+
+  all,
 }
 
 /// The result of trying a server address.

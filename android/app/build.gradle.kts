@@ -17,7 +17,8 @@ if (keystorePropertiesFile.exists()) {
 
 android {
     namespace = "io.github.oluwatodimuadegoke.thread"
-    compileSdk = flutter.compileSdkVersion
+    // 37: permission_handler needs it to build. Devices supported are set by minSdk.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

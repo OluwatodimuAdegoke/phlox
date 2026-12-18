@@ -78,13 +78,36 @@ class SampleBackup implements BackupSource {
         onServer: 36,
         phoneOnly: 12,
         lastFinished: DateTime(2026, 12, 17, 14, 2),
-        folders: const [
-          BackupFolder(id: 'camera', name: 'camera', count: 41),
-          BackupFolder(id: 'screenshots', name: 'screenshots', count: 4),
-          BackupFolder(id: 'whatsapp', name: 'whatsapp images', count: 3),
-          BackupFolder(id: 'downloads', name: 'downloads', count: 0),
-        ],
       );
+}
+
+/// Phase 1 only: a phone that says yes to everything it's asked.
+class SampleMedia implements PhoneMedia {
+  var photos = MediaAccess.no;
+  var notifications = false;
+  var background = false;
+
+  @override
+  Future<MediaAccess> photoAccess() async => photos;
+  @override
+  Future<MediaAccess> askPhotos() async => photos = MediaAccess.all;
+  @override
+  Future<bool> notificationsAllowed() async => notifications;
+  @override
+  Future<bool> askNotifications() async => notifications = true;
+  @override
+  Future<bool> backgroundAllowed() async => background;
+  @override
+  Future<bool> askBackground() async => background = true;
+  @override
+  Future<void> openAppSettings() async {}
+
+  @override
+  Future<List<BackupFolder>> folders() async => const [
+        BackupFolder(id: 'camera', name: 'camera', count: 41, camera: true),
+        BackupFolder(id: 'screenshots', name: 'screenshots', count: 4),
+        BackupFolder(id: 'whatsapp', name: 'whatsapp images', count: 3),
+      ];
 }
 
 /// Phase 1 only: a server that answers like the Pi does.

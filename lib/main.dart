@@ -9,6 +9,7 @@ import 'app.dart';
 import 'data/connection.dart';
 import 'data/immich/immich_server.dart';
 import 'data/immich/session_store.dart';
+import 'data/phone/device_phone_media.dart';
 import 'data/providers.dart';
 import 'data/settings/settings.dart';
 
@@ -22,10 +23,11 @@ Future<void> main() async {
     overrides: [
       storeProvider.overrideWithValue(PrefsStore(prefs)),
       // The real server, with the login session in Android's secure storage.
-      // Photos, backup and the graph are still sample data (phase 2 steps
-      // 8-10).
+      // Photos, backup progress and the graph are still sample data.
       serverSourceProvider.overrideWithValue(ImmichServer(sessions: SecureSessionStore())),
       networkChangesProvider.overrideWithValue(Connectivity().onConnectivityChanged.map((_) {})),
+      // The phone's real permissions and folders.
+      phoneMediaProvider.overrideWithValue(DevicePhoneMedia()),
     ],
     child: const ThreadApp(),
   ));

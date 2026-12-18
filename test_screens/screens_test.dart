@@ -12,6 +12,8 @@ import 'package:thread/core/theme/thread_theme.dart';
 import 'package:thread/core/widgets/thread_widgets.dart';
 import 'package:thread/data/settings/settings.dart';
 import 'package:thread/features/setup/setup_flow.dart';
+import 'package:thread/data/models.dart';
+import 'package:thread/data/sample/sample_library.dart';
 import 'package:thread/data/providers.dart';
 import 'package:thread/features/graph/graph_view.dart';
 import 'package:thread/features/photos/photos_tab.dart';
@@ -108,7 +110,11 @@ Future<void> shootSetup(WidgetTester tester, String name, int step) async {
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
   await tester.pumpWidget(ProviderScope(
-    overrides: [storeProvider.overrideWithValue(MemoryStore())],
+    overrides: [
+      storeProvider.overrideWithValue(MemoryStore()),
+      // By the folders step, photo access was given.
+      phoneMediaProvider.overrideWithValue(SampleMedia()..photos = step == 3 ? MediaAccess.all : MediaAccess.no),
+    ],
     child: MaterialApp(debugShowCheckedModeBanner: false, theme: ThreadTheme.light(), home: SetupFlow(startAt: step)),
   ));
   await tester.pumpAndSettle();
@@ -124,8 +130,12 @@ Future<void> shootSetup(WidgetTester tester, String name, int step) async {
   }
   if (step == 2) {
     await tester.tap(find.text('allow').first);
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
   }
+  // Folder list loads after a moment.
+  await tester.pump(const Duration(milliseconds: 100));
+  await tester.pumpAndSettle();
   await expectLater(find.byType(MaterialApp), matchesGoldenFile('out/$name.png'));
 }
 

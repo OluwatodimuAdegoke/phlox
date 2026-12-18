@@ -127,7 +127,7 @@ CLIP only ever runs on the Pi (Immich's machine-learning container). The phone d
 - **Code layout:** one folder per feature (backup, photos, graph, viewer, search, library, settings, setup), plus shared code.
 
 ### Backup
-- **Upload:** native Kotlin using Android WorkManager; Flutter only for the screens.
+- **Upload (changed 2026-12-18, user's call): Immich's way.** Android's WorkManager wakes a hidden Flutter engine in the background, which runs the same Dart upload code as the app. File transfers are handed to `background_downloader` so a big upload survives the engine stopping. One Drift database holds both the phone's photos with their backup status and the copy of the server library. The login session stays in flutter_secure_storage (the background engine reads it too). Checked against Immich's own mobile code (BackgroundWorker.kt starts a FlutterEngine; pubspec has drift + background_downloader). Replaces the earlier plan of a native Kotlin uploader, which would have needed the server code twice and two databases.
 - Each phone photo is recorded once with a file fingerprint (checksum). Before uploading, ask Immich which ones it already has, so nothing uploads twice (including photos sent earlier by the official app).
 - New photos: Android notifies the app when one is added, and a job uploads it within minutes. Safety net: a periodic check every 15 minutes (Android's minimum).
 - Wi-Fi only and charging only use WorkManager's built-in conditions.
@@ -165,7 +165,7 @@ What phase 1 only pretends (each sits behind an interface in lib/data/repositori
 Review before phase 2 (2026-12-18). Fixed: graph physics now only compares nearby dots (3,000 photos: 30 ms a frame down to 9 ms); graph thumbnails are released and capped at 300; the graph keeps its layout when switching to the grid and back; old search results are dropped; Android's cloud backup of app data is off; two crashes on closing screens; setup's continue tests the addresses itself.
 
 Must do in phase 2 (security):
-- Keep the login session in Android's secure storage (flutter_secure_storage, backed by the Keystore), never in the settings file. Done in step 7. The Kotlin uploader (step 8) needs the same session: decide then how it reads it.
+- Keep the login session in Android's secure storage (flutter_secure_storage, backed by the Keystore), never in the settings file. Done in step 7. The background uploader is Dart (Immich's way), so it reads the same storage.
 - Add the INTERNET permission to the main manifest (Flutter only adds it to debug builds) with a network security config. Done in step 7.
 - Plain http (decided 2026-12-18): Immich on the Pi only serves http on 2283 (checked: https doesn't answer), and the official app uses http too. Thread allows plain http only for private addresses (home network 10.x / 192.168.x / 172.16-31.x and Tailscale 100.64-127.x) and refuses it for anything public. Away traffic is encrypted by Tailscale anyway. If https is wanted later, Tailscale Serve (`tailscale serve --bg 2283`) or a subdomain of oluwatodimuadegoke.com with Caddy were the options; only the address in Settings would change. Cloudflare Tunnel was ruled out (public login page, Cloudflare decrypts traffic, 100 MB upload limit).
 - Never log the api key or full server responses.
@@ -174,6 +174,6 @@ Must do in phase 2 (security):
 
 Phase 2, backend:
 7. Immich connection, address switching, real login in setup — done 2026-12-18. Login session (not an API key; user's call) kept in Android secure storage; shows in Immich under Authorized Devices as Thread · Android. Both addresses tried at once, home wins; looks again on network change. Session ended on the server: sign-in screen, then straight back. Photos, backup and graph still sample data.
-8. Background backup (Kotlin uploader) wired into the Backup screen
+8. Background backup (Immich's way: WorkManager + hidden Flutter engine) wired into the Backup screen. Parts: (1) real photo permission and phone folders, (2) Drift record of phone photos + uploader with dedupe by checksum, (3) Backup screen live.
 9. Phone database and sync: real photos in grid, viewer, library, search
 10. Helper service on the Pi: real graph

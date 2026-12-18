@@ -457,33 +457,95 @@ class _SignInStepState extends ConsumerState<_SignInStep> {
   }
 }
 
-class _PermissionsStep extends StatefulWidget {
+class _PermissionsStep extends ConsumerStatefulWidget {
   const _PermissionsStep({required this.onNext});
 
   final VoidCallback onNext;
 
   @override
-  State<_PermissionsStep> createState() => _PermissionsStepState();
+  ConsumerState<_PermissionsStep> createState() => _PermissionsStepState();
 }
 
-class _PermissionsStepState extends State<_PermissionsStep> {
-  /// Phase 1 only pretends; phase 2 asks Android for real.
-  final _allowed = <String>{};
+class _PermissionsStepState extends ConsumerState<_PermissionsStep> with WidgetsBindingObserver {
+  var _photos = MediaAccess.no;
+  var _notifications = false;
+  var _background = false;
 
-  static const _items = [
-    ('photos', 'photos and videos', 'needed to back them up'),
-    ('notifications', 'notifications', 'shows backup progress'),
-    ('background', 'run in the background', 'so Android doesn\'t stop a backup halfway'),
-  ];
+  /// Asked once and still no: Android won't ask again, only its settings help.
+  var _photosRefused = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _read();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Coming back from Android's settings: see what changed.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _read();
+  }
+
+  Future<void> _read() async {
+    final m = ref.read(phoneMediaProvider);
+    final (photos, notifications, background) = (await m.photoAccess(), await m.notificationsAllowed(), await m.backgroundAllowed());
+    if (!mounted) return;
+    setState(() {
+      _photos = photos;
+      _notifications = notifications;
+      _background = background;
+    });
+    ref.invalidate(phoneFoldersProvider);
+  }
+
+  Future<void> _askPhotos() async {
+    final m = ref.read(phoneMediaProvider);
+    if (_photosRefused) return m.openAppSettings();
+    final got = await m.askPhotos();
+    if (!mounted) return;
+    setState(() {
+      _photos = got;
+      _photosRefused = got == MediaAccess.no;
+    });
+    ref.invalidate(phoneFoldersProvider);
+  }
+
+  Future<void> _ask(Future<bool> Function() ask, void Function(bool) set) async {
+    final got = await ask();
+    if (mounted) setState(() => set(got));
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = ThreadColors.of(context);
+    final m = ref.read(phoneMediaProvider);
+    final rows = [
+      (
+        'photos and videos',
+        switch (_photos) {
+          MediaAccess.all => 'needed to back them up',
+          MediaAccess.some => 'only the photos you picked · tap to allow all',
+          MediaAccess.no => _photosRefused ? 'turned off · allow it in android settings' : 'needed to back them up',
+        },
+        _photos == MediaAccess.all,
+        _photos == MediaAccess.no && _photosRefused ? 'settings' : 'allow',
+        _askPhotos,
+      ),
+      ('notifications', 'shows backup progress', _notifications, 'allow', () => _ask(m.askNotifications, (v) => _notifications = v)),
+      ('run in the background', "so Android doesn't stop a backup halfway", _background, 'allow', () => _ask(m.askBackground, (v) => _background = v)),
+    ];
     return _StepPage(
       number: 3,
       title: 'let thread back up',
       body: 'Android asks for each of these. Only photos and videos is required.',
-      button: PrimaryButton(label: 'continue', onTap: _allowed.contains('photos') ? widget.onNext : null),
+      button: PrimaryButton(label: 'continue', onTap: _photos != MediaAccess.no ? widget.onNext : null),
       children: [
         const SizedBox(height: 18),
         Stack(
@@ -491,10 +553,10 @@ class _PermissionsStepState extends State<_PermissionsStep> {
             Positioned(left: 5, top: 0, bottom: 0, child: SizedBox(width: 1, child: ColoredBox(color: c.thread))),
             Column(
               children: [
-                for (final (id, name, why) in _items)
+                for (final (name, why, allowed, action, onTap) in rows)
                   Row(
                     children: [
-                      SizedBox(width: 26, child: Align(alignment: Alignment.centerLeft, child: Knot(size: 11, color: _allowed.contains(id) ? c.accent : c.dotLater))),
+                      SizedBox(width: 26, child: Align(alignment: Alignment.centerLeft, child: Knot(size: 11, color: allowed ? c.accent : c.dotLater))),
                       Expanded(
                         child: DecoratedBox(
                           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
@@ -513,20 +575,20 @@ class _PermissionsStepState extends State<_PermissionsStep> {
                                     ],
                                   ),
                                 ),
-                                _allowed.contains(id)
+                                allowed
                                     ? Text('allowed', style: ThreadText.mono(12, color: c.accent))
                                     : Semantics(
                                         button: true,
-                                        label: 'allow $name',
+                                        label: '$action $name',
                                         excludeSemantics: true,
                                         child: GestureDetector(
                                           behavior: HitTestBehavior.opaque,
-                                          onTap: () => setState(() => _allowed.add(id)),
+                                          onTap: onTap,
                                           child: SizedBox(
                                             height: 44,
                                             child: Padding(
                                               padding: const EdgeInsets.only(left: 12),
-                                              child: Center(child: Text('allow', style: ThreadText.mono(12, color: c.ink))),
+                                              child: Center(child: Text(action, style: ThreadText.mono(12, color: c.ink))),
                                             ),
                                           ),
                                         ),
@@ -555,7 +617,6 @@ class _FoldersStep extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(settingsProvider);
-    final folders = ref.watch(backupStatusProvider).folders;
     void set(AppSettings Function(AppSettings s) change) => ref.read(settingsProvider.notifier).update(change);
     return _StepPage(
       number: 4,
@@ -564,16 +625,7 @@ class _FoldersStep extends ConsumerWidget {
       button: PrimaryButton(label: 'start backup', onTap: onNext),
       children: [
         const SizedBox(height: 14),
-        for (final f in folders)
-          SettingRow(
-            title: f.name,
-            subtitle: thousands(f.count),
-            trailing: ThreadSwitch(
-              label: 'back up ${f.name}',
-              value: !s.foldersOff.contains(f.id),
-              onChanged: (on) => set((s) => s.copyWith(foldersOff: on ? ({...s.foldersOff}..remove(f.id)) : {...s.foldersOff, f.id})),
-            ),
-          ),
+        const FolderSwitches(),
         const SizedBox(height: 10),
         SettingRow(
           title: 'photos already on the phone',

@@ -58,3 +58,27 @@ abstract interface class ServerSource {
   /// Whether the graph helper on the Pi answers; null while there is none.
   bool? get helperRunning;
 }
+
+/// The phone itself: permissions and the folders photos live in. Phase 1:
+/// [SampleMedia]. Phase 2: [DevicePhoneMedia].
+abstract interface class PhoneMedia {
+  Future<MediaAccess> photoAccess();
+
+  /// Shows Android's own question. Asking again after "don't allow" twice
+  /// shows nothing: then only [openAppSettings] helps.
+  Future<MediaAccess> askPhotos();
+
+  Future<bool> notificationsAllowed();
+  Future<bool> askNotifications();
+
+  /// Whether Android's battery saving leaves Thread alone, so a long
+  /// backup isn't stopped halfway.
+  Future<bool> backgroundAllowed();
+  Future<bool> askBackground();
+
+  /// Thread's page in Android's settings.
+  Future<void> openAppSettings();
+
+  /// Folders with photos or videos in them, the camera's first.
+  Future<List<BackupFolder>> folders();
+}

@@ -16,6 +16,14 @@ final serverSourceProvider = Provider<ServerSource>((ref) => SampleServer());
 final graphSourceProvider = Provider<GraphSource>((ref) => SampleGraph());
 final collectionsSourceProvider = Provider<CollectionsSource>((ref) => SampleCollections());
 final searchSourceProvider = Provider<SearchSource>((ref) => SampleSearch());
+final phoneMediaProvider = Provider<PhoneMedia>((ref) => SampleMedia());
+
+/// The phone's folders with photos in them. Refresh after access changes.
+final phoneFoldersProvider = FutureProvider<List<BackupFolder>>((ref) async {
+  final media = ref.watch(phoneMediaProvider);
+  if (await media.photoAccess() == MediaAccess.no) return const [];
+  return media.folders();
+});
 
 /// The email of the Immich account signed in.
 final signedInAsProvider = FutureProvider<String?>((ref) => ref.watch(serverSourceProvider).signedInAs);
@@ -63,7 +71,6 @@ class BackupNotifier extends Notifier<BackupStatus> {
       onServer: s.onServer,
       phoneOnly: s.phoneOnly,
       lastFinished: s.lastFinished,
-      folders: s.folders,
     );
   }
 

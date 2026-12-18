@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thread/app.dart';
 import 'package:thread/core/widgets/thread_widgets.dart';
+import 'package:thread/data/models.dart';
 import 'package:thread/data/providers.dart';
 import 'package:thread/data/sample/sample_library.dart';
 import 'package:thread/data/settings/settings.dart';
@@ -26,14 +27,24 @@ void main() {
     expect(a.read(settingsProvider).setupDone, isFalse);
     expect(a.read(photosViewProvider), PhotosView.graph);
     a.read(photosViewProvider.notifier).show(PhotosView.grid);
-    a.read(settingsProvider.notifier).update((s) => s.copyWith(wifiOnly: false, foldersOff: {'camera'}));
+    a.read(settingsProvider.notifier).update((s) => s.copyWith(wifiOnly: false, foldersOn: {'screenshots'}));
     a.dispose();
 
     final b = ProviderContainer(overrides: [storeProvider.overrideWithValue(store)]);
     expect(b.read(photosViewProvider), PhotosView.grid);
     expect(b.read(settingsProvider).wifiOnly, isFalse);
-    expect(b.read(settingsProvider).foldersOff, {'camera'});
+    expect(b.read(settingsProvider).foldersOn, {'screenshots'});
     b.dispose();
+
+    // Until folders are chosen, only the camera backs up; switching one on
+    // keeps the camera.
+    const camera = BackupFolder(id: 'c', name: 'camera', count: 1, camera: true), shots = BackupFolder(id: 's', name: 'screenshots', count: 1);
+    const fresh = AppSettings();
+    expect(fresh.backsUp(camera), isTrue);
+    expect(fresh.backsUp(shots), isFalse);
+    final more = fresh.withFolder([camera, shots], shots, true);
+    expect(more.foldersOn, {'c', 's'});
+    expect(more.withFolder([camera, shots], camera, false).foldersOn, {'s'});
 
     // Unreadable or partial saved settings fall back to defaults.
     expect(AppSettings.fromJson(jsonDecode('{"wifiOnly": "yes", "foldersOff": [1, "x"]}') as Map<String, dynamic>).wifiOnly, isTrue);
@@ -71,18 +82,32 @@ void main() {
     await settle(tester);
 
     expect(find.text('let thread back up'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('allow photos and videos'));
-    await tester.pumpAndSettle();
+    // Continue waits for photo access.
     await tester.tap(find.text('continue'));
-    await tester.pumpAndSettle();
+    await settle(tester);
+    expect(find.text('let thread back up'), findsOneWidget);
+    await tester.tap(find.text('allow').first);
+    await settle(tester);
+    expect(find.text('allowed'), findsOneWidget);
+    await tester.tap(find.text('continue'));
+    await settle(tester);
 
+    // The phone's folders: only the camera is on to start.
     expect(find.text('pick folders to back up'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'back up whatsapp images'), findsOneWidget);
+    bool on(String name) => tester.widget<ThreadSwitch>(find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'back up $name')).value;
+    expect(on('camera'), isTrue);
+    expect(on('screenshots'), isFalse);
+    await tester.tap(find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'back up screenshots'));
+    await tester.pumpAndSettle();
+    expect(on('screenshots'), isTrue);
     await tester.tap(find.text('start backup'));
     await settle(tester);
     expect(find.text('content · time'), findsOneWidget); // on the graph
     final saved = jsonDecode(store.getString('settings')!) as Map<String, dynamic>;
     expect(saved['setupDone'], isTrue);
     expect(saved['homeAddress'], 'http://byte.local:2283');
+    expect(saved['foldersOn'], unorderedEquals(['camera', 'screenshots']));
   });
 
   testWidgets('backup screen: retry, pause; settings: toggle, sign out', (tester) async {

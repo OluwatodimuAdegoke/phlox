@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/thread_colors.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
+import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 
@@ -30,7 +31,6 @@ class BackupScreen extends ConsumerWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final b = ref.watch(backupStatusProvider);
     final backup = ref.read(backupStatusProvider.notifier);
-    final settings = ref.watch(settingsProvider);
     final up = b.uploading;
     String two(int n) => n.toString().padLeft(2, '0');
 
@@ -152,18 +152,7 @@ class BackupScreen extends ConsumerWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SectionLabel('folders to back up', top: 20),
-                    for (final f in b.folders)
-                      SettingRow(
-                        title: f.name,
-                        subtitle: thousands(f.count),
-                        trailing: ThreadSwitch(
-                          label: 'back up ${f.name}',
-                          value: !settings.foldersOff.contains(f.id),
-                          onChanged: (on) => ref.read(settingsProvider.notifier).update(
-                                (s) => s.copyWith(foldersOff: on ? ({...s.foldersOff}..remove(f.id)) : {...s.foldersOff, f.id}),
-                              ),
-                        ),
-                      ),
+                    const FolderSwitches(),
                     const SizedBox(height: 16),
                     OutlineButton(label: b.running ? 'pause backup' : 'resume backup', onTap: b.running ? backup.pause : backup.resume),
                   ],
@@ -276,5 +265,72 @@ class _Total extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// A switch for each phone folder with photos in it.
+class FolderSwitches extends ConsumerStatefulWidget {
+  const FolderSwitches({super.key});
+
+  @override
+  ConsumerState<FolderSwitches> createState() => _FolderSwitchesState();
+}
+
+class _FolderSwitchesState extends ConsumerState<FolderSwitches> {
+  // Back from Android's settings (or the camera): folders may have changed.
+  late final _life = AppLifecycleListener(onResume: () => ref.invalidate(phoneFoldersProvider));
+
+  @override
+  void initState() {
+    super.initState();
+    _life; // start listening
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    final s = ref.watch(settingsProvider);
+    Widget note(String text) => SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, child: Text(text, style: ThreadText.mono(12, color: c.muted))));
+    return switch (ref.watch(phoneFoldersProvider)) {
+      AsyncData(value: final folders) when folders.isEmpty => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            note('no folders yet · thread needs to see your photos'),
+            OutlineButton(
+              label: 'allow photos and videos',
+              expand: false,
+              onTap: () async {
+                final media = ref.read(phoneMediaProvider);
+                // Android only asks twice; after that, its settings page.
+                if (await media.askPhotos() == MediaAccess.no) await media.openAppSettings();
+                ref.invalidate(phoneFoldersProvider);
+              },
+            ),
+          ],
+        ),
+      AsyncData(value: final folders) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final f in folders)
+              SettingRow(
+                title: f.name,
+                subtitle: thousands(f.count),
+                trailing: ThreadSwitch(
+                  label: 'back up ${f.name}',
+                  value: s.backsUp(f),
+                  onChanged: (on) => ref.read(settingsProvider.notifier).update((s) => s.withFolder(folders, f, on)),
+                ),
+              ),
+          ],
+        ),
+      AsyncError() => const StatusLine(text: "couldn't read the phone's folders", ok: false),
+      _ => note('looking at your folders…'),
+    };
   }
 }
