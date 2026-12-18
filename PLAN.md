@@ -167,7 +167,7 @@ Review before phase 2 (2026-12-18). Fixed: graph physics now only compares nearb
 Must do in phase 2 (security):
 - Keep the api key in Android's secure storage (flutter_secure_storage, backed by the Keystore), never in the settings file.
 - Add the INTERNET permission to the main manifest (Flutter only adds it to debug builds) with a network security config.
-- Plain http on the home Wi-Fi sends the api key unencrypted across the LAN. Tailscale is encrypted. Decide: allow http only for the home and Tailscale addresses, or put Immich behind https (Tailscale certificates).
+- Plain http (decided 2026-12-18): Immich on the Pi only serves http on 2283 (checked: https doesn't answer), and the official app uses http too. Thread allows plain http only for private addresses (home network 10.x / 192.168.x / 172.16-31.x and Tailscale 100.64-127.x) and refuses it for anything public. Away traffic is encrypted by Tailscale anyway. If https is wanted later, Tailscale Serve (`tailscale serve --bg 2283`) or a subdomain of oluwatodimuadegoke.com with Caddy were the options; only the address in Settings would change. Cloudflare Tunnel was ruled out (public login page, Cloudflare decrypts traffic, 100 MB upload limit).
 - Never log the api key or full server responses.
 - Big libraries: lay out the graph off the main thread (an isolate), or start from positions the helper sends.
 - Build with `--split-per-abi` (about a third of the size).
