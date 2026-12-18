@@ -2,19 +2,19 @@ import 'dart:ui';
 
 import 'models.dart';
 
-/// The photo graph, already laid out. In phase 2 the helper on the Pi
-/// computes this (clusters from CLIP fingerprints and time, positions from
-/// a layout run) and the app only draws it.
+/// The photo graph: photos and clusters as nodes, joined by links between
+/// similar photos. In phase 2 the helper on the Pi works out the clusters
+/// and links from CLIP fingerprints and time, plus starting positions; the
+/// app runs a light physics simulation on top, Obsidian-style.
 class PhotoGraph {
-  PhotoGraph({required this.size, required this.clusters, required this.nodes, required this.edges});
-
-  /// The world the positions live in.
-  final Size size;
+  PhotoGraph({required this.clusters, required this.nodes, required this.links});
 
   /// Oldest first: the time thread runs through them in this order.
   final List<GraphCluster> clusters;
+
+  /// One per photo.
   final List<GraphNode> nodes;
-  final List<GraphEdge> edges;
+  final List<GraphLink> links;
 
   late final Map<String, GraphCluster> _byPhoto = {
     for (final c in clusters)
@@ -22,6 +22,9 @@ class PhotoGraph {
   };
 
   GraphCluster? clusterOf(String photoId) => _byPhoto[photoId];
+
+  /// Node id of a cluster's own node.
+  static String hubId(String clusterId) => 'cluster:$clusterId';
 }
 
 class GraphCluster {
@@ -32,6 +35,8 @@ class GraphCluster {
 
   /// Oldest first.
   final List<String> photoIds;
+
+  /// Starting position of the cluster's node.
   final Offset hub;
   final DateTime start;
   final DateTime end;
@@ -54,19 +59,21 @@ class GraphNode {
   const GraphNode({required this.photoId, required this.position, this.clusterId});
 
   final String photoId;
+
+  /// Starting position; the simulation moves it from here.
   final Offset position;
 
   /// Null for a photo that doesn't belong to any cluster.
   final String? clusterId;
 }
 
-/// A faint line between two points: a photo and its cluster's hub, or two
-/// similar photos.
-class GraphEdge {
-  const GraphEdge(this.from, this.to);
+/// A link between two nodes, by node id: a photo id, or
+/// [PhotoGraph.hubId] for a cluster.
+class GraphLink {
+  const GraphLink(this.a, this.b);
 
-  final Offset from;
-  final Offset to;
+  final String a;
+  final String b;
 }
 
 abstract interface class GraphSource {

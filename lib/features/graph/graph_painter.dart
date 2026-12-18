@@ -1,14 +1,17 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 
+import '../../core/theme/thread_theme.dart';
 import '../../data/graph_models.dart';
+import 'graph_sim.dart';
 
 /// Colors of the graph. It's always dark, whatever the phone's setting.
 abstract final class GraphColors {
   static const background = Color(0xFF121212);
-  static const edge = Color(0xFF3A3C42);
-  static const dot = Color(0xFF6B6E76);
+  static const edge = Color(0xFF34363C);
+  static const dot = Color(0xFF8B8D94);
   static const hub = Color(0xFFE3E3E0);
   static const label = Color(0xFF8B8D94);
   static const card = Color(0xFF232428);
@@ -16,70 +19,173 @@ abstract final class GraphColors {
   static const accent = Color(0xFFFF7A45);
 }
 
-/// Hub size grows with the cluster: 9 photos → 5, 46 → 8 (screen pixels).
-double hubRadius(GraphCluster c) => 3 + 0.75 * sqrt(c.size);
+/// Screen = world * scale + offset.
+class Camera {
+  const Camera(this.scale, this.offset);
 
-/// Draws the graph in world coordinates. Strokes and dots are divided by
-/// [scale] so they stay the same size on screen at any zoom: zooming in
-/// spreads the photos apart instead of making the dots bigger.
+  final double scale;
+  final Offset offset;
+
+  Offset toScreen(Offset world) => world * scale + offset;
+  Offset toWorld(Offset screen) => (screen - offset) / scale;
+
+  static Camera lerp(Camera a, Camera b, double t) =>
+      Camera(ui.lerpDouble(a.scale, b.scale, t)!, Offset.lerp(a.offset, b.offset, t)!);
+}
+
+/// Draws the graph Obsidian-style: thin links, round nodes sized by their
+/// links, cluster names under their nodes. Tapping a node highlights it and
+/// its links in the accent color and dims the rest. Zoomed in far enough,
+/// photo nodes show the photo itself, cropped to a circle.
 class GraphPainter extends CustomPainter {
   GraphPainter({
+    required this.sim,
     required this.graph,
-    required this.scale,
-    required this.selectedId,
+    required this.camera,
+    required this.selected,
+    required this.highlight,
     required this.showThread,
     required this.thumbs,
+    required super.repaint,
   });
 
+  final GraphSim sim;
   final PhotoGraph graph;
-  final double scale;
-  final String? selectedId;
+  final Camera Function() camera;
+
+  /// Index of the tapped node, if any.
+  final int? selected;
+
+  /// The tapped node and its neighbors.
+  final Set<int> highlight;
   final bool showThread;
 
-  /// 0 = dots, 1 = thumbnails fully shown (dots hidden).
-  final double thumbs;
+  /// Loaded thumbnails by photo id.
+  final Map<String, ui.Image> thumbs;
+
+  /// Photo nodes turn into thumbnails once they are this big on screen.
+  static const thumbFrom = 9.0;
+  static const thumbFull = 11.0;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final px = 1 / scale;
+    final cam = camera();
+    final s = cam.scale;
+    final dim = selected != null;
+    final view = Offset.zero & size;
 
-    final edgePaint = Paint()
-      ..color = GraphColors.edge
-      ..strokeWidth = px;
-    for (final e in graph.edges) {
-      canvas.drawLine(e.from, e.to, edgePaint);
+    canvas.save();
+    canvas.translate(cam.offset.dx, cam.offset.dy);
+    canvas.scale(s);
+    final px = 1 / s;
+
+    // Links.
+    final link = Paint()..strokeWidth = px;
+    final lit = Paint()
+      ..strokeWidth = 1.4 * px
+      ..color = GraphColors.accent.withValues(alpha: 0.75);
+    link.color = GraphColors.edge.withValues(alpha: dim ? 0.35 : 1);
+    for (final (i, j) in sim.links) {
+      final a = sim.nodes[i].position, b = sim.nodes[j].position;
+      final on = dim && (i == selected || j == selected);
+      canvas.drawLine(a, b, on ? lit : link);
     }
 
+    // The time thread, dotted, through the clusters oldest to newest.
     if (showThread && graph.clusters.length > 1) {
+      final pts = [
+        for (final c in graph.clusters)
+          if (sim.index[PhotoGraph.hubId(c.id)] case final i?) sim.nodes[i].position,
+      ];
       final thread = Paint()
-        ..color = GraphColors.accent.withValues(alpha: 0.8)
+        ..color = GraphColors.accent.withValues(alpha: dim ? 0.35 : 0.8)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2 * px
         ..strokeCap = StrokeCap.round;
-      _dashed(canvas, smoothPath([for (final c in graph.clusters) c.hub]), thread, 2 * px, 4 * px);
+      _dashed(canvas, smoothPath(pts), thread, 2 * px, 5 * px);
     }
 
-    final dotPaint = Paint()..color = GraphColors.dot.withValues(alpha: 1 - thumbs);
-    for (final n in graph.nodes) {
-      if (n.clusterId == null) {
-        canvas.drawCircle(n.position, 2.5 * px, Paint()..color = GraphColors.dot);
-      } else if (thumbs < 1) {
-        canvas.drawCircle(n.position, 3 * px, dotPaint);
+    // Nodes.
+    for (var i = 0; i < sim.nodes.length; i++) {
+      final n = sim.nodes[i];
+      final onScreen = view.inflate(40).contains(cam.toScreen(n.position));
+      if (!onScreen) continue;
+      final faded = dim && !highlight.contains(i);
+      final r = n.radius;
+      final screenR = r * s;
+      final img = n.photoId == null ? null : thumbs[n.photoId];
+      final t = ((screenR - thumbFrom) / (thumbFull - thumbFrom)).clamp(0.0, 1.0);
+
+      final base = n.hub ? GraphColors.hub : GraphColors.dot;
+      canvas.drawCircle(n.position, r, Paint()..color = base.withValues(alpha: faded ? 0.18 : 1));
+
+      if (!n.hub && img != null && t > 0) {
+        canvas.save();
+        canvas.clipPath(Path()..addOval(Rect.fromCircle(center: n.position, radius: r)));
+        final side = min(img.width, img.height).toDouble();
+        final src = Rect.fromCenter(center: Offset(img.width / 2, img.height / 2), width: side, height: side);
+        canvas.drawImageRect(
+          img,
+          src,
+          Rect.fromCircle(center: n.position, radius: r),
+          Paint()
+            ..color = Color.fromRGBO(255, 255, 255, faded ? t * 0.25 : t)
+            ..filterQuality = FilterQuality.medium,
+        );
+        canvas.restore();
       }
-    }
 
-    for (final c in graph.clusters) {
-      if (c.id == selectedId) {
+      if (i == selected) {
         canvas.drawCircle(
-          c.hub,
-          15 * px,
+          n.position,
+          r + 5 * px,
           Paint()
             ..color = GraphColors.accent
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4 * px,
+        );
+      } else if (dim && highlight.contains(i) && !n.hub) {
+        canvas.drawCircle(
+          n.position,
+          r,
+          Paint()
+            ..color = GraphColors.accent.withValues(alpha: 0.9)
             ..style = PaintingStyle.stroke
             ..strokeWidth = 1.2 * px,
         );
       }
-      canvas.drawCircle(c.hub, hubRadius(c) * px, Paint()..color = GraphColors.hub);
+    }
+    canvas.restore();
+
+    // Cluster names under their nodes, at screen size so they stay readable.
+    for (var i = 0; i < sim.nodes.length; i++) {
+      final n = sim.nodes[i];
+      if (!n.hub) continue;
+      final c = graph.clusters.firstWhere((c) => c.id == n.clusterId);
+      final faded = dim && !highlight.contains(i);
+      final p = cam.toScreen(n.position);
+      final text = '${c.label} · ${c.size}';
+      final style = ThreadText.mono(11, color: i == selected ? GraphColors.hub : GraphColors.label.withValues(alpha: faded ? 0.3 : 1));
+      final tp = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr)..layout();
+      // A dark outline behind the name keeps it readable over dots and links.
+      final halo = TextPainter(
+        text: TextSpan(
+          text: text,
+          style: style.copyWith(
+            color: null,
+            foreground: Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 4
+              ..strokeJoin = StrokeJoin.round
+              ..color = GraphColors.background,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      // Kept on screen near the edges.
+      final double x = (p.dx - tp.width / 2).clamp(6.0, max(6.0, size.width - tp.width - 6));
+      halo.paint(canvas, Offset(x, p.dy + n.radius * s + 6));
+      tp.paint(canvas, Offset(x, p.dy + n.radius * s + 6));
     }
   }
 
@@ -92,8 +198,7 @@ class GraphPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(GraphPainter old) =>
-      old.graph != graph || old.scale != scale || old.selectedId != selectedId || old.showThread != showThread || old.thumbs != thumbs;
+  bool shouldRepaint(GraphPainter old) => true;
 }
 
 /// A smooth curve through [points] (Catmull-Rom turned into cubic curves).

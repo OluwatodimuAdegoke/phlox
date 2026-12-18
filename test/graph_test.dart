@@ -1,12 +1,36 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thread/app.dart';
 import 'package:thread/data/graph_models.dart';
 import 'package:thread/data/providers.dart';
-import 'package:thread/data/sample/sample_graph.dart';
+import 'package:thread/features/graph/graph_sim.dart';
+import 'package:thread/features/graph/graph_view.dart';
 
 void main() {
+  test('simulation settles and keeps nodes apart', () {
+    final g = PhotoGraph(
+      clusters: [GraphCluster(id: 'a', label: 'a', photoIds: const ['x', 'y', 'z'], hub: Offset.zero, start: DateTime(2026), end: DateTime(2026))],
+      nodes: const [
+        GraphNode(photoId: 'x', position: Offset(1, 0), clusterId: 'a'),
+        GraphNode(photoId: 'y', position: Offset(0, 1), clusterId: 'a'),
+        GraphNode(photoId: 'z', position: Offset(1, 1), clusterId: 'a'),
+      ],
+      links: [for (final id in ['x', 'y', 'z']) GraphLink(PhotoGraph.hubId('a'), id)],
+    );
+    final sim = GraphSim(g);
+    var steps = 0;
+    while (!sim.settled && steps < 2000) {
+      sim.step();
+      steps++;
+    }
+    expect(sim.settled, isTrue);
+    for (var i = 0; i < sim.nodes.length; i++) {
+      for (var j = i + 1; j < sim.nodes.length; j++) {
+        expect((sim.nodes[i].position - sim.nodes[j].position).distance, greaterThan(10));
+      }
+    }
+  });
+
   test('cluster date range', () {
     final now = DateTime(2026, 12, 18);
     GraphCluster c(DateTime a, DateTime b) => GraphCluster(id: 'x', label: 'x', photoIds: const ['a'], hub: Offset.zero, start: a, end: b);
@@ -26,27 +50,24 @@ void main() {
     // The sample graph: every photo once, clusters oldest first, photos spread apart.
     expect(g.nodes.map((n) => n.photoId).toSet().length, photos.length);
     expect(g.nodes.length, photos.length);
+    // Every link joins two real nodes.
+    final ids = {...g.nodes.map((n) => n.photoId), ...g.clusters.map((c) => PhotoGraph.hubId(c.id))};
+    for (final l in g.links) {
+      expect(ids, containsAll([l.a, l.b]));
+    }
     for (var i = 1; i < g.clusters.length; i++) {
       final a = g.clusters[i - 1].photoIds;
       final b = g.clusters[i].photoIds;
       DateTime mid(List<String> ids) => photos.firstWhere((p) => p.id == ids[ids.length ~/ 2]).takenAt;
       expect(mid(a).isAfter(mid(b)), isFalse, reason: 'thread runs oldest to newest');
     }
-    for (final c in g.clusters) {
-      final pts = g.nodes.where((n) => n.clusterId == c.id).map((n) => n.position).toList();
-      for (var i = 0; i < pts.length; i++) {
-        for (var j = i + 1; j < pts.length; j++) {
-          expect((pts[i] - pts[j]).distance, greaterThanOrEqualTo(SampleGraph.minGap - 0.01));
-        }
-      }
-    }
     expect(g.clusterOf('p16.jpg')?.label, 'the sea');
     expect(g.clusterOf('p56.jpg'), isNull);
 
-    final viewer = find.byType(InteractiveViewer);
-    final m = tester.widget<InteractiveViewer>(viewer).transformationController!.value;
     final sea = g.clusters.firstWhere((c) => c.label == 'the sea');
-    await tester.tapAt(tester.getTopLeft(viewer) + MatrixUtils.transformPoint(m, sea.hub));
+    final graphView = find.byType(GraphView);
+    final hub = tester.state<GraphViewState>(graphView).hubOnScreen(sea.id)!;
+    await tester.tapAt(tester.getTopLeft(graphView) + hub);
     await tester.pumpAndSettle();
     expect(find.text('Open cluster'), findsOneWidget);
     expect(find.textContaining('${sea.size} photos'), findsOneWidget);

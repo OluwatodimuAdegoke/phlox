@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:thread/app.dart';
 import 'package:thread/data/providers.dart';
+import 'package:thread/features/graph/graph_view.dart';
 import 'package:thread/features/photos/photos_tab.dart';
 import 'package:thread/features/viewer/photo_viewer.dart';
 
@@ -43,10 +44,10 @@ Future<void> shoot(WidgetTester tester, String name, {required Brightness bright
   }
   if (selectCluster != null) {
     final g = (await tester.runAsync(() => container.read(graphProvider.future)))!;
-    final viewer = find.byType(InteractiveViewer);
-    final m = tester.widget<InteractiveViewer>(viewer).transformationController!.value;
     final c = g.clusters.firstWhere((c) => c.label == selectCluster);
-    await tester.tapAt(tester.getTopLeft(viewer) + MatrixUtils.transformPoint(m, c.hub));
+    final graphView = find.byType(GraphView);
+    // ignore: invalid_use_of_visible_for_testing_member
+    await tester.tapAt(tester.getTopLeft(graphView) + tester.state<GraphViewState>(graphView).hubOnScreen(c.id)!);
     await tester.pumpAndSettle();
     if (zoomIn) await tester.tap(find.text('Zoom in'));
     if (openIt) await tester.tap(find.text('Open cluster'));
@@ -71,7 +72,7 @@ void main() {
   testWidgets('grid dark', (t) => shoot(t, 'grid_dark', brightness: Brightness.dark, view: PhotosView.grid));
   testWidgets('viewer light', (t) => shoot(t, 'viewer_light', brightness: Brightness.light, view: PhotosView.grid, openPhoto: 2));
   testWidgets('viewer dark', (t) => shoot(t, 'viewer_dark', brightness: Brightness.dark, view: PhotosView.grid, openPhoto: 2));
-  testWidgets('graph', (t) => shoot(t, 'graph', brightness: Brightness.light, view: PhotosView.graph));
+  testWidgets('graph only', (t) => shoot(t, 'graph', brightness: Brightness.light, view: PhotosView.graph));
   testWidgets('graph selected', (t) => shoot(t, 'graph_selected', brightness: Brightness.light, view: PhotosView.graph, selectCluster: 'hills & trails'));
   testWidgets('graph zoomed', (t) => shoot(t, 'graph_zoomed', brightness: Brightness.light, view: PhotosView.graph, selectCluster: 'hills & trails', zoomIn: true));
   testWidgets('cluster page', (t) => shoot(t, 'cluster_page', brightness: Brightness.light, view: PhotosView.graph, selectCluster: 'the sea', openIt: true));
