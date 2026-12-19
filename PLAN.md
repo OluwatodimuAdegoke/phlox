@@ -179,5 +179,5 @@ Phase 2, backend:
 10. Helper service on the Pi: real graph. Decided 2026-12-18 (user's calls):
    - Its own repo, `thread-helper` (private for now, **to be made public later**: everything generic and easy for others to set up — no secrets in git, settings in one place with this Pi's values as defaults, README, MIT license, schema check on start, published image for arm64 + amd64).
    - Its own stack in Dockge (Immich's stack untouched), on Immich's Docker network.
-   - Database: a read-only Postgres user `thread_helper`, made by a short setup step that runs at each stack start: it alone reads Immich's .env (read-only mount), creates the user if missing with a random password, hands it to the helper, exits. The helper never sees Immich's admin password.
+   - Database: a read-only Postgres user `thread_helper`, made by a short setup step that runs at each stack start: it alone reads Immich's .env (read-only mount), creates the user if missing with a random password, hands it to the helper, exits. The helper never sees Immich's admin password. The README also gives the manual command (create the user yourself, put its password in the helper's .env), with one setting to switch the automatic setup off.
    - A small status page, signed in with your Immich login: database reachable, photos with fingerprints, last build, errors, "rebuild graph now".
