@@ -47,109 +47,121 @@ class SettingsScreen extends ConsumerWidget {
             children: [
               const SubpageHeader('settings'),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SectionLabel('server', top: 18),
-                    // Tap to look for the server again.
-                    Pressable(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => ref.read(connectionProvider.notifier).look(),
-                      child: SizedBox(height: 34, child: connectionLine(conn)),
-                    ),
-                    SettingRow(
-                      title: 'home address',
-                      value: s.homeAddress.isEmpty ? 'not set' : shortAddress(s.homeAddress),
-                      chevron: true,
-                      onTap: () => _editAddress(context, ref, home: true),
-                    ),
-                    SettingRow(
-                      title: 'away address',
-                      value: s.awayAddress.isEmpty ? 'not set' : 'tailscale · ${shortAddress(s.awayAddress)}',
-                      chevron: true,
-                      onTap: () => _editAddress(context, ref, home: false),
-                    ),
-                    const SectionLabel('backup'),
-                    toggle('wi-fi only', s.wifiOnly, (s, on) => s.copyWith(wifiOnly: on)),
-                    toggle('only while charging', s.chargingOnly, (s, on) => s.copyWith(chargingOnly: on)),
-                    toggle('back up videos', s.backupVideos, (s, on) => s.copyWith(backupVideos: on)),
-                    toggle('smaller files first', s.smallFirst, (s, on) => s.copyWith(smallFirst: on)),
-                    toggle('tell me about problems', s.problemNotes, (s, on) => s.copyWith(problemNotes: on)),
-                    if (s.backupVideos) toggle('videos on mobile data', s.videosOnMobileData, (s, on) => s.copyWith(videosOnMobileData: on)),
-                    toggle('back up photos already on phone', s.backupExisting, (s, on) => s.copyWith(backupExisting: on)),
-                    SettingRow(
-                      title: 'check for new photos',
-                      subtitle: 'with phlox closed, besides right after a new photo',
-                      value: everyLabel(s.checkEveryMinutes),
-                      chevron: true,
-                      onTap: () => _pickEvery(context, ref),
-                    ),
-                    const SectionLabel('sharing'),
-                    SettingRow(
-                      title: 'share without location',
-                      subtitle: 'shared photos and videos leave out where they were taken. your backup keeps it',
-                      trailing: PhloxSwitch(
-                        label: 'share without location',
-                        value: s.shareWithoutLocation,
-                        onChanged: (on) => set((s) => s.copyWith(shareWithoutLocation: on)),
-                      ),
-                    ),
-                    if (ref.watch(pictureStorageProvider) case final store?) ...[
-                      const SectionLabel('storage'),
-                      SettingRow(
-                        title: 'saved pictures',
-                        subtitle: 'from the pi, so scrolling back is quick',
-                        value: '${_mb(ref.watch(pictureUsageProvider).value ?? 0)} of ${_mb(store.limit)}',
-                        chevron: true,
-                        onTap: () async {
-                          await store.clear();
-                          ref.invalidate(pictureUsageProvider);
-                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('saved pictures cleared')));
-                        },
-                      ),
-                    ],
-                    const SectionLabel('graph'),
-                    SettingRow(
-                      title: 'graph helper on the pi',
-                      value: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => 'running', AsyncData(value: false) => 'not answering', AsyncData() => "can't reach the pi", _ => 'checking…' },
-                      valueColor: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => c.accent, AsyncData(value: false) => c.danger, _ => c.muted },
-                      chevron: ref.watch(helperGraphProvider) != null,
-                      onTap: ref.watch(helperGraphProvider) == null
-                          ? null
-                          : () async {
-                              await showPhloxSheet<void>(context, title: 'graph helper on the pi', builder: (_) => const HelperSheet());
-                              ref.invalidate(helperRunningProvider);
-                            },
-                    ),
-                    SettingRow(
-                      title: 'group photos by',
-                      value: showThread ? 'content · time' : 'content',
-                      chevron: true,
-                      onTap: () => _pickGrouping(context, ref),
-                    ),
-                    Builder(builder: (context) {
-                      final photos = ref.watch(photosProvider).value ?? const [];
-                      final placed = photos.where((p) => p.place != null).length;
-                      return SettingRow(
-                        title: 'location',
-                        subtitle: placed == 0 ? null : 'names clusters and links photos from the same spot',
-                        titleColor: placed == 0 ? c.muted : null,
-                        value: placed == 0 ? 'no locations yet' : '$placed of ${photos.length} photos',
-                      );
-                    }),
-                    const SectionLabel('account'),
-                    SettingRow(title: 'signed in as', value: email ?? '—'),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Semantics(
-                        button: true,
-                        child: Pressable(
+                    SettingsSection(
+                      title: 'server',
+                      summary: !conn.connected ? 'not connected' : (conn.place == Place.away ? 'away' : 'home'),
+                      children: [
+                        // Tap to look for the server again.
+                        Pressable(
                           behavior: HitTestBehavior.opaque,
-                          onTap: () => _signOut(context, ref),
-                          child: SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Text('sign out', style: PhloxText.sans(15, color: c.danger)))),
+                          onTap: () => ref.read(connectionProvider.notifier).look(),
+                          child: SizedBox(height: 34, child: connectionLine(conn)),
                         ),
+                        SettingRow(
+                          title: 'home address',
+                          value: s.homeAddress.isEmpty ? 'not set' : shortAddress(s.homeAddress),
+                          chevron: true,
+                          onTap: () => _editAddress(context, ref, home: true),
+                        ),
+                        SettingRow(
+                          title: 'away address',
+                          value: s.awayAddress.isEmpty ? 'not set' : 'tailscale · ${shortAddress(s.awayAddress)}',
+                          chevron: true,
+                          onTap: () => _editAddress(context, ref, home: false),
+                        ),
+                      ],
+                    ),
+                    SettingsSection(
+                      title: 'backup',
+                      summary: [s.wifiOnly ? 'wi-fi only' : 'any network', if (!s.backupVideos) 'no videos'].join(' · '),
+                      children: [
+                        toggle('wi-fi only', s.wifiOnly, (s, on) => s.copyWith(wifiOnly: on)),
+                        toggle('only while charging', s.chargingOnly, (s, on) => s.copyWith(chargingOnly: on)),
+                        toggle('back up videos', s.backupVideos, (s, on) => s.copyWith(backupVideos: on)),
+                        if (s.backupVideos) toggle('videos on mobile data', s.videosOnMobileData, (s, on) => s.copyWith(videosOnMobileData: on)),
+                        toggle('smaller files first', s.smallFirst, (s, on) => s.copyWith(smallFirst: on)),
+                        toggle('photos already on phone', s.backupExisting, (s, on) => s.copyWith(backupExisting: on)),
+                        toggle('tell me about problems', s.problemNotes, (s, on) => s.copyWith(problemNotes: on)),
+                        SettingRow(
+                          title: 'check for new photos',
+                          value: everyLabel(s.checkEveryMinutes),
+                          chevron: true,
+                          onTap: () => _pickEvery(context, ref),
+                        ),
+                      ],
+                    ),
+                    SettingsSection(
+                      title: 'sharing',
+                      summary: s.shareWithoutLocation ? 'no location' : 'with location',
+                      children: [
+                        toggle('share without location', s.shareWithoutLocation, (s, on) => s.copyWith(shareWithoutLocation: on)),
+                      ],
+                    ),
+                    if (ref.watch(pictureStorageProvider) case final store?)
+                      SettingsSection(
+                        title: 'storage',
+                        summary: _mb(ref.watch(pictureUsageProvider).value ?? 0),
+                        children: [
+                          SettingRow(
+                            title: 'saved pictures',
+                            value: '${_mb(ref.watch(pictureUsageProvider).value ?? 0)} of ${_mb(store.limit)}',
+                          ),
+                          SettingRow(
+                            title: 'clear saved pictures',
+                            titleColor: c.danger,
+                            onTap: () async {
+                              await store.clear();
+                              ref.invalidate(pictureUsageProvider);
+                              if (context.mounted) showNote(context, 'saved pictures cleared');
+                            },
+                          ),
+                        ],
                       ),
+                    SettingsSection(
+                      title: 'graph',
+                      summary: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => 'helper running', AsyncData(value: false) => 'helper not answering', AsyncData() => "can't reach the pi", _ => 'checking…' },
+                      summaryColor: switch (ref.watch(helperRunningProvider)) { AsyncData(value: false) => c.danger, _ => null },
+                      children: [
+                        SettingRow(
+                          title: 'graph helper',
+                          value: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => 'running', AsyncData(value: false) => 'not answering', AsyncData() => "can't reach the pi", _ => 'checking…' },
+                          valueColor: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => c.accent, AsyncData(value: false) => c.danger, _ => c.muted },
+                          chevron: ref.watch(helperGraphProvider) != null,
+                          onTap: ref.watch(helperGraphProvider) == null
+                              ? null
+                              : () async {
+                                  await showPhloxSheet<void>(context, title: 'graph helper on the pi', builder: (_) => const HelperSheet());
+                                  ref.invalidate(helperRunningProvider);
+                                },
+                        ),
+                        SettingRow(
+                          title: 'group photos by',
+                          value: showThread ? 'content · time' : 'content',
+                          chevron: true,
+                          onTap: () => _pickGrouping(context, ref),
+                        ),
+                        Builder(builder: (context) {
+                          final photos = ref.watch(photosProvider).value ?? const [];
+                          final placed = photos.where((p) => p.place != null).length;
+                          return SettingRow(
+                            title: 'location',
+                            titleColor: placed == 0 ? c.muted : null,
+                            value: placed == 0 ? 'none yet' : '$placed of ${photos.length} photos',
+                          );
+                        }),
+                      ],
+                    ),
+                    SettingsSection(
+                      title: 'account',
+                      summary: email ?? '—',
+                      children: [
+                        SettingRow(title: 'signed in as', value: email ?? '—'),
+                        SettingRow(title: 'sign out', titleColor: c.danger, onTap: () => _signOut(context, ref)),
+                      ],
                     ),
                   ],
                 ),
@@ -335,3 +347,86 @@ String everyLabel(int minutes) => minutes < 60
         : 'every ${minutes ~/ 60} hours';
 
 String _mb(int bytes) => '${(bytes / 1e6).round()}\u00A0mb';
+
+/// A settings group that opens and closes: its name and a short summary;
+/// tap to show its rows. Which are open is kept while Phlox runs.
+class SettingsSection extends StatefulWidget {
+  const SettingsSection({super.key, required this.title, required this.summary, required this.children, this.summaryColor});
+
+  final String title;
+  final String summary;
+  final Color? summaryColor;
+  final List<Widget> children;
+
+  static final _open = <String>{};
+
+  @override
+  State<SettingsSection> createState() => _SettingsSectionState();
+}
+
+class _SettingsSectionState extends State<SettingsSection> {
+  late bool _open = SettingsSection._open.contains(widget.title);
+
+  void _toggle() {
+    setState(() => _open = !_open);
+    if (_open) {
+      SettingsSection._open.add(widget.title);
+    } else {
+      SettingsSection._open.remove(widget.title);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PhloxColors.of(context);
+    return DecoratedBox(
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            button: true,
+            expanded: _open,
+            child: Pressable(
+              behavior: HitTestBehavior.opaque,
+              scale: 0.98,
+              onTap: _toggle,
+              child: SizedBox(
+                height: 58,
+                child: Row(
+                  children: [
+                    Expanded(child: Text(widget.title, style: PhloxText.sans(17, weight: FontWeight.w500, color: c.ink))),
+                    Flexible(
+                      child: AnimatedOpacity(
+                        opacity: _open ? 0 : 1,
+                        duration: const Duration(milliseconds: 150),
+                        child: Text(widget.summary, overflow: TextOverflow.ellipsis, style: PhloxText.mono(12, color: widget.summaryColor ?? c.muted)),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    AnimatedRotation(
+                      turns: _open ? 0.25 : 0,
+                      duration: const Duration(milliseconds: 180),
+                      child: Text('›', style: PhloxText.sans(20, color: c.muted)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _open
+                ? Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children),
+                  )
+                : const SizedBox(width: double.infinity),
+          ),
+        ],
+      ),
+    );
+  }
+}

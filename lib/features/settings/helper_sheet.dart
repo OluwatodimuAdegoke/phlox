@@ -63,16 +63,33 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
     }
   }
 
+  /// While "rebuild graph now" works, and a moment after it's done.
+  bool _working = false;
+  bool _rebuilt = false;
+
   Future<void> _rebuild() async {
     final helper = ref.read(helperGraphProvider);
-    if (helper == null) return;
-    setState(() => _asked = true);
+    if (helper == null || _working) return;
+    setState(() {
+      _asked = true;
+      _working = true;
+      _rebuilt = false;
+      _problem = null;
+    });
     try {
-      await helper.rebuild();
-      await Future<void>.delayed(const Duration(milliseconds: 600));
+      // Usually done in a second or two: the button shows it all along.
+      await helper.rebuildAndWait(every: const Duration(seconds: 1), tries: 90);
+      ref.invalidate(graphProvider);
       await _load();
+      if (!mounted) return;
+      setState(() => _rebuilt = true);
+      Timer(const Duration(seconds: 2), () {
+        if (mounted) setState(() => _rebuilt = false);
+      });
     } on GraphProblem catch (e) {
       if (mounted) setState(() => _problem = e.message);
+    } finally {
+      if (mounted) setState(() => _working = false);
     }
   }
 
@@ -153,7 +170,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
             Text(v, style: PhloxText.mono(12, color: color ?? c.ink)),
           ]),
         );
-    final building = s?.building == true;
+    final building = _working || s?.building == true;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -175,11 +192,20 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
           child: Pressable(
             behavior: HitTestBehavior.opaque,
             onTap: building || s == null ? null : _rebuild,
-            child: Container(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 150),
               height: 48,
               alignment: Alignment.center,
               decoration: BoxDecoration(color: building || s == null ? c.line : c.accent, borderRadius: BorderRadius.circular(10)),
-              child: Text(building ? 'building…' : 'rebuild graph now', style: PhloxText.sans(15, weight: FontWeight.w500, color: building || s == null ? c.muted : c.onAccent)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    building ? 'building…' : (_rebuilt ? 'graph rebuilt ✓' : 'rebuild graph now'),
+                    style: PhloxText.sans(15, weight: FontWeight.w500, color: building || s == null ? c.muted : c.onAccent),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

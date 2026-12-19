@@ -425,6 +425,7 @@ class _Print extends StatelessWidget {
       label: 'photo, ${viewerDate(photo.takenAt, DateTime.now())}',
       child: Pressable(
         dim: 0.15,
+        scale: 1,
         onTap: onTap,
         child: Container(
           width: w + 2 * _pad,

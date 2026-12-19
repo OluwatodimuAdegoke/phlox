@@ -135,8 +135,14 @@ void main() {
 
     await tester.tap(find.byType(SettingsIcon));
     await settle(tester);
+    // Sections start closed, each with a short summary; tap to open.
+    expect(find.text('connected at home · immich 3.4.2 · 12 ms'), findsNothing);
+    expect(find.text('you@example.com'), findsOneWidget, reason: 'the account summary');
+    for (final section in ['account', 'sharing', 'backup', 'server']) {
+      await tester.tap(find.text(section));
+      await tester.pumpAndSettle();
+    }
     expect(find.text('connected at home · immich 3.4.2 · 12 ms'), findsOneWidget);
-    expect(find.text('you@example.com'), findsOneWidget, reason: 'signed in as');
     await tester.tap(find.byWidgetPredicate((w) => w is PhloxSwitch && w.label == 'only while charging'));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).chargingOnly, isTrue);
