@@ -59,6 +59,38 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   Camera _home = const Camera(1, Offset.zero);
   final _awayFromHome = ValueNotifier(false);
 
+  /// While the refresh button is rebuilding and reloading the graph.
+  final _refreshing = ValueNotifier(false);
+
+  /// Asks the helper to rebuild the graph now, waits for it, then loads
+  /// it. With no helper (sample library) it just loads it again.
+  Future<void> _refresh() async {
+    if (_refreshing.value) return;
+    _refreshing.value = true;
+    try {
+      final helper = ref.read(helperGraphProvider);
+      if (helper != null) {
+        await helper.rebuild();
+        // Usually under a second; the first build after an update can take ~15 s.
+        for (var i = 0; i < 45; i++) {
+          await Future<void>.delayed(const Duration(seconds: 2));
+          if (!mounted) return;
+          if (!(await helper.status()).building) break;
+        }
+      }
+      if (!mounted) return;
+      ref.invalidate(graphProvider);
+      await ref.read(graphProvider.future);
+      if (mounted) showNote(context, 'graph is up to date');
+    } on GraphProblem catch (e) {
+      if (mounted) showNote(context, e.message);
+    } on Object {
+      if (mounted) showNote(context, "couldn't refresh the graph");
+    } finally {
+      _refreshing.value = false;
+    }
+  }
+
   PhotoGraph? _graph;
   GraphSim? _sim;
   Size? _viewport;
@@ -99,6 +131,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
 
   @override
   void dispose() {
+    _refreshing.dispose();
     _ticker.dispose();
     _camAnim.dispose();
     _frame.dispose();
@@ -482,6 +515,39 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
                             showThread: showThread,
                             thumbs: _thumbs,
                             repaint: _frame,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Rebuild the graph on the Pi now and load it.
+                  Positioned(
+                    top: 4,
+                    left: 8,
+                    child: Semantics(
+                      button: true,
+                      label: 'refresh the graph',
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: _refresh,
+                        child: SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: Center(
+                            child: Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(color: GraphColors.card, shape: BoxShape.circle, border: Border.all(color: GraphColors.cardEdge)),
+                              child: ValueListenableBuilder<bool>(
+                                valueListenable: _refreshing,
+                                builder: (context, busy, _) => Center(
+                                  child: busy
+                                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.6, color: GraphColors.hub))
+                                      : const ThreadIcon(ThreadIconKind.refresh, size: 18, color: GraphColors.hub),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),

@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../theme/thread_colors.dart';
@@ -304,7 +305,7 @@ class PageTitle extends StatelessWidget {
   }
 }
 
-enum ThreadIconKind { back, more, heart, heartFilled, close, caretDown, center, play, notBackedUp }
+enum ThreadIconKind { back, more, heart, heartFilled, close, caretDown, center, play, notBackedUp, refresh }
 
 /// Thin line icons from the designs (24-unit grid, 1.6 stroke), drawn
 /// directly so they match the type instead of a stock icon font.
@@ -353,6 +354,10 @@ class _IconPainter extends CustomPainter {
         for (final (a, b) in const [(Offset(12, 2.5), Offset(12, 5.5)), (Offset(12, 18.5), Offset(12, 21.5)), (Offset(2.5, 12), Offset(5.5, 12)), (Offset(18.5, 12), Offset(21.5, 12))]) {
           canvas.drawLine(a, b, stroke);
         }
+      case ThreadIconKind.refresh:
+        // An open ring with an arrowhead at its end.
+        canvas.drawArc(Rect.fromCircle(center: const Offset(12, 12), radius: 7), -pi / 3, pi * 1.65, false, stroke);
+        canvas.drawPath(Path()..moveTo(15.2, 3.2)..lineTo(16.4, 6.6)..lineTo(12.9, 7.4), stroke);
       case ThreadIconKind.caretDown:
         canvas.drawPath(Path()..moveTo(7, 9.5)..lineTo(17, 9.5)..lineTo(12, 15.5)..close(), Paint()..color = color);
       case ThreadIconKind.close:
