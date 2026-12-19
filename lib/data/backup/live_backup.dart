@@ -103,6 +103,12 @@ class LiveBackupNotifier extends BackupNotifier {
       if (now) _kick();
       _emit();
     });
+    // Signed in again: drop "waiting for sign in" and carry on now, not at
+    // the next wake-up (a run that lost the login mid-way stopped there).
+    ref.listen(connectionProvider.select((c) => c.signIns), (_, _) {
+      if (_engine.waitingFor.value == 'sign in') _engine.waitingFor.value = null;
+      _kick();
+    });
     ref.listen(settingsProvider.select((s) => (s.foldersOn, s.wifiOnly, s.videosOnMobileData, s.backupVideos, s.backupExisting, s.backupPaused, s.chargingOnly)), (_, _) => _kick());
     // Folders ticked or unticked: the counts follow now, even mid-upload.
     ref.listen(settingsProvider.select((s) => (s.foldersOn, s.backupExisting, s.backupVideos)), (_, _) => unawaited(_engine.rescan().catchError((Object _) {})));

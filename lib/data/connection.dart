@@ -11,7 +11,7 @@ enum Place { home, away }
 
 /// Which address Phlox is using right now.
 class Connection {
-  const Connection({this.place, this.address, this.check, this.looking = false, this.sessionEnded = false});
+  const Connection({this.place, this.address, this.check, this.looking = false, this.sessionEnded = false, this.signIns = 0});
 
   /// Null when neither address answers (or before the first look).
   final Place? place;
@@ -24,10 +24,13 @@ class Connection {
   /// The server said the login session ended: sign in again.
   final bool sessionEnded;
 
+  /// Goes up on every sign-in, so backup can carry on straight away.
+  final int signIns;
+
   bool get connected => place != null;
 
-  Connection copyWith({bool? looking, bool? sessionEnded}) =>
-      Connection(place: place, address: address, check: check, looking: looking ?? this.looking, sessionEnded: sessionEnded ?? this.sessionEnded);
+  Connection copyWith({bool? looking, bool? sessionEnded, int? signIns}) =>
+      Connection(place: place, address: address, check: check, looking: looking ?? this.looking, sessionEnded: sessionEnded ?? this.sessionEnded, signIns: signIns ?? this.signIns);
 }
 
 /// Something to listen to for network changes (wi-fi on or off, a new
@@ -70,14 +73,14 @@ class ConnectionNotifier extends Notifier<Connection> {
       ended = await server.stillSignedIn(address) == false;
     }
     if (run != _run || !ref.mounted) return state;
-    return state = Connection(place: place, address: address, check: check, sessionEnded: ended);
+    return state = Connection(place: place, address: address, check: check, sessionEnded: ended, signIns: state.signIns);
   }
 
   /// The address that works now: the one in use, or a fresh look.
   Future<String?> address() async => state.connected ? state.address : (await look()).address;
 
   /// After signing in again.
-  void signedIn() => state = state.copyWith(sessionEnded: false);
+  void signedIn() => state = state.copyWith(sessionEnded: false, signIns: state.signIns + 1);
 
   /// After signing out: nothing to check until setup is done again.
   void signedOut() => state = const Connection();
