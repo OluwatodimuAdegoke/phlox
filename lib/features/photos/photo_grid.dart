@@ -3,9 +3,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../core/widgets/retry_image.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
@@ -82,14 +82,14 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final months = ref.watch(monthsProvider);
     return months.when(
       loading: () => const SizedBox.shrink(),
-      error: (e, _) => Center(child: Text("couldn't load photos", style: ThreadText.mono(12, color: c.muted))),
+      error: (e, _) => Center(child: Text("couldn't load photos", style: PhloxText.mono(12, color: c.muted))),
       data: (months) {
         if (months.isEmpty) {
-          return Center(child: Text('no photos yet', style: ThreadText.mono(12, color: c.muted)));
+          return Center(child: Text('no photos yet', style: PhloxText.mono(12, color: c.muted)));
         }
         return LayoutBuilder(builder: (context, box) {
           final gridW = box.maxWidth - _leftPad - _rightPad;
@@ -174,7 +174,7 @@ class _MonthSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final n = month.photos.length;
     // Bigger months get slightly bigger knots.
     final knot = 11.0 + min(7.0, n / 8);
@@ -196,11 +196,11 @@ class _MonthSection extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                Expanded(child: Text(label, style: ThreadText.sans(17, weight: FontWeight.w500, color: c.ink))),
+                Expanded(child: Text(label, style: PhloxText.sans(17, weight: FontWeight.w500, color: c.ink))),
                 Pressable(
                   behavior: HitTestBehavior.opaque,
                   onTap: expanded ? onToggle : null,
-                  child: Text(expanded ? '$n · less' : '$n', style: ThreadText.mono(12, color: c.muted)),
+                  child: Text(expanded ? '$n · less' : '$n', style: PhloxText.mono(12, color: c.muted)),
                 ),
               ],
             ),
@@ -243,7 +243,7 @@ class PhotoTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return LayoutBuilder(builder: (context, box) {
       final dpr = MediaQuery.devicePixelRatioOf(context);
       // Decode only as big as the tile needs, never the full photo.
@@ -270,19 +270,19 @@ class PhotoTile extends StatelessWidget {
                     right: 6,
                     bottom: 6,
                     child: _Badge(children: [
-                      const ThreadIcon(ThreadIconKind.play, size: 10, color: Colors.white),
-                      if (photo.durationMs > 0) ...[const SizedBox(width: 3), Text(photo.durationLabel, style: ThreadText.mono(10, color: Colors.white))],
+                      const PhloxIcon(PhloxIconKind.play, size: 10, color: Colors.white),
+                      if (photo.durationMs > 0) ...[const SizedBox(width: 3), Text(photo.durationLabel, style: PhloxText.mono(10, color: Colors.white))],
                     ]),
                   ),
                 if (more == 0 && !photo.backedUp)
                   const Positioned(
                     right: 6,
                     top: 6,
-                    child: _Badge(children: [ThreadIcon(ThreadIconKind.notBackedUp, size: 11, color: Colors.white)]),
+                    child: _Badge(children: [PhloxIcon(PhloxIconKind.notBackedUp, size: 11, color: Colors.white)]),
                   ),
                 if (more > 0) ...[
                   ColoredBox(color: c.accent.withValues(alpha: 0.88)),
-                  Center(child: Text('+$more', style: ThreadText.sans(17, weight: FontWeight.w500, color: c.onAccent))),
+                  Center(child: Text('+$more', style: PhloxText.sans(17, weight: FontWeight.w500, color: c.onAccent))),
                 ],
               ],
             ),
@@ -318,7 +318,7 @@ class _MonthRuler extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     // Show at most 9 labels; long libraries skip some (the drag still
     // reaches every month).
     final step = max(1, (labels.length / 9).ceil());
@@ -336,7 +336,7 @@ class _MonthRuler extends StatelessWidget {
         final i = shown[k];
         final active = i == current || (current > i && (k + 1 == shown.length || current < shown[k + 1]));
         children.add(Text(labels[i],
-            style: ThreadText.mono(11, color: active ? c.accent : c.muted, weight: active ? FontWeight.w500 : FontWeight.w400)));
+            style: PhloxText.mono(11, color: active ? c.accent : c.muted, weight: active ? FontWeight.w500 : FontWeight.w400)));
         if (k + 1 < shown.length) {
           for (var t = 0; t < 2; t++) {
             children.add(Container(width: 8, height: 1, color: c.tick));

@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thread/data/library/share_copy.dart';
+import 'package:phlox/data/library/share_copy.dart';
 
 /// One MP4 box.
 List<int> box(String type, List<int> body) {

@@ -5,10 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_theme.dart';
+import '../../core/theme/phlox_theme.dart';
 import '../../data/graph_models.dart';
 import '../../data/models.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../core/widgets/retry_image.dart';
 import '../../data/library/helper_graph.dart';
 import '../../data/providers.dart';
@@ -486,9 +486,9 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text(e is GraphProblem ? e.message : "couldn't load the graph", textAlign: TextAlign.center, style: ThreadText.mono(12, color: GraphColors.label)),
+              Text(e is GraphProblem ? e.message : "couldn't load the graph", textAlign: TextAlign.center, style: PhloxText.mono(12, color: GraphColors.label)),
               const SizedBox(height: 10),
-              Text('tap to try again', style: ThreadText.mono(11, color: GraphColors.label.withValues(alpha: 0.6))),
+              Text('tap to try again', style: PhloxText.mono(11, color: GraphColors.label.withValues(alpha: 0.6))),
             ]),
           ),
         ),
@@ -496,7 +496,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       data: (g) {
         if (g.nodes.isEmpty) {
           return Center(
-            child: Text('no photos in the graph yet', style: ThreadText.mono(12, color: GraphColors.label)),
+            child: Text('no photos in the graph yet', style: PhloxText.mono(12, color: GraphColors.label)),
           );
         }
         final byId = {for (final p in photos) p.id: p};
@@ -547,7 +547,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
                         onTap: _refresh,
                         child: busy
                             ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.6, color: GraphColors.hub))
-                            : const ThreadIcon(ThreadIconKind.refresh, size: 18, color: GraphColors.hub),
+                            : const PhloxIcon(PhloxIconKind.refresh, size: 18, color: GraphColors.hub),
                       ),
                     ),
                   ),
@@ -565,7 +565,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
                           child: _RoundButton(
                             label: 'center the graph',
                             onTap: _recenter,
-                            child: const ThreadIcon(ThreadIconKind.center, size: 18, color: GraphColors.hub),
+                            child: const PhloxIcon(PhloxIconKind.center, size: 18, color: GraphColors.hub),
                           ),
                         ),
                       ),
@@ -671,12 +671,12 @@ class _ClusterCard extends StatelessWidget {
                   onTap: onRename,
                   child: Text(
                     cluster.label,
-                    style: ThreadText.sans(20, weight: FontWeight.w500, color: GraphColors.hub),
+                    style: PhloxText.sans(20, weight: FontWeight.w500, color: GraphColors.hub),
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ),
-              Text('${cluster.size} photos · ${cluster.dateRange(DateTime.now())}', style: ThreadText.mono(11, color: GraphColors.label)),
+              Text('${cluster.size} photos · ${cluster.dateRange(DateTime.now())}', style: PhloxText.mono(11, color: GraphColors.label)),
             ],
           ),
           const SizedBox(height: 12),
@@ -747,7 +747,7 @@ class _CardButton extends StatelessWidget {
           ),
           child: Text(
             label,
-            style: ThreadText.sans(15, weight: filled ? FontWeight.w500 : FontWeight.w400, color: filled ? GraphColors.background : GraphColors.hub),
+            style: PhloxText.sans(15, weight: filled ? FontWeight.w500 : FontWeight.w400, color: filled ? GraphColors.background : GraphColors.hub),
           ),
         ),
       ),

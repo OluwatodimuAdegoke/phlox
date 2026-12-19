@@ -243,7 +243,7 @@ class PhoneFile {
   final int durationMs;
 }
 
-/// Whether Thread may read the phone's photos and videos.
+/// Whether Phlox may read the phone's photos and videos.
 enum MediaAccess {
   /// Not allowed (or not asked yet).
   no,

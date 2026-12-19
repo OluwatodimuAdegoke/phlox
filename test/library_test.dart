@@ -7,19 +7,19 @@ import 'package:flutter/painting.dart' show AssetImage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:thread/data/db/phone_db.dart';
-import 'package:thread/data/immich/immich_server.dart';
-import 'package:thread/data/immich/session_store.dart';
-import 'package:thread/data/library/images.dart';
-import 'package:thread/data/library/library_sync.dart';
-import 'package:thread/data/library/live_library.dart';
-import 'package:thread/data/models.dart';
-import 'package:thread/data/repositories.dart';
+import 'package:phlox/data/db/phone_db.dart';
+import 'package:phlox/data/immich/immich_server.dart';
+import 'package:phlox/data/immich/session_store.dart';
+import 'package:phlox/data/library/images.dart';
+import 'package:phlox/data/library/library_sync.dart';
+import 'package:phlox/data/library/live_library.dart';
+import 'package:phlox/data/models.dart';
+import 'package:phlox/data/repositories.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:thread/data/providers.dart';
-import 'package:thread/data/sample/sample_library.dart';
-import 'package:thread/data/connection.dart';
-import 'package:thread/data/settings/settings.dart';
+import 'package:phlox/data/providers.dart';
+import 'package:phlox/data/sample/sample_library.dart';
+import 'package:phlox/data/connection.dart';
+import 'package:phlox/data/settings/settings.dart';
 
 const _a = '11111111-1111-4111-8111-111111111111';
 const _b = '22222222-2222-4222-8222-222222222222';
@@ -200,7 +200,7 @@ void main() {
     expect(server.favorites, {_a: true});
     expect((await db.allRemote()).firstWhere((r) => r.id == _a).isFavorite, isTrue);
 
-    // Smart search keeps the server's order and drops what Thread doesn't show.
+    // Smart search keeps the server's order and drops what Phlox doesn't show.
     final found = await LiveSearch(server: server, address: () async => 'x').search('dog', const SearchFilters(), photos);
     expect(found.map((p) => p.id), [_a]);
   });

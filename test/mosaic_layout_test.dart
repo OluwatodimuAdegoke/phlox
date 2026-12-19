@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thread/features/photos/mosaic_layout.dart';
+import 'package:phlox/features/photos/mosaic_layout.dart';
 
 /// Every cell of the grid is covered by exactly one tile.
 void expectFilled(MosaicLayout l) {

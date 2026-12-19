@@ -10,7 +10,7 @@ import 'package:flutter/services.dart';
 /// cleaned like a video. Videos: the location boxes are blanked in a copy,
 /// here.
 ///
-/// The copy is named like the photo (without Thread's id prefix).
+/// The copy is named like the photo (without Phlox's id prefix).
 Future<File> withoutLocation(File file, Directory into, {required bool isVideo}) async {
   await into.create(recursive: true);
   final name = shareName(file);
@@ -19,11 +19,11 @@ Future<File> withoutLocation(File file, Directory into, {required bool isVideo})
     final blanked = await blankMp4Location(copy);
     if (blanked < 0) {
       await copy.delete();
-      throw const FormatException("not a video thread can clean");
+      throw const FormatException("not a video phlox can clean");
     }
     return copy;
   }
-  final path = await const MethodChannel('thread/share').invokeMethod<String>('stripLocation', {'path': file.path, 'dir': into.path, 'name': name});
+  final path = await const MethodChannel('phlox/share').invokeMethod<String>('stripLocation', {'path': file.path, 'dir': into.path, 'name': name});
   if (path == null) throw StateError('no copy');
   final copy = File(path);
   await blankHiddenVideos(copy);

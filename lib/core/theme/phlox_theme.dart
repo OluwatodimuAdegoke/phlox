@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 
-import 'thread_colors.dart';
+import 'phlox_colors.dart';
 
 /// Text styles. Geist for words, Geist Mono for numbers and dates.
 ///
 /// The fonts are variable fonts, so the weight is also passed as a `wght`
 /// variation; `fontWeight` alone doesn't move a variable font's axis.
-abstract final class ThreadText {
+abstract final class PhloxText {
   static TextStyle sans(double size, {FontWeight weight = FontWeight.w400, Color? color, double? letterSpacing}) {
     return TextStyle(
       fontFamily: 'Geist',
@@ -32,14 +32,14 @@ abstract final class ThreadText {
   }
 }
 
-abstract final class ThreadTheme {
+abstract final class PhloxTheme {
   static ThemeData light() => _light;
   static ThemeData dark() => _dark;
 
-  static final _light = _build(Brightness.light, ThreadColors.light);
-  static final _dark = _build(Brightness.dark, ThreadColors.dark);
+  static final _light = _build(Brightness.light, PhloxColors.light);
+  static final _dark = _build(Brightness.dark, PhloxColors.dark);
 
-  static ThemeData _build(Brightness brightness, ThreadColors c) {
+  static ThemeData _build(Brightness brightness, PhloxColors c) {
     final scheme = ColorScheme(
       brightness: brightness,
       primary: c.accent,
@@ -59,7 +59,7 @@ abstract final class ThreadTheme {
       // Minimal look: no ripples.
       splashFactory: NoSplash.splashFactory,
       highlightColor: Colors.transparent,
-      textTheme: TextTheme(bodyMedium: ThreadText.sans(15, color: c.ink)),
+      textTheme: TextTheme(bodyMedium: PhloxText.sans(15, color: c.ink)),
       extensions: [c],
     );
   }

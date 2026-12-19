@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thread/app.dart';
-import 'package:thread/core/widgets/thread_widgets.dart';
-import 'package:thread/data/models.dart';
-import 'package:thread/data/providers.dart';
-import 'package:thread/data/sample/sample_search.dart';
+import 'package:phlox/app.dart';
+import 'package:phlox/core/widgets/phlox_widgets.dart';
+import 'package:phlox/data/models.dart';
+import 'package:phlox/data/providers.dart';
+import 'package:phlox/data/sample/sample_search.dart';
 
 Photo _photo(String id, DateTime at) => Photo(id: id, image: const AssetImage('x'), width: 4, height: 3, takenAt: at);
 
@@ -32,7 +32,7 @@ void main() {
     addTearDown(tester.view.reset);
     final container = ProviderContainer();
     addTearDown(container.dispose);
-    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const ThreadApp()));
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const PhloxApp()));
     await tester.runAsync(() => container.read(collectionsProvider.future));
     await tester.pumpAndSettle();
 
@@ -76,7 +76,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('trash is empty'), findsOneWidget);
     expect(find.text('empty trash'), findsNothing);
-    await tester.tap(find.byWidgetPredicate((w) => w is ThreadIcon && w.kind == ThreadIconKind.back));
+    await tester.tap(find.byWidgetPredicate((w) => w is PhloxIcon && w.kind == PhloxIconKind.back));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('trash, 0'), findsOneWidget);
 
@@ -91,7 +91,7 @@ void main() {
     expect(container.read(recentSearchesProvider).first, 'sunset over water');
 
     // Clear, then search again from recent.
-    await tester.tap(find.byWidgetPredicate((w) => w is ThreadIcon && w.kind == ThreadIconKind.close));
+    await tester.tap(find.byWidgetPredicate((w) => w is PhloxIcon && w.kind == PhloxIconKind.close));
     await tester.pumpAndSettle();
     expect(find.textContaining('matches'), findsNothing);
     await tester.tap(find.bySemanticsLabel('search mountains again'));

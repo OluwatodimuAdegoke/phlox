@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../data/graph_models.dart';
 
 /// Asks for a cluster's new name. Returns '' to go back to the automatic
@@ -11,18 +11,18 @@ Future<String?> askClusterName(BuildContext context, GraphCluster cluster) async
   final text = TextEditingController(text: cluster.label);
   text.selection = TextSelection(baseOffset: 0, extentOffset: cluster.label.length);
   final auto = cluster.autoLabel;
-  final name = await showThreadSheet<String>(
+  final name = await showPhloxSheet<String>(
     context,
     title: 'rename cluster',
     builder: (context) {
-      final c = ThreadColors.of(context);
+      final c = PhloxColors.of(context);
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           LineField(controller: text, autofocus: true, hint: 'lake trip', onSubmitted: (v) => Navigator.of(context).pop(v.trim())),
           const SizedBox(height: 6),
-          Text('the name stays as photos are added', style: ThreadText.mono(11, color: c.muted)),
+          Text('the name stays as photos are added', style: PhloxText.mono(11, color: c.muted)),
           const SizedBox(height: 18),
           PrimaryButton(label: 'save', onTap: () => Navigator.of(context).pop(text.text.trim())),
           if (auto != null) ...[

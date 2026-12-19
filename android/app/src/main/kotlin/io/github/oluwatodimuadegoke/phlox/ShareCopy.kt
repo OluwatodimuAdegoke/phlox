@@ -1,4 +1,4 @@
-package io.github.oluwatodimuadegoke.thread
+package io.github.oluwatodimuadegoke.phlox
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory

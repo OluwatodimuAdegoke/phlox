@@ -17,7 +17,7 @@ Future<Links?> phoneLinks() async {
   }
 }
 
-/// Thread talks plain http only to addresses on your own networks, over a
+/// Phlox talks plain http only to addresses on your own networks, over a
 /// link that reaches them privately:
 /// - Tailscale addresses (100.64–127.x, fd7a:115c:a1e0::) only while the
 ///   VPN is on. Without it, 100.64/10 is also what mobile carriers use

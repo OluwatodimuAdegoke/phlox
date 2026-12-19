@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../data/providers.dart';
 
 /// Asks for a new album's name. Null when cancelled.
 Future<String?> askAlbumName(BuildContext context) async {
   final text = TextEditingController();
-  final name = await showThreadSheet<String>(
+  final name = await showPhloxSheet<String>(
     context,
     title: 'new album',
     builder: (context) => Column(
@@ -41,8 +41,8 @@ Future<void> createAlbum(BuildContext context, WidgetRef ref, {Set<String> photo
 /// Picks an album to add photos to, or makes a new one.
 Future<void> addToAlbum(BuildContext context, WidgetRef ref, Set<String> photoIds) async {
   final albums = ref.read(collectionsProvider).value?.albums ?? const [];
-  final c = ThreadColors.of(context);
-  final picked = await showThreadSheet<String>(
+  final c = PhloxColors.of(context);
+  final picked = await showPhloxSheet<String>(
     context,
     title: 'add to album',
     builder: (context) => ConstrainedBox(

@@ -1,13 +1,13 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 
-import '../theme/thread_colors.dart';
-import '../theme/thread_theme.dart';
+import '../theme/phlox_colors.dart';
+import '../theme/phlox_theme.dart';
 import 'pressable.dart';
 
 /// Bottom navigation: lowercase mono text tabs, a dot marks the active one.
-class ThreadTabBar extends StatelessWidget {
-  const ThreadTabBar({super.key, required this.labels, required this.selected, required this.onSelect});
+class PhloxTabBar extends StatelessWidget {
+  const PhloxTabBar({super.key, required this.labels, required this.selected, required this.onSelect});
 
   final List<String> labels;
   final int selected;
@@ -15,7 +15,7 @@ class ThreadTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return DecoratedBox(
       decoration: BoxDecoration(
         color: c.background,
@@ -47,7 +47,7 @@ class _Tab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Semantics(
       selected: active,
       button: true,
@@ -67,7 +67,7 @@ class _Tab extends StatelessWidget {
                 margin: EdgeInsets.only(right: active ? 8 : 0),
                 decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
               ),
-              Text(label, style: ThreadText.mono(13, color: active ? c.ink : c.muted)),
+              Text(label, style: PhloxText.mono(13, color: active ? c.ink : c.muted)),
             ],
           ),
         ),
@@ -90,7 +90,7 @@ class TextSegments extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = dark ? ThreadColors.dark : ThreadColors.of(context);
+    final c = dark ? PhloxColors.dark : PhloxColors.of(context);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -113,7 +113,7 @@ class TextSegments extends StatelessWidget {
                         bottom: BorderSide(color: i == selected ? c.ink : Colors.transparent, width: 1.5),
                       ),
                     ),
-                    child: Text(labels[i], style: ThreadText.sans(15, color: i == selected ? c.ink : c.muted)),
+                    child: Text(labels[i], style: PhloxText.sans(15, color: i == selected ? c.ink : c.muted)),
                   ),
                 ),
               ),
@@ -136,7 +136,7 @@ class BackupLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = dark ? ThreadColors.dark : ThreadColors.of(context);
+    final c = dark ? PhloxColors.dark : PhloxColors.of(context);
     return Semantics(
       button: onTap != null,
       label: '$label, $trailing',
@@ -168,8 +168,8 @@ class BackupLine extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(label, style: ThreadText.mono(11, color: c.muted)),
-                  Text(trailing, style: ThreadText.mono(11, color: c.muted)),
+                  Text(label, style: PhloxText.mono(11, color: c.muted)),
+                  Text(trailing, style: PhloxText.mono(11, color: c.muted)),
                 ],
               ),
             ],
@@ -181,8 +181,8 @@ class BackupLine extends StatelessWidget {
 }
 
 /// On/off switch: 36x20 track, accent when on, inside a 44x44 tap area.
-class ThreadSwitch extends StatelessWidget {
-  const ThreadSwitch({super.key, required this.value, required this.onChanged, this.label});
+class PhloxSwitch extends StatelessWidget {
+  const PhloxSwitch({super.key, required this.value, required this.onChanged, this.label});
 
   final bool value;
   final ValueChanged<bool> onChanged;
@@ -190,7 +190,7 @@ class ThreadSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Semantics(
       toggled: value,
       label: label,
@@ -241,7 +241,7 @@ class Knot extends StatelessWidget {
     return Container(
       width: size,
       height: size,
-      decoration: BoxDecoration(color: color ?? ThreadColors.of(context).ink, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: color ?? PhloxColors.of(context).ink, shape: BoxShape.circle),
     );
   }
 }
@@ -257,7 +257,7 @@ class SettingsIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     return CustomPaint(
       size: Size.square(size),
-      painter: _SlidersPainter(color ?? ThreadColors.of(context).muted),
+      painter: _SlidersPainter(color ?? PhloxColors.of(context).muted),
     );
   }
 }
@@ -300,33 +300,33 @@ class PageTitle extends StatelessWidget {
       header: true,
       child: Text(
         text,
-        style: ThreadText.sans(32, weight: FontWeight.w500, color: color ?? ThreadColors.of(context).ink, letterSpacing: -0.64),
+        style: PhloxText.sans(32, weight: FontWeight.w500, color: color ?? PhloxColors.of(context).ink, letterSpacing: -0.64),
       ),
     );
   }
 }
 
-enum ThreadIconKind { back, more, heart, heartFilled, close, caretDown, center, play, notBackedUp, refresh }
+enum PhloxIconKind { back, more, heart, heartFilled, close, caretDown, center, play, notBackedUp, refresh }
 
 /// Thin line icons from the designs (24-unit grid, 1.6 stroke), drawn
 /// directly so they match the type instead of a stock icon font.
-class ThreadIcon extends StatelessWidget {
-  const ThreadIcon(this.kind, {super.key, this.color, this.size = 22});
+class PhloxIcon extends StatelessWidget {
+  const PhloxIcon(this.kind, {super.key, this.color, this.size = 22});
 
-  final ThreadIconKind kind;
+  final PhloxIconKind kind;
   final Color? color;
   final double size;
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(size: Size.square(size), painter: _IconPainter(kind, color ?? ThreadColors.of(context).ink));
+    return CustomPaint(size: Size.square(size), painter: _IconPainter(kind, color ?? PhloxColors.of(context).ink));
   }
 }
 
 class _IconPainter extends CustomPainter {
   _IconPainter(this.kind, this.color);
 
-  final ThreadIconKind kind;
+  final PhloxIconKind kind;
   final Color color;
 
   @override
@@ -340,37 +340,37 @@ class _IconPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     switch (kind) {
-      case ThreadIconKind.back:
+      case PhloxIconKind.back:
         canvas.drawPath(Path()..moveTo(15, 5)..lineTo(8, 12)..lineTo(15, 19), stroke);
-      case ThreadIconKind.play:
+      case PhloxIconKind.play:
         canvas.drawPath(Path()..moveTo(8, 5.5)..lineTo(18.5, 12)..lineTo(8, 18.5)..close(), Paint()..color = color);
-      case ThreadIconKind.notBackedUp:
+      case PhloxIconKind.notBackedUp:
         // An arrow up, waiting to go: only on this phone.
         canvas.drawPath(Path()..moveTo(12, 17)..lineTo(12, 6)..moveTo(7.5, 10.5)..lineTo(12, 6)..lineTo(16.5, 10.5), stroke);
         canvas.drawLine(const Offset(6, 20), const Offset(18, 20), stroke);
-      case ThreadIconKind.center:
+      case PhloxIconKind.center:
         // A small target: a ring with four ticks and a dot.
         canvas.drawCircle(const Offset(12, 12), 6, stroke);
         canvas.drawCircle(const Offset(12, 12), 1.6, Paint()..color = color);
         for (final (a, b) in const [(Offset(12, 2.5), Offset(12, 5.5)), (Offset(12, 18.5), Offset(12, 21.5)), (Offset(2.5, 12), Offset(5.5, 12)), (Offset(18.5, 12), Offset(21.5, 12))]) {
           canvas.drawLine(a, b, stroke);
         }
-      case ThreadIconKind.refresh:
+      case PhloxIconKind.refresh:
         // An open ring with an arrowhead at its end.
         canvas.drawArc(Rect.fromCircle(center: const Offset(12, 12), radius: 7), -pi / 3, pi * 1.65, false, stroke);
         canvas.drawPath(Path()..moveTo(15.2, 3.2)..lineTo(16.4, 6.6)..lineTo(12.9, 7.4), stroke);
-      case ThreadIconKind.caretDown:
+      case PhloxIconKind.caretDown:
         canvas.drawPath(Path()..moveTo(7, 9.5)..lineTo(17, 9.5)..lineTo(12, 15.5)..close(), Paint()..color = color);
-      case ThreadIconKind.close:
+      case PhloxIconKind.close:
         canvas.drawLine(const Offset(6, 6), const Offset(18, 18), stroke);
         canvas.drawLine(const Offset(18, 6), const Offset(6, 18), stroke);
-      case ThreadIconKind.more:
+      case PhloxIconKind.more:
         final fill = Paint()..color = color;
         for (final x in [5.0, 12.0, 19.0]) {
           canvas.drawCircle(Offset(x, 12), 1.6, fill);
         }
-      case ThreadIconKind.heart:
-      case ThreadIconKind.heartFilled:
+      case PhloxIconKind.heart:
+      case PhloxIconKind.heartFilled:
         // M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z
         final heart = Path()
           ..moveTo(12, 20)
@@ -379,7 +379,7 @@ class _IconPainter extends CustomPainter {
           ..arcToPoint(const Offset(19, 10), radius: const Radius.circular(4))
           ..cubicTo(19, 15.6, 12, 20, 12, 20)
           ..close();
-        if (kind == ThreadIconKind.heartFilled) canvas.drawPath(heart, Paint()..color = color);
+        if (kind == PhloxIconKind.heartFilled) canvas.drawPath(heart, Paint()..color = color);
         canvas.drawPath(heart, stroke);
     }
   }
@@ -405,7 +405,7 @@ class SheetOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Semantics(
       button: true,
       selected: selected,
@@ -421,12 +421,12 @@ class SheetOption extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(text, style: ThreadText.sans(17, color: color ?? c.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
-                    if (note != null) Text(note!, style: ThreadText.mono(11, color: c.muted)),
+                    Text(text, style: PhloxText.sans(17, color: color ?? c.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    if (note != null) Text(note!, style: PhloxText.mono(11, color: c.muted)),
                   ],
                 ),
               ),
-              if (count != null) Text(count!, style: ThreadText.mono(12, color: c.muted)),
+              if (count != null) Text(count!, style: PhloxText.mono(12, color: c.muted)),
               if (selected) Knot(size: 8, color: c.accent),
             ],
           ),
@@ -448,7 +448,7 @@ class SubpageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 4, 16, 0),
       child: Row(
@@ -460,11 +460,11 @@ class SubpageHeader extends StatelessWidget {
             child: Pressable(
               behavior: HitTestBehavior.opaque,
               onTap: () => Navigator.of(context).maybePop(),
-              child: const SizedBox(width: 44, height: 44, child: Center(child: ThreadIcon(ThreadIconKind.back))),
+              child: const SizedBox(width: 44, height: 44, child: Center(child: PhloxIcon(PhloxIconKind.back))),
             ),
           ),
           const SizedBox(width: 4),
-          Semantics(header: true, child: Text(title, style: ThreadText.sans(22, weight: FontWeight.w500, color: c.ink))),
+          Semantics(header: true, child: Text(title, style: PhloxText.sans(22, weight: FontWeight.w500, color: c.ink))),
         ],
       ),
     );
@@ -482,7 +482,7 @@ class SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: EdgeInsets.only(top: top, bottom: 2),
-      child: Semantics(header: true, child: Text(text, style: ThreadText.mono(11, color: ThreadColors.of(context).muted))),
+      child: Semantics(header: true, child: Text(text, style: PhloxText.mono(11, color: PhloxColors.of(context).muted))),
     );
   }
 }
@@ -507,7 +507,7 @@ class SettingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final row = DecoratedBox(
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
       child: ConstrainedBox(
@@ -518,9 +518,9 @@ class SettingRow extends StatelessWidget {
               child: Text.rich(
                 TextSpan(children: [
                   TextSpan(text: title),
-                  if (subtitle != null) TextSpan(text: '  $subtitle', style: ThreadText.mono(11, color: c.muted)),
+                  if (subtitle != null) TextSpan(text: '  $subtitle', style: PhloxText.mono(11, color: c.muted)),
                 ]),
-                style: ThreadText.sans(15, color: titleColor ?? c.ink),
+                style: PhloxText.sans(15, color: titleColor ?? c.ink),
               ),
             ),
             if (value != null)
@@ -532,7 +532,7 @@ class SettingRow extends StatelessWidget {
                     chevron ? '$value ›' : value!,
                     textAlign: TextAlign.right,
                     overflow: TextOverflow.ellipsis,
-                    style: ThreadText.mono(12, color: valueColor ?? c.muted),
+                    style: PhloxText.mono(12, color: valueColor ?? c.muted),
                   ),
                 ),
               ),
@@ -560,7 +560,7 @@ class OutlineButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Semantics(
       button: true,
       enabled: onTap != null,
@@ -573,7 +573,7 @@ class OutlineButton extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(border: Border.all(color: onTap == null || busy ? c.line : c.ink), borderRadius: BorderRadius.circular(12)),
           alignment: Alignment.center,
-          child: _ButtonLabel(label: label, busy: busy, style: ThreadText.sans(15, color: onTap == null || busy ? c.muted : c.ink)),
+          child: _ButtonLabel(label: label, busy: busy, style: PhloxText.sans(15, color: onTap == null || busy ? c.muted : c.ink)),
         ),
       ),
     );
@@ -590,7 +590,7 @@ class PrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final on = onTap != null && !busy;
     return Semantics(
       button: true,
@@ -603,7 +603,7 @@ class PrimaryButton extends StatelessWidget {
           height: 54,
           decoration: BoxDecoration(color: on ? c.ink : c.line, borderRadius: BorderRadius.circular(14)),
           alignment: Alignment.center,
-          child: _ButtonLabel(label: label, busy: busy, style: ThreadText.sans(16, weight: FontWeight.w500, color: on ? c.background : c.muted)),
+          child: _ButtonLabel(label: label, busy: busy, style: PhloxText.sans(16, weight: FontWeight.w500, color: on ? c.background : c.muted)),
         ),
       ),
     );
@@ -625,7 +625,7 @@ class _ButtonLabel extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 1.6, color: ThreadColors.of(context).accent)),
+        SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 1.6, color: PhloxColors.of(context).accent)),
         const SizedBox(width: 10),
         text,
       ],
@@ -651,8 +651,8 @@ class LineField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
-    final style = mono ? ThreadText.mono(15, color: c.ink) : ThreadText.sans(17, color: c.ink);
+    final c = PhloxColors.of(context);
+    final style = mono ? PhloxText.mono(15, color: c.ink) : PhloxText.sans(17, color: c.ink);
     return DecoratedBox(
       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.ink, width: 1.5))),
       child: TextField(
@@ -698,7 +698,7 @@ class _PasswordFieldState extends State<PasswordField> {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return LineField(
       controller: widget.controller,
       obscure: !_shown,
@@ -712,7 +712,7 @@ class _PasswordFieldState extends State<PasswordField> {
           onTap: () => setState(() => _shown = !_shown),
           child: Padding(
             padding: const EdgeInsets.only(left: 12),
-            child: Align(widthFactor: 1, child: Text(_shown ? 'hide' : 'show', style: ThreadText.mono(12, color: c.muted))),
+            child: Align(widthFactor: 1, child: Text(_shown ? 'hide' : 'show', style: PhloxText.mono(12, color: c.muted))),
           ),
         ),
       ),
@@ -731,20 +731,20 @@ class StatusLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Row(
       children: [
         Knot(size: 8, color: switch (ok) { true => c.accent, false => c.danger, null => c.muted }),
         const SizedBox(width: 8),
-        Flexible(child: Text(text, style: ThreadText.mono(12, color: switch (ok) { true => c.ink, false => c.danger, null => c.muted }))),
+        Flexible(child: Text(text, style: PhloxText.mono(12, color: switch (ok) { true => c.ink, false => c.danger, null => c.muted }))),
       ],
     );
   }
 }
 
 /// A bottom sheet in the app's style: a small gray title, then content.
-Future<T?> showThreadSheet<T>(BuildContext context, {required String title, required WidgetBuilder builder}) {
-  final c = ThreadColors.of(context);
+Future<T?> showPhloxSheet<T>(BuildContext context, {required String title, required WidgetBuilder builder}) {
+  final c = PhloxColors.of(context);
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: true,
@@ -759,7 +759,7 @@ Future<T?> showThreadSheet<T>(BuildContext context, {required String title, requ
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, style: ThreadText.mono(11, color: c.muted)),
+              Text(title, style: PhloxText.mono(11, color: c.muted)),
               const SizedBox(height: 8),
               builder(context),
             ],
@@ -772,15 +772,15 @@ Future<T?> showThreadSheet<T>(BuildContext context, {required String title, requ
 
 /// Asks before something that can't be undone. Returns true to go ahead.
 Future<bool> confirmDanger(BuildContext context, {required String title, required String text, required String button}) async {
-  final c = ThreadColors.of(context);
-  final sure = await showThreadSheet<bool>(
+  final c = PhloxColors.of(context);
+  final sure = await showPhloxSheet<bool>(
     context,
     title: title,
     builder: (context) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(text, style: ThreadText.sans(15, color: c.ink).copyWith(height: 1.5)),
+        Text(text, style: PhloxText.sans(15, color: c.ink).copyWith(height: 1.5)),
         const SizedBox(height: 18),
         Semantics(
           button: true,
@@ -790,7 +790,7 @@ Future<bool> confirmDanger(BuildContext context, {required String title, require
               height: 50,
               alignment: Alignment.center,
               decoration: BoxDecoration(color: c.danger, borderRadius: BorderRadius.circular(12)),
-              child: Text(button, style: ThreadText.sans(16, weight: FontWeight.w500, color: c.background)),
+              child: Text(button, style: PhloxText.sans(16, weight: FontWeight.w500, color: c.background)),
             ),
           ),
         ),
@@ -804,13 +804,13 @@ Future<bool> confirmDanger(BuildContext context, {required String title, require
 
 /// A short note at the bottom of the screen ("restored").
 void showNote(BuildContext context, String text) {
-  final c = ThreadColors.of(context);
+  final c = PhloxColors.of(context);
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
       backgroundColor: c.ink,
       duration: const Duration(seconds: 2),
-      content: Text(text, style: ThreadText.mono(12, color: c.background)),
+      content: Text(text, style: PhloxText.mono(12, color: c.background)),
     ));
 }

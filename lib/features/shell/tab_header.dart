@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../data/providers.dart';
 import '../backup/backup_screen.dart';
 import '../settings/settings_screen.dart';

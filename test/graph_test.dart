@@ -2,12 +2,12 @@ import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thread/app.dart';
-import 'package:thread/data/graph_models.dart';
-import 'package:thread/data/providers.dart';
-import 'package:thread/core/widgets/thread_widgets.dart';
-import 'package:thread/features/graph/graph_sim.dart';
-import 'package:thread/features/graph/graph_view.dart';
+import 'package:phlox/app.dart';
+import 'package:phlox/data/graph_models.dart';
+import 'package:phlox/data/providers.dart';
+import 'package:phlox/core/widgets/phlox_widgets.dart';
+import 'package:phlox/features/graph/graph_sim.dart';
+import 'package:phlox/features/graph/graph_view.dart';
 
 void main() {
   test('simulation settles and keeps nodes apart', () {
@@ -68,7 +68,7 @@ void main() {
   testWidgets('graph layout; tapping a cluster shows its card; open cluster lists its photos', (tester) async {
     final container = ProviderContainer();
     addTearDown(container.dispose);
-    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const ThreadApp()));
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const PhloxApp()));
     final g = (await tester.runAsync(() => container.read(graphProvider.future)))!;
     final photos = container.read(photosProvider).value!;
     await tester.pumpAndSettle();
@@ -119,7 +119,7 @@ void main() {
     expect((state.hubOnScreen(sea.id)! - home).distance, greaterThan(50));
 
     // The center button brings back the starting view.
-    await tester.tap(find.byWidgetPredicate((w) => w is ThreadIcon && w.kind == ThreadIconKind.center));
+    await tester.tap(find.byWidgetPredicate((w) => w is PhloxIcon && w.kind == PhloxIconKind.center));
     await tester.pumpAndSettle();
     expect((state.hubOnScreen(sea.id)! - home).distance, lessThan(2));
 

@@ -3,8 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
 import '../../data/library/helper_graph.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
@@ -92,7 +92,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
     _load();
   }
 
-  Widget _portRow(ThreadColors c) {
+  Widget _portRow(PhloxColors c) {
     final port = ref.watch(settingsProvider.select((s) => s.helperPort));
     final edit = _port;
     if (edit == null) {
@@ -102,8 +102,8 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(children: [
-            Expanded(child: Text('port', style: ThreadText.mono(12, color: c.muted))),
-            Text('$port ›', style: ThreadText.mono(12, color: c.ink)),
+            Expanded(child: Text('port', style: PhloxText.mono(12, color: c.muted))),
+            Text('$port ›', style: PhloxText.mono(12, color: c.ink)),
           ]),
         ),
       );
@@ -111,7 +111,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(children: [
-        Expanded(child: Text('port', style: ThreadText.mono(12, color: c.muted))),
+        Expanded(child: Text('port', style: PhloxText.mono(12, color: c.muted))),
         SizedBox(
           width: 90,
           child: TextField(
@@ -120,7 +120,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
             keyboardType: TextInputType.number,
             textAlign: TextAlign.end,
             onSubmitted: (_) => _savePort(),
-            style: ThreadText.mono(14, color: c.ink),
+            style: PhloxText.mono(14, color: c.ink),
             cursorColor: c.accent,
             decoration: const InputDecoration(isDense: true, border: InputBorder.none),
           ),
@@ -128,7 +128,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
         Pressable(
           behavior: HitTestBehavior.opaque,
           onTap: _savePort,
-          child: Padding(padding: const EdgeInsets.only(left: 12), child: Text('save', style: ThreadText.mono(12, color: c.accent))),
+          child: Padding(padding: const EdgeInsets.only(left: 12), child: Text('save', style: PhloxText.mono(12, color: c.accent))),
         ),
       ]),
     );
@@ -144,13 +144,13 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final s = _status;
     Widget row(String k, String v, {Color? color}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
           child: Row(children: [
-            Expanded(child: Text(k, style: ThreadText.mono(12, color: c.muted))),
-            Text(v, style: ThreadText.mono(12, color: color ?? c.ink)),
+            Expanded(child: Text(k, style: PhloxText.mono(12, color: c.muted))),
+            Text(v, style: PhloxText.mono(12, color: color ?? c.ink)),
           ]),
         );
     final building = s?.building == true;
@@ -158,15 +158,15 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (_problem != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_problem!, style: ThreadText.mono(12, color: c.danger))),
-        if (s == null && _problem == null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('asking the helper…', style: ThreadText.mono(12, color: c.muted))),
+        if (_problem != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_problem!, style: PhloxText.mono(12, color: c.danger))),
+        if (s == null && _problem == null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('asking the helper…', style: PhloxText.mono(12, color: c.muted))),
         _portRow(c),
         if (s != null) ...[
           row("immich's database", s.ok ? 'ok' : 'problem', color: s.ok ? c.accent : c.danger),
-          if (s.problem != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(s.problem!, style: ThreadText.mono(11, color: c.danger))),
+          if (s.problem != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(s.problem!, style: PhloxText.mono(11, color: c.danger))),
           row('your graph', building ? 'building…' : (s.builtAt == null ? 'not built yet' : 'built ${_ago(s.builtAt!)}')),
           if (s.photos != null) row('photos · clusters · links', '${s.photos} · ${s.clusters} · ${s.links}'),
-          if (s.lastError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(s.lastError!, style: ThreadText.mono(11, color: c.danger))),
+          if (s.lastError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(s.lastError!, style: PhloxText.mono(11, color: c.danger))),
           row('helper', 'v${s.version}'),
         ],
         const SizedBox(height: 14),
@@ -179,12 +179,12 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
               height: 48,
               alignment: Alignment.center,
               decoration: BoxDecoration(color: building || s == null ? c.line : c.accent, borderRadius: BorderRadius.circular(10)),
-              child: Text(building ? 'building…' : 'rebuild graph now', style: ThreadText.sans(15, weight: FontWeight.w500, color: building || s == null ? c.muted : c.onAccent)),
+              child: Text(building ? 'building…' : 'rebuild graph now', style: PhloxText.sans(15, weight: FontWeight.w500, color: building || s == null ? c.muted : c.onAccent)),
             ),
           ),
         ),
         const SizedBox(height: 6),
-        Text("it also rebuilds by itself a few minutes after new photos. the port is the helper's HELPER_PORT, on the same address as immich.", textAlign: TextAlign.center, style: ThreadText.mono(11, color: c.muted)),
+        Text("it also rebuilds by itself a few minutes after new photos. the port is the helper's HELPER_PORT, on the same address as immich.", textAlign: TextAlign.center, style: PhloxText.mono(11, color: c.muted)),
       ],
     );
   }

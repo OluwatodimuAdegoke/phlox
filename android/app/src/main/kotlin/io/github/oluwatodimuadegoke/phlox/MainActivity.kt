@@ -1,4 +1,4 @@
-package io.github.oluwatodimuadegoke.thread
+package io.github.oluwatodimuadegoke.phlox
 
 import android.content.Intent
 import android.content.IntentFilter
@@ -11,7 +11,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // The screens tell Android when to wake the backup up.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thread/schedule").setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phlox/schedule").setMethodCallHandler { call, result ->
             when (call.method) {
                 "apply" -> {
                     Schedule.apply(
@@ -36,7 +36,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         // Copies of photos to share, without their location: off the main thread.
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thread/share").setMethodCallHandler { call, result ->
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phlox/share").setMethodCallHandler { call, result ->
             if (call.method != "stripLocation") return@setMethodCallHandler result.notImplemented()
             val path = call.argument<String>("path")!!
             val dir = call.argument<String>("dir")!!
@@ -64,7 +64,7 @@ class MainActivity : FlutterActivity() {
         return status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
     }
 
-    // While Thread is on screen it backs up by itself, so the worker isn't
+    // While Phlox is on screen it backs up by itself, so the worker isn't
     // even started then (the shared claim covers the rest).
     override fun onResume() {
         super.onResume()

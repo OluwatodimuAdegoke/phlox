@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 
@@ -79,12 +79,12 @@ class _VideoViewState extends ConsumerState<VideoView> {
                 : Image(image: widget.video.big, fit: BoxFit.contain, gaplessPlayback: true),
           ),
           if (!ready && _problem == null) const Center(child: SizedBox.square(dimension: 28, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))),
-          if (_problem != null) Center(child: Text(_problem!, style: ThreadText.mono(12, color: Colors.white))),
+          if (_problem != null) Center(child: Text(_problem!, style: PhloxText.mono(12, color: Colors.white))),
           if (ready)
             ValueListenableBuilder(
               valueListenable: p,
               builder: (context, v, _) => Stack(children: [
-                if (!v.isPlaying) const Center(child: ThreadIcon(ThreadIconKind.play, size: 44, color: Colors.white)),
+                if (!v.isPlaying) const Center(child: PhloxIcon(PhloxIconKind.play, size: 44, color: Colors.white)),
                 Positioned(
                   left: 20,
                   right: 20,

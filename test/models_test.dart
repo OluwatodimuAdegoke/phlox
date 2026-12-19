@@ -1,6 +1,6 @@
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thread/data/models.dart';
+import 'package:phlox/data/models.dart';
 
 Photo p(String id, DateTime t) => Photo(id: id, image: const AssetImage('x'), width: 4, height: 3, takenAt: t);
 

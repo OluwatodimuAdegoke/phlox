@@ -19,8 +19,8 @@ class GraphProblem implements Exception {
   String toString() => message;
 }
 
-/// The graph from the Thread helper on the Pi (its own repo:
-/// thread-helper). Same host as Immich, port [port]. The last graph is
+/// The graph from the Phlox helper on the Pi (its own repo:
+/// phlox-helper). Same host as Immich, port [port]. The last graph is
 /// kept on the phone, so it opens at once and works when the helper
 /// can't be reached; the helper only sends it again when it changed.
 class HelperGraph implements GraphSource {
@@ -188,7 +188,7 @@ class HelperGraph implements GraphSource {
     throw const GraphProblem('the pi is still building your graph. try again in a minute');
   }
 
-  /// The helper's JSON as a graph of the photos Thread shows. Photos it
+  /// The helper's JSON as a graph of the photos Phlox shows. Photos it
   /// doesn't know yet (no fingerprint, or not backed up) float on their own.
   static PhotoGraph fromJson(Map<String, Object?> j, List<Photo> photos, {int seed = 11}) {
     final shown = {for (final p in photos) p.id};

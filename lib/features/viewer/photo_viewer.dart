@@ -5,9 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../core/widgets/retry_image.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
@@ -91,7 +91,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
   /// The ⋯ menu: what can be done with this photo.
   Future<void> _more() async {
     final photo = _photo;
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final options = <(String, String, Color?)>[
       ('share', 'share', null),
       if (photo.backedUp && !widget.inTrash) ...[
@@ -101,7 +101,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
       ],
       if (!photo.backedUp) ('delete', 'delete from phone', c.danger),
     ];
-    final picked = await showThreadSheet<String>(
+    final picked = await showPhloxSheet<String>(
       context,
       title: photo.isVideo ? 'this video' : 'this photo',
       builder: (context) => Column(
@@ -151,7 +151,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
         showNote(context, 'saving the original…');
         try {
           await source.saveToPhone(photo);
-          if (mounted) showNote(context, 'saved to pictures/thread');
+          if (mounted) showNote(context, 'saved to pictures/phlox');
         } on Object {
           if (mounted) showNote(context, "couldn't save it");
         }
@@ -203,7 +203,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final now = DateTime.now();
     final photo = _photo;
@@ -245,15 +245,15 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                     _IconButton(
                       label: 'back',
                       onTap: () => Navigator.of(context).maybePop(),
-                      child: ThreadIcon(ThreadIconKind.back, color: c.ink),
+                      child: PhloxIcon(PhloxIconKind.back, color: c.ink),
                     ),
                     Expanded(
-                      child: Text(viewerDate(photo.takenAt, now), textAlign: TextAlign.center, style: ThreadText.mono(12, color: c.muted)),
+                      child: Text(viewerDate(photo.takenAt, now), textAlign: TextAlign.center, style: PhloxText.mono(12, color: c.muted)),
                     ),
                     _IconButton(
                       label: 'more',
                       onTap: _more,
-                      child: ThreadIcon(ThreadIconKind.more, color: c.ink),
+                      child: PhloxIcon(PhloxIconKind.more, color: c.ink),
                     ),
                   ],
                 ),
@@ -323,7 +323,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                               Flexible(
                                 child: Text(
                                   linkText,
-                                  style: ThreadText.sans(16, color: c.ink),
+                                  style: PhloxText.sans(16, color: c.ink),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -333,7 +333,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text(photo.detailsLine, style: ThreadText.mono(11, color: c.muted).copyWith(height: 1.5)),
+                    Text(photo.detailsLine, style: PhloxText.mono(11, color: c.muted).copyWith(height: 1.5)),
                   ],
                 ),
               ),
@@ -410,7 +410,7 @@ class _Print extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final maxPhotoW = maxWidth - 2 * _pad;
     final maxPhotoH = max(80.0, maxHeight - _pad - _strip);
     var w = maxPhotoW;
@@ -450,7 +450,7 @@ class _Print extends StatelessWidget {
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
                         frameBuilder: (context, child, frame, sync) => AnimatedOpacity(opacity: sync || frame != null ? 1 : 0, duration: const Duration(milliseconds: 200), child: child),
                       ),
-                    if (photo.isVideo) const Center(child: ThreadIcon(ThreadIconKind.play, size: 40, color: Colors.white)),
+                    if (photo.isVideo) const Center(child: PhloxIcon(PhloxIconKind.play, size: 40, color: Colors.white)),
                   ]),
                 ),
               ),
@@ -459,8 +459,8 @@ class _Print extends StatelessWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(frame.toString().padLeft(4, '0'), style: ThreadText.mono(11, color: ThreadColors.paperText)),
-                    Text(_time(photo.takenAt), style: ThreadText.mono(11, color: ThreadColors.paperText)),
+                    Text(frame.toString().padLeft(4, '0'), style: PhloxText.mono(11, color: PhloxColors.paperText)),
+                    Text(_time(photo.takenAt), style: PhloxText.mono(11, color: PhloxColors.paperText)),
                   ],
                 ),
               ),
@@ -483,7 +483,7 @@ class _DayThread extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final ci = photos.indexOf(current);
     return SizedBox(
       height: 24,
@@ -533,7 +533,7 @@ class _Actions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     Widget action(String label, VoidCallback onTap, {Widget? icon, bool active = false}) => Semantics(
           button: true,
           child: Pressable(
@@ -546,7 +546,7 @@ class _Actions extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (icon != null) ...[icon, const SizedBox(width: 6)],
-                  Text(label, style: ThreadText.sans(14, color: active ? c.ink : c.muted)),
+                  Text(label, style: PhloxText.sans(14, color: active ? c.ink : c.muted)),
                 ],
               ),
             ),
@@ -566,7 +566,7 @@ class _Actions extends StatelessWidget {
                 'favorite',
                 onFavorite,
                 active: favorite,
-                icon: ThreadIcon(favorite ? ThreadIconKind.heartFilled : ThreadIconKind.heart, size: 16, color: favorite ? c.accent : c.muted),
+                icon: PhloxIcon(favorite ? PhloxIconKind.heartFilled : PhloxIconKind.heart, size: 16, color: favorite ? c.accent : c.muted),
               ),
               action('share', () => onOther('share')),
               action('album', () => onOther('album')),
@@ -589,7 +589,7 @@ class _TrashActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     Widget action(String label, Color color, VoidCallback onTap) => Semantics(
           button: true,
           child: Pressable(
@@ -597,7 +597,7 @@ class _TrashActions extends StatelessWidget {
             onTap: onTap,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48, minWidth: 48),
-              child: Center(child: Text(label, style: ThreadText.sans(14, color: color))),
+              child: Center(child: Text(label, style: PhloxText.sans(14, color: color))),
             ),
           ),
         );

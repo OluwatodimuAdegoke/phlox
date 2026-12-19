@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 import '../graph/graph_view.dart';
@@ -30,7 +30,7 @@ class PhotosTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final view = ref.watch(photosViewProvider);
     return SafeArea(
       bottom: false,
@@ -63,7 +63,7 @@ class PhotosTab extends ConsumerWidget {
                         child: Center(
                           child: Text(
                             ref.watch(showThreadProvider) ? 'content · time' : 'content',
-                            style: ThreadText.mono(11, color: c.muted),
+                            style: PhloxText.mono(11, color: c.muted),
                           ),
                         ),
                       ),

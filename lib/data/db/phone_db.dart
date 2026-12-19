@@ -8,7 +8,7 @@ enum BackupState {
   /// Not on the server yet.
   waiting,
 
-  /// Thread sent it.
+  /// Phlox sent it.
   uploaded,
 
   /// The server already had it (sent earlier, or by the official app).
@@ -122,7 +122,7 @@ class PhoneDb extends _$PhoneDb {
   PhoneDb(super.e);
 
   /// The database file in the app's private storage.
-  PhoneDb.open() : super(driftDatabase(name: 'thread'));
+  PhoneDb.open() : super(driftDatabase(name: 'phlox'));
 
   @override
   int get schemaVersion => 4;

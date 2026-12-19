@@ -16,7 +16,7 @@ if (keystorePropertiesFile.exists()) {
 }
 
 android {
-    namespace = "io.github.oluwatodimuadegoke.thread"
+    namespace = "io.github.oluwatodimuadegoke.phlox"
     // 37: permission_handler needs it to build. Devices supported are set by minSdk.
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
@@ -38,7 +38,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "io.github.oluwatodimuadegoke.thread"
+        applicationId = "io.github.oluwatodimuadegoke.phlox"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

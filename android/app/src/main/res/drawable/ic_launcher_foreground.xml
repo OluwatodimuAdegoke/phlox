@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Thread's icon, from the design's home-screen size: a small graph, its
+<!-- Phlox's icon, from the design's home-screen size: a small graph, its
      centre photo in tangerine. Shrunk to 78% around the centre so the
      outer dots stay inside the round masks some launchers use. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"

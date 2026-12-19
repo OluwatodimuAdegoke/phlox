@@ -50,7 +50,7 @@ class PictureCache {
       final bytes = await server.image(address, id, size);
       if (bytes == null) return null;
       final data = Uint8List.fromList(bytes);
-      // Written next to it, then renamed: if Thread is stopped halfway, no
+      // Written next to it, then renamed: if Phlox is stopped halfway, no
       // cut-off picture is kept.
       final part = File('${file.path}.part');
       await part.writeAsBytes(data, flush: true);

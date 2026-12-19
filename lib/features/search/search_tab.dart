@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../photos/photo_set_page.dart';
@@ -51,7 +51,7 @@ class _SearchTabState extends ConsumerState<SearchTab> {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final query = _query;
     final results = query == null ? null : ref.watch(searchResultsProvider((text: query, filters: _filters)));
     final recent = ref.watch(recentSearchesProvider);
@@ -69,7 +69,7 @@ class _SearchTabState extends ConsumerState<SearchTab> {
             const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 0), child: SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, child: PageTitle('search')))),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-              child: Text('describe a photo', style: ThreadText.mono(11, color: c.muted)),
+              child: Text('describe a photo', style: PhloxText.mono(11, color: c.muted)),
             ),
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
@@ -83,13 +83,13 @@ class _SearchTabState extends ConsumerState<SearchTab> {
                       textInputAction: TextInputAction.search,
                       onSubmitted: _search,
                       cursorColor: c.accent,
-                      style: ThreadText.sans(22, color: c.ink, letterSpacing: -0.22),
+                      style: PhloxText.sans(22, color: c.ink, letterSpacing: -0.22),
                       decoration: InputDecoration(
                         border: InputBorder.none,
                         isCollapsed: true,
                         contentPadding: const EdgeInsets.symmetric(vertical: 13),
                         hintText: 'sunset over water',
-                        hintStyle: ThreadText.sans(22, color: c.dotLater, letterSpacing: -0.22),
+                        hintStyle: PhloxText.sans(22, color: c.dotLater, letterSpacing: -0.22),
                       ),
                     ),
                   ),
@@ -104,7 +104,7 @@ class _SearchTabState extends ConsumerState<SearchTab> {
                             child: Pressable(
                               behavior: HitTestBehavior.opaque,
                               onTap: _clear,
-                              child: SizedBox(width: 44, height: 44, child: Center(child: ThreadIcon(ThreadIconKind.close, size: 18, color: c.muted))),
+                              child: SizedBox(width: 44, height: 44, child: Center(child: PhloxIcon(PhloxIconKind.close, size: 18, color: c.muted))),
                             ),
                           ),
                   ),
@@ -143,7 +143,7 @@ class _SearchTabState extends ConsumerState<SearchTab> {
                     AsyncError() => 'search failed',
                     _ => 'searching…',
                   },
-                  style: ThreadText.mono(11, color: c.muted),
+                  style: PhloxText.mono(11, color: c.muted),
                 ),
               ),
               if (results.value case final photos? when photos.isNotEmpty)
@@ -158,7 +158,7 @@ class _SearchTabState extends ConsumerState<SearchTab> {
                 padding: const EdgeInsets.fromLTRB(16, 22, 4, 4),
                 child: Row(
                   children: [
-                    Expanded(child: Text('recent', style: ThreadText.sans(15, weight: FontWeight.w500, color: c.ink))),
+                    Expanded(child: Text('recent', style: PhloxText.sans(15, weight: FontWeight.w500, color: c.ink))),
                     Semantics(
                       button: true,
                       label: 'clear recent searches',
@@ -166,7 +166,7 @@ class _SearchTabState extends ConsumerState<SearchTab> {
                       child: Pressable(
                         behavior: HitTestBehavior.opaque,
                         onTap: () => ref.read(recentSearchesProvider.notifier).clear(),
-                        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), child: Text('clear', style: ThreadText.mono(12, color: c.muted))),
+                        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), child: Text('clear', style: PhloxText.mono(12, color: c.muted))),
                       ),
                     ),
                   ],
@@ -220,7 +220,7 @@ class _SearchTabState extends ConsumerState<SearchTab> {
 
   void _pick<T>(String title, List<T> options, T current, String Function(T) label, ValueChanged<T> onPick) {
     _focus.unfocus();
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: c.background,
@@ -232,7 +232,7 @@ class _SearchTabState extends ConsumerState<SearchTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(title, style: ThreadText.mono(11, color: c.muted)),
+              Text(title, style: PhloxText.mono(11, color: c.muted)),
               const SizedBox(height: 6),
               for (final o in options)
                 SheetOption(
@@ -260,7 +260,7 @@ class _FilterButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Semantics(
       button: true,
       label: '$name: $value',
@@ -280,10 +280,10 @@ class _FilterButton extends StatelessWidget {
                     TextSpan(text: '$name ', style: TextStyle(color: c.muted)),
                     TextSpan(text: value),
                   ]),
-                  style: ThreadText.mono(12, color: c.ink),
+                  style: PhloxText.mono(12, color: c.ink),
                 ),
                 const SizedBox(width: 3),
-                ThreadIcon(ThreadIconKind.caretDown, size: 12, color: c.ink),
+                PhloxIcon(PhloxIconKind.caretDown, size: 12, color: c.ink),
               ],
             ),
           ),
@@ -302,7 +302,7 @@ class _RecentRow extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final n = ref.watch(searchResultsProvider((text: query, filters: filters))).value?.length;
     return Semantics(
       button: true,
@@ -316,8 +316,8 @@ class _RecentRow extends ConsumerWidget {
           child: Row(
             children: [
               SizedBox(width: 24, child: Align(alignment: Alignment.centerLeft, child: Knot(size: 9, color: c.ink))),
-              Expanded(child: Text(query, style: ThreadText.sans(15, color: c.ink), maxLines: 1, overflow: TextOverflow.ellipsis)),
-              if (n != null) Text('$n', style: ThreadText.mono(11, color: c.muted)),
+              Expanded(child: Text(query, style: PhloxText.sans(15, color: c.ink), maxLines: 1, overflow: TextOverflow.ellipsis)),
+              if (n != null) Text('$n', style: PhloxText.mono(11, color: c.muted)),
             ],
           ),
         ),

@@ -25,9 +25,9 @@ Network networkFrom(List<ConnectivityResult> r) => r.contains(ConnectivityResult
         ? Network.mobile
         : Network.none;
 
-/// The real backup, while Thread is open: runs the engine when it opens,
+/// The real backup, while Phlox is open: runs the engine when it opens,
 /// when the network or the server comes back, when backup settings
-/// change, and every 10 minutes. With Thread closed, BackupWorker runs it.
+/// change, and every 10 minutes. With Phlox closed, BackupWorker runs it.
 class LiveBackupNotifier extends BackupNotifier {
   late BackupEngine _engine;
   var _counts = const BackupCounts();
@@ -58,7 +58,7 @@ class LiveBackupNotifier extends BackupNotifier {
     )
       ..onSignedOut = (() => ref.read(connectionProvider.notifier).look())
       // ignore: avoid_print
-      ..log = (line) => print('ThreadBackup app $line');
+      ..log = (line) => print('PhloxBackup app $line');
 
     final counts = db.watchCounts().listen((c) async {
       _counts = c;
@@ -125,7 +125,7 @@ class LiveBackupNotifier extends BackupNotifier {
     },
     skipped: () {
       // ignore: avoid_print
-      print('ThreadBackup app: background run going, skipped');
+      print('PhloxBackup app: background run going, skipped');
     },
   );
 

@@ -7,17 +7,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thread/app.dart';
-import 'package:thread/core/theme/thread_theme.dart';
-import 'package:thread/core/widgets/thread_widgets.dart';
-import 'package:thread/data/settings/settings.dart';
-import 'package:thread/features/setup/setup_flow.dart';
-import 'package:thread/data/models.dart';
-import 'package:thread/data/sample/sample_library.dart';
-import 'package:thread/data/providers.dart';
-import 'package:thread/features/graph/graph_view.dart';
-import 'package:thread/features/photos/photos_tab.dart';
-import 'package:thread/features/viewer/photo_viewer.dart';
+import 'package:phlox/app.dart';
+import 'package:phlox/core/theme/phlox_theme.dart';
+import 'package:phlox/core/widgets/phlox_widgets.dart';
+import 'package:phlox/data/settings/settings.dart';
+import 'package:phlox/features/setup/setup_flow.dart';
+import 'package:phlox/data/models.dart';
+import 'package:phlox/data/sample/sample_library.dart';
+import 'package:phlox/data/providers.dart';
+import 'package:phlox/features/graph/graph_view.dart';
+import 'package:phlox/features/photos/photos_tab.dart';
+import 'package:phlox/features/viewer/photo_viewer.dart';
 
 Future<void> loadFonts() async {
   for (final (family, file) in [('Geist', 'assets/fonts/Geist.ttf'), ('GeistMono', 'assets/fonts/GeistMono.ttf')]) {
@@ -37,7 +37,7 @@ Future<void> shoot(WidgetTester tester, String name, {required Brightness bright
   final container = ProviderContainer();
   addTearDown(container.dispose);
   container.read(photosViewProvider.notifier).show(view);
-  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const ThreadApp()));
+  await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const PhloxApp()));
   final photos = await tester.runAsync(() => container.read(photosProvider.future));
   await tester.runAsync(() async {
     for (final p in photos!) {
@@ -115,7 +115,7 @@ Future<void> shootSetup(WidgetTester tester, String name, int step) async {
       // By the folders step, photo access was given.
       phoneMediaProvider.overrideWithValue(SampleMedia()..photos = step == 3 ? MediaAccess.all : MediaAccess.no),
     ],
-    child: MaterialApp(debugShowCheckedModeBanner: false, theme: ThreadTheme.light(), home: SetupFlow(startAt: step)),
+    child: MaterialApp(debugShowCheckedModeBanner: false, theme: PhloxTheme.light(), home: SetupFlow(startAt: step)),
   ));
   await tester.pumpAndSettle();
   if (step == 0) {

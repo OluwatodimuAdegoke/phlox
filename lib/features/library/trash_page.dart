@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../data/providers.dart';
 import '../photos/photo_set_page.dart';
 import '../../core/widgets/pressable.dart';
@@ -17,7 +17,7 @@ class TrashPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final photos = ref.watch(trashPhotosProvider);
     final n = photos.length;
     return PhotoSetPage(
@@ -47,7 +47,7 @@ class TrashPage extends ConsumerWidget {
                 },
                 child: SizedBox(
                   height: 48,
-                  child: Center(child: Text('empty trash', style: ThreadText.mono(12, color: c.danger))),
+                  child: Center(child: Text('empty trash', style: PhloxText.mono(12, color: c.danger))),
                 ),
               ),
             ),

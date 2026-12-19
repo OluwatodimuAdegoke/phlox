@@ -5,13 +5,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:thread/data/connection.dart';
-import 'package:thread/data/immich/immich_server.dart';
-import 'package:thread/data/immich/net_rules.dart';
-import 'package:thread/data/immich/session_store.dart';
-import 'package:thread/data/models.dart';
-import 'package:thread/data/providers.dart';
-import 'package:thread/data/repositories.dart';
+import 'package:phlox/data/connection.dart';
+import 'package:phlox/data/immich/immich_server.dart';
+import 'package:phlox/data/immich/net_rules.dart';
+import 'package:phlox/data/immich/session_store.dart';
+import 'package:phlox/data/models.dart';
+import 'package:phlox/data/providers.dart';
+import 'package:phlox/data/repositories.dart';
 
 /// A pretend Immich. Remembers what it was sent.
 class FakeImmich {
@@ -114,7 +114,7 @@ void main() {
       expect(jsonEncode(s.toJson()), isNot(contains('right')));
       expect(s.toString(), isNot(contains('tok-123')), reason: 'never print the token');
       // Login says which device this is (shown in Immich's device list).
-      expect(fake.sent.last.headers['deviceModel'], 'Thread');
+      expect(fake.sent.last.headers['deviceModel'], 'Phlox');
     });
 
     test('a session the server ended is forgotten', () async {
@@ -163,7 +163,7 @@ void main() {
       expect(v['b'], (Verdict.have, 'r-b'));
       expect(v['c']!.$1, Verdict.cannot);
 
-      final dir = await Directory.systemTemp.createTemp('thread');
+      final dir = await Directory.systemTemp.createTemp('phlox');
       addTearDown(() => dir.delete(recursive: true));
       final f = File('${dir.path}/IMG_1.jpg')..writeAsBytesSync(List.filled(1000, 7));
       final progress = <double>[];

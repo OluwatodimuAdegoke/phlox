@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
 
-import '../../core/theme/thread_theme.dart';
+import '../../core/theme/phlox_theme.dart';
 import '../../data/graph_models.dart';
 import 'graph_sim.dart';
 
@@ -233,7 +233,7 @@ class GraphPainter extends CustomPainter {
       _labels.clear();
     }
     return _labels.putIfAbsent((text, color.toARGB32()), () {
-      final style = ThreadText.mono(11, color: color);
+      final style = PhloxText.mono(11, color: color);
       final tp = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr)..layout();
       // A dark outline behind the name keeps it readable over dots and links.
       final halo = TextPainter(

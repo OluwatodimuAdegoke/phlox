@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../data/models.dart';
 import '../../data/connection.dart';
 import '../../data/providers.dart';
@@ -24,7 +24,7 @@ class SettingsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final s = ref.watch(settingsProvider);
     final conn = ref.watch(connectionProvider);
@@ -34,7 +34,7 @@ class SettingsScreen extends ConsumerWidget {
 
     Widget toggle(String name, bool value, AppSettings Function(AppSettings s, bool on) change) => SettingRow(
           title: name,
-          trailing: ThreadSwitch(label: name, value: value, onChanged: (on) => set((s) => change(s, on))),
+          trailing: PhloxSwitch(label: name, value: value, onChanged: (on) => set((s) => change(s, on))),
         );
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -80,7 +80,7 @@ class SettingsScreen extends ConsumerWidget {
                     toggle('back up photos already on phone', s.backupExisting, (s, on) => s.copyWith(backupExisting: on)),
                     SettingRow(
                       title: 'check for new photos',
-                      subtitle: 'with thread closed, besides right after a new photo',
+                      subtitle: 'with phlox closed, besides right after a new photo',
                       value: everyLabel(s.checkEveryMinutes),
                       chevron: true,
                       onTap: () => _pickEvery(context, ref),
@@ -89,7 +89,7 @@ class SettingsScreen extends ConsumerWidget {
                     SettingRow(
                       title: 'share without location',
                       subtitle: 'shared photos and videos leave out where they were taken. your backup keeps it',
-                      trailing: ThreadSwitch(
+                      trailing: PhloxSwitch(
                         label: 'share without location',
                         value: s.shareWithoutLocation,
                         onChanged: (on) => set((s) => s.copyWith(shareWithoutLocation: on)),
@@ -118,7 +118,7 @@ class SettingsScreen extends ConsumerWidget {
                       onTap: ref.watch(helperGraphProvider) == null
                           ? null
                           : () async {
-                              await showThreadSheet<void>(context, title: 'graph helper on the pi', builder: (_) => const HelperSheet());
+                              await showPhloxSheet<void>(context, title: 'graph helper on the pi', builder: (_) => const HelperSheet());
                               ref.invalidate(helperRunningProvider);
                             },
                     ),
@@ -147,7 +147,7 @@ class SettingsScreen extends ConsumerWidget {
                         child: Pressable(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => _signOut(context, ref),
-                          child: SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Text('sign out', style: ThreadText.sans(15, color: c.danger)))),
+                          child: SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Text('sign out', style: PhloxText.sans(15, color: c.danger)))),
                         ),
                       ),
                     ),
@@ -164,7 +164,7 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _editAddress(BuildContext context, WidgetRef ref, {required bool home}) async {
     final s = ref.read(settingsProvider);
     final text = TextEditingController(text: home ? s.homeAddress : s.awayAddress);
-    final saved = await showThreadSheet<String>(
+    final saved = await showPhloxSheet<String>(
       context,
       title: home ? 'home address' : 'away address',
       builder: (context) => _AddressEditor(controller: text, home: home),
@@ -176,7 +176,7 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _pickGrouping(BuildContext context, WidgetRef ref) async {
     final current = ref.read(showThreadProvider);
-    final picked = await showThreadSheet<bool>(
+    final picked = await showPhloxSheet<bool>(
       context,
       title: 'group photos by',
       builder: (context) => Column(
@@ -195,7 +195,7 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _pickEvery(BuildContext context, WidgetRef ref) async {
     final current = ref.read(settingsProvider).checkEveryMinutes;
-    final picked = await showThreadSheet<int>(
+    final picked = await showPhloxSheet<int>(
       context,
       title: 'check for new photos',
       builder: (context) => Column(
@@ -271,7 +271,7 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
@@ -285,7 +285,7 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
           onSubmitted: (_) => _test(),
         ),
         const SizedBox(height: 6),
-        Text(widget.home ? 'used on your home wi-fi' : 'your tailscale address · tailscale must be on', style: ThreadText.mono(11, color: c.muted)),
+        Text(widget.home ? 'used on your home wi-fi' : 'your tailscale address · tailscale must be on', style: PhloxText.mono(11, color: c.muted)),
         if (_result != null) ...[
           const SizedBox(height: 12),
           StatusLine(text: _result!, ok: _ok),
@@ -304,7 +304,7 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
                     height: 46,
                     alignment: Alignment.center,
                     decoration: BoxDecoration(color: c.ink, borderRadius: BorderRadius.circular(12)),
-                    child: Text('save', style: ThreadText.sans(15, weight: FontWeight.w500, color: c.background)),
+                    child: Text('save', style: PhloxText.sans(15, weight: FontWeight.w500, color: c.background)),
                   ),
                 ),
               ),
@@ -316,7 +316,7 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
   }
 }
 
-/// The server line: where Thread is connected, or that it can't reach it.
+/// The server line: where Phlox is connected, or that it can't reach it.
 Widget connectionLine(Connection conn) {
   final check = conn.check;
   if (conn.connected && check != null) {

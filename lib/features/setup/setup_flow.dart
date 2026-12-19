@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../data/models.dart';
 import '../../data/connection.dart';
 import '../../data/providers.dart';
@@ -82,7 +82,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     return PopScope(
       canPop: _step == 0 || _justSignIn,
@@ -112,7 +112,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
                               child: Pressable(
                                 behavior: HitTestBehavior.opaque,
                                 onTap: _back,
-                                child: const SizedBox(width: 44, height: 44, child: Align(alignment: Alignment.centerLeft, child: ThreadIcon(ThreadIconKind.back))),
+                                child: const SizedBox(width: 44, height: 44, child: Align(alignment: Alignment.centerLeft, child: PhloxIcon(PhloxIconKind.back))),
                               ),
                             ),
                     ),
@@ -130,7 +130,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
                               email: _email,
                               password: _password,
                               onNext: _next,
-                              note: widget.signInOnly ? "Thread isn't signed in to your server (never signed in, signed out there, or the login expired). Sign in to keep backing up." : null,
+                              note: widget.signInOnly ? "Phlox isn't signed in to your server (never signed in, signed out there, or the login expired). Sign in to keep backing up." : null,
                               onChangeAddresses: widget.signInOnly
                                   ? () => setState(() {
                                         _fixing = true;
@@ -163,7 +163,7 @@ class _StepThread extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Semantics(
       label: 'step ${current + 1} of ${steps.length}, ${steps[current]}',
       excludeSemantics: true,
@@ -204,7 +204,7 @@ class _StepThread extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      Text(steps[i], style: ThreadText.mono(11, color: i == current ? c.ink : c.muted)),
+                      Text(steps[i], style: PhloxText.mono(11, color: i == current ? c.ink : c.muted)),
                     ],
                   ),
               ],
@@ -229,7 +229,7 @@ class _StepPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -238,14 +238,14 @@ class _StepPage extends StatelessWidget {
             padding: EdgeInsets.zero,
             children: [
               const SizedBox(height: 28),
-              Text('step $number of 4', style: ThreadText.mono(11, color: c.muted)),
+              Text('step $number of 4', style: PhloxText.mono(11, color: c.muted)),
               const SizedBox(height: 8),
               Semantics(
                 header: true,
-                child: Text(title, style: ThreadText.sans(34, weight: FontWeight.w500, color: c.ink, letterSpacing: -0.68).copyWith(height: 1.15)),
+                child: Text(title, style: PhloxText.sans(34, weight: FontWeight.w500, color: c.ink, letterSpacing: -0.68).copyWith(height: 1.15)),
               ),
               const SizedBox(height: 12),
-              Text(body, style: ThreadText.sans(15, color: dark(context) ? c.muted : ThreadColors.paperText).copyWith(height: 1.5)),
+              Text(body, style: PhloxText.sans(15, color: dark(context) ? c.muted : PhloxColors.paperText).copyWith(height: 1.5)),
               ...children,
               const SizedBox(height: 20),
             ],
@@ -267,7 +267,7 @@ class _FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 22),
-        child: Text(text, style: ThreadText.sans(15, weight: FontWeight.w500, color: ThreadColors.of(context).ink)),
+        child: Text(text, style: PhloxText.sans(15, weight: FontWeight.w500, color: PhloxColors.of(context).ink)),
       );
 }
 
@@ -279,7 +279,7 @@ class _Hint extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 6),
-        child: Text(text, style: ThreadText.mono(11, color: ThreadColors.of(context).muted)),
+        child: Text(text, style: PhloxText.mono(11, color: PhloxColors.of(context).muted)),
       );
 }
 
@@ -446,7 +446,7 @@ class _SignInStepState extends ConsumerState<_SignInStep> {
     return _StepPage(
       number: 2,
       title: 'sign in to immich',
-      body: widget.note ?? 'Use your Immich account. Thread keeps a login session on this phone, never your password.',
+      body: widget.note ?? 'Use your Immich account. Phlox keeps a login session on this phone, never your password.',
       button: PrimaryButton(label: 'sign in', busy: _busy, onTap: _signIn),
       children: [
         const _FieldLabel('email'),
@@ -533,7 +533,7 @@ class _PermissionsStepState extends ConsumerState<_PermissionsStep> with Widgets
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final m = ref.read(phoneMediaProvider);
     final rows = [
       (
@@ -552,7 +552,7 @@ class _PermissionsStepState extends ConsumerState<_PermissionsStep> with Widgets
     ];
     return _StepPage(
       number: 3,
-      title: 'let thread back up',
+      title: 'let phlox back up',
       body: 'Android asks for each of these. Only photos and videos is required.',
       button: PrimaryButton(label: 'continue', onTap: _photos != MediaAccess.no ? widget.onNext : null),
       children: [
@@ -578,14 +578,14 @@ class _PermissionsStepState extends ConsumerState<_PermissionsStep> with Widgets
                                     mainAxisSize: MainAxisSize.min,
                                     crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
-                                      Text(name, style: ThreadText.sans(15, color: c.ink)),
+                                      Text(name, style: PhloxText.sans(15, color: c.ink)),
                                       const SizedBox(height: 2),
-                                      Text(why, style: ThreadText.mono(11, color: c.muted)),
+                                      Text(why, style: PhloxText.mono(11, color: c.muted)),
                                     ],
                                   ),
                                 ),
                                 allowed
-                                    ? Text('allowed', style: ThreadText.mono(12, color: c.accent))
+                                    ? Text('allowed', style: PhloxText.mono(12, color: c.accent))
                                     : Semantics(
                                         button: true,
                                         label: '$action $name',
@@ -597,7 +597,7 @@ class _PermissionsStepState extends ConsumerState<_PermissionsStep> with Widgets
                                             height: 44,
                                             child: Padding(
                                               padding: const EdgeInsets.only(left: 12),
-                                              child: Center(child: Text(action, style: ThreadText.mono(12, color: c.ink))),
+                                              child: Center(child: Text(action, style: PhloxText.mono(12, color: c.ink))),
                                             ),
                                           ),
                                         ),
@@ -638,7 +638,7 @@ class _FoldersStep extends ConsumerWidget {
         const SizedBox(height: 10),
         SettingRow(
           title: 'photos already on the phone',
-          trailing: ThreadSwitch(label: 'back up photos already on the phone', value: s.backupExisting, onChanged: (on) => set((s) => s.copyWith(backupExisting: on))),
+          trailing: PhloxSwitch(label: 'back up photos already on the phone', value: s.backupExisting, onChanged: (on) => set((s) => s.copyWith(backupExisting: on))),
         ),
         const _Hint('off: only photos taken from now on'),
       ],

@@ -1,5 +1,5 @@
-name: thread
-description: "Thread: my own photo app for my Immich server"
+name: phlox
+description: "Phlox: a backup-first photo app for your own Immich server"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

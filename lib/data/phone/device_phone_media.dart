@@ -24,7 +24,7 @@ class DevicePhoneMedia implements PhoneMedia {
   }
 
   // Photos and videos, with their location kept: without the location
-  // permission Android strips GPS from photos as Thread reads them.
+  // permission Android strips GPS from photos as Phlox reads them.
   static const _option = PermissionRequestOption(androidPermission: AndroidPermission(type: RequestType.common, mediaLocation: true));
 
   static MediaAccess _map(PermissionState s) => switch (s) {
@@ -130,9 +130,9 @@ class DevicePhoneMedia implements PhoneMedia {
   @override
   Future<void> saveToGallery(File file, String name, {required bool isVideo}) async {
     if (isVideo) {
-      await PhotoManager.editor.saveVideo(file, title: name, relativePath: 'Pictures/Thread');
+      await PhotoManager.editor.saveVideo(file, title: name, relativePath: 'Pictures/Phlox');
     } else {
-      await PhotoManager.editor.saveImageWithPath(file.path, title: name, relativePath: 'Pictures/Thread');
+      await PhotoManager.editor.saveImageWithPath(file.path, title: name, relativePath: 'Pictures/Phlox');
     }
   }
 

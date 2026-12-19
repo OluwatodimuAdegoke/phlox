@@ -1,4 +1,4 @@
-package io.github.oluwatodimuadegoke.thread
+package io.github.oluwatodimuadegoke.phlox
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -22,7 +22,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 /**
- * Runs the backup with Thread closed, the way the Immich app does: starts a
+ * Runs the backup with Phlox closed, the way the Immich app does: starts a
  * hidden Flutter engine and runs the same Dart backup code as the screens
  * (backgroundBackup in lib/background.dart). Shows a notification while it
  * works so Android doesn't stop a long backup halfway.
@@ -33,7 +33,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private const val NOTE_ID = 7301
         private const val PROBLEMS = "problems"
         private const val PROBLEM_ID = 7302
-        private const val TAG = "ThreadBackup"
+        private const val TAG = "PhloxBackup"
 
         @Volatile var appVisible = false
 
@@ -59,11 +59,11 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result {
         val newPhotos = inputData.getBoolean("newPhotos", false)
         if (newPhotos) Schedule.armNewPhotoTrigger(applicationContext)
-        // Thread on a lit screen backs up by itself; behind the lock screen
+        // Phlox on a lit screen backs up by itself; behind the lock screen
         // it may be held back, so the worker goes ahead then.
         val screenOn = (applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
         if (appVisible && screenOn) {
-            Log.i(TAG, "skipped: thread is on screen")
+            Log.i(TAG, "skipped: phlox is on screen")
             return Result.success()
         }
         if (!claim("worker")) {
@@ -97,7 +97,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             loader.ensureInitializationComplete(applicationContext, null)
             val e = FlutterEngine(applicationContext)
             engine = e
-            MethodChannel(e.dartExecutor.binaryMessenger, "thread/background").setMethodCallHandler { call, result ->
+            MethodChannel(e.dartExecutor.binaryMessenger, "phlox/background").setMethodCallHandler { call, result ->
                 when (call.method) {
                     "progress" -> {
                         val done = call.argument<Int>("done") ?: 0
@@ -120,7 +120,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     else -> result.notImplemented()
                 }
             }
-            e.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "package:thread/background.dart", "backgroundBackup"))
+            e.dartExecutor.executeDartEntrypoint(DartExecutor.DartEntrypoint(loader.findAppBundlePath(), "package:phlox/background.dart", "backgroundBackup"))
         }
         cont.invokeOnCancellation { main.post { engine?.destroy() } }
     }
@@ -141,7 +141,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             .build()
     }
 
-    /// A problem the backup can't fix by itself: told once, and a tap opens Thread.
+    /// A problem the backup can't fix by itself: told once, and a tap opens Phlox.
     private fun problem(text: String) {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(PROBLEMS) == null) {

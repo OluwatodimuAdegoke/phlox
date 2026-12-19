@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../settings/settings.dart';
 
-/// Tells Android when to wake the backup with Thread closed.
+/// Tells Android when to wake the backup with Phlox closed.
 abstract interface class BackgroundSchedule {
   /// On while set up and not paused, with the settings' conditions; off
   /// otherwise.
@@ -32,7 +32,7 @@ class NoSchedule implements BackgroundSchedule {
 
 /// The real phone (MainActivity.kt, Schedule.kt).
 class AndroidSchedule implements BackgroundSchedule {
-  static const _channel = MethodChannel('thread/schedule');
+  static const _channel = MethodChannel('phlox/schedule');
 
   @override
   Future<void> apply(AppSettings s) async {

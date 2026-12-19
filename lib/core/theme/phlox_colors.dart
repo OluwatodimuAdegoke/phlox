@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 
-/// Thread's palette, taken from the design canvas ("Tangerine" theme).
+/// Phlox's palette, taken from the design canvas ("Tangerine" theme).
 ///
-/// Read it in widgets with `ThreadColors.of(context)`.
+/// Read it in widgets with `PhloxColors.of(context)`.
 @immutable
-class ThreadColors extends ThemeExtension<ThreadColors> {
-  const ThreadColors({
+class PhloxColors extends ThemeExtension<PhloxColors> {
+  const PhloxColors({
     required this.background,
     required this.ink,
     required this.muted,
@@ -62,7 +62,7 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
   /// since the paper is light in both.
   static const paperText = Color(0xFF55575E);
 
-  static const light = ThreadColors(
+  static const light = PhloxColors(
     background: Color(0xFFF7F4EF),
     ink: Color(0xFF17181B),
     muted: Color(0xFF6B6E76),
@@ -78,7 +78,7 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
     danger: Color(0xFFB42318),
   );
 
-  static const dark = ThreadColors(
+  static const dark = PhloxColors(
     background: Color(0xFF121212),
     ink: Color(0xFFE3E3E0),
     muted: Color(0xFF8B8D94),
@@ -94,11 +94,11 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
     danger: Color(0xFFF97066),
   );
 
-  static ThreadColors of(BuildContext context) =>
-      Theme.of(context).extension<ThreadColors>()!;
+  static PhloxColors of(BuildContext context) =>
+      Theme.of(context).extension<PhloxColors>()!;
 
   @override
-  ThreadColors copyWith({
+  PhloxColors copyWith({
     Color? background,
     Color? ink,
     Color? muted,
@@ -113,7 +113,7 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
     Color? dotLater,
     Color? danger,
   }) {
-    return ThreadColors(
+    return PhloxColors(
       background: background ?? this.background,
       ink: ink ?? this.ink,
       muted: muted ?? this.muted,
@@ -131,10 +131,10 @@ class ThreadColors extends ThemeExtension<ThreadColors> {
   }
 
   @override
-  ThreadColors lerp(ThreadColors? other, double t) {
+  PhloxColors lerp(PhloxColors? other, double t) {
     if (other == null) return this;
     Color l(Color a, Color b) => Color.lerp(a, b, t)!;
-    return ThreadColors(
+    return PhloxColors(
       background: l(background, other.background),
       ink: l(ink, other.ink),
       muted: l(muted, other.muted),

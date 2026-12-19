@@ -5,10 +5,10 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:thread/data/graph_models.dart';
-import 'package:thread/data/immich/session_store.dart';
-import 'package:thread/data/library/helper_graph.dart';
-import 'package:thread/data/models.dart';
+import 'package:phlox/data/graph_models.dart';
+import 'package:phlox/data/immich/session_store.dart';
+import 'package:phlox/data/library/helper_graph.dart';
+import 'package:phlox/data/models.dart';
 
 Photo photo(String id) => Photo(id: id, image: const AssetImage('x'), width: 1, height: 1, takenAt: DateTime(2026, 12, 1));
 
@@ -30,7 +30,7 @@ final doc = {
 };
 
 void main() {
-  test("the helper's graph becomes the app's, with only the photos Thread shows", () {
+  test("the helper's graph becomes the app's, with only the photos Phlox shows", () {
     final g = HelperGraph.fromJson(doc, [photo('a'), photo('b'), photo('new')]);
     expect(g.clusters.map((c) => c.id), ['c0']);
     expect(g.clusters.single.photoIds, ['a', 'b']);

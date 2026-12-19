@@ -17,14 +17,14 @@ import 'data/phone/device_phone_media.dart';
 import 'data/providers.dart';
 import 'data/settings/settings.dart';
 
-/// The backup with Thread closed. Android's BackupWorker starts a hidden
+/// The backup with Phlox closed. Android's BackupWorker starts a hidden
 /// Flutter engine that runs this, the same engine code as the screens use,
 /// then tells it when it's done.
 @pragma('vm:entry-point')
 Future<void> backgroundBackup() async {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
-  const channel = MethodChannel('thread/background');
+  const channel = MethodChannel('phlox/background');
   var ok = true;
   PhoneDb? db;
   try {
@@ -53,7 +53,7 @@ Future<void> backgroundBackup() async {
         network: () async => networkFrom(await Connectivity().checkConnectivity()),
       )
         // ignore: avoid_print
-        ..log = (line) => print('ThreadBackup background $line');
+        ..log = (line) => print('PhloxBackup background $line');
       Future<void> tell() => db!.watchCounts().first.then((c) => channel.invokeMethod('progress', {'done': c.done, 'total': c.total, 'name': engine.uploading.value?.asset.name}));
       engine.uploading.addListener(() {
         // A new file started (progress within a file isn't shown here).
@@ -85,7 +85,7 @@ Future<void> backgroundBackup() async {
     ok = false;
     // Shows in the phone's log. Errors here never carry the login.
     // ignore: avoid_print
-    print('ThreadBackup dart: ${e.runtimeType}: $e\n${stack.toString().split('\n').take(6).join('\n')}');
+    print('PhloxBackup dart: ${e.runtimeType}: $e\n${stack.toString().split('\n').take(6).join('\n')}');
   } finally {
     await db?.close();
   }

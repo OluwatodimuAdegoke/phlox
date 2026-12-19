@@ -145,7 +145,7 @@ class LibrarySync {
     return n;
   }
 
-  /// A server photo or video as a row, or null for ones Thread doesn't show.
+  /// A server photo or video as a row, or null for ones Phlox doesn't show.
   static RemoteAssetsCompanion? assetRow(Map<String, Object?> d) {
     final id = d['id'];
     final type = d['type'];

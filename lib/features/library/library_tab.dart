@@ -3,9 +3,9 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../core/widgets/retry_image.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
@@ -22,7 +22,7 @@ class LibraryTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final collections = ref.watch(collectionsProvider).value;
     final favorites = ref.watch(favoritePhotosProvider);
     final trash = ref.watch(trashPhotosProvider);
@@ -48,7 +48,7 @@ class LibraryTab extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
             child: Row(
               children: [
-                Expanded(child: Text('albums', style: ThreadText.sans(17, weight: FontWeight.w500, color: c.ink))),
+                Expanded(child: Text('albums', style: PhloxText.sans(17, weight: FontWeight.w500, color: c.ink))),
                 Semantics(
                   button: true,
                   child: Pressable(
@@ -58,7 +58,7 @@ class LibraryTab extends ConsumerWidget {
                       height: 44,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Center(child: Text('+ new album', style: ThreadText.mono(12, color: c.ink))),
+                        child: Center(child: Text('+ new album', style: PhloxText.mono(12, color: c.ink))),
                       ),
                     ),
                   ),
@@ -129,7 +129,7 @@ class _LibraryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Semantics(
       button: true,
       label: '${row.name}, ${row.photos.length}',
@@ -154,15 +154,15 @@ class _LibraryRow extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(row.name, style: ThreadText.sans(16, color: c.ink)),
+                              Text(row.name, style: PhloxText.sans(16, color: c.ink)),
                               if (row.sub != null) ...[
                                 const SizedBox(height: 2),
-                                Text(row.sub!, style: ThreadText.mono(11, color: row.subColor ?? c.muted)),
+                                Text(row.sub!, style: PhloxText.mono(11, color: row.subColor ?? c.muted)),
                               ],
                             ],
                           ),
                         ),
-                        Text('${row.photos.length}', style: ThreadText.mono(13, color: c.muted)),
+                        Text('${row.photos.length}', style: PhloxText.mono(13, color: c.muted)),
                       ],
                     ),
                   ),
@@ -187,7 +187,7 @@ class _AlbumCover extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final cover = album.cover;
     final dpr = MediaQuery.devicePixelRatioOf(context);
     return Semantics(
@@ -214,9 +214,9 @@ class _AlbumCover extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 6),
-              Text(album.name, style: ThreadText.sans(15, color: c.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(album.name, style: PhloxText.sans(15, color: c.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 2),
-              Text(count, style: ThreadText.mono(11, color: c.muted)),
+              Text(count, style: PhloxText.mono(11, color: c.muted)),
             ],
           ),
         ),

@@ -25,14 +25,14 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
 
   // How the phone shows up in Immich under Account Settings, Authorized
   // Devices.
-  static const _device = {'deviceModel': 'Thread', 'deviceType': 'Android'};
+  static const _device = {'deviceModel': 'Phlox', 'deviceType': 'Android'};
 
   Uri _api(String address, String path) => Uri.parse('${normalizeAddress(address)}/api$path');
 
   /// Headers every request carries.
   static Map<String, String> _headers({String? token, String accept = 'application/json'}) => {
         'accept': accept,
-        'user-agent': 'Thread (Android)',
+        'user-agent': 'Phlox (Android)',
         if (token != null) 'authorization': 'Bearer $token',
       };
 

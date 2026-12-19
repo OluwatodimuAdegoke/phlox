@@ -1,11 +1,11 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thread/data/backup/backup_engine.dart';
-import 'package:thread/data/db/phone_db.dart';
-import 'package:thread/data/models.dart';
-import 'package:thread/data/repositories.dart';
-import 'package:thread/data/sample/sample_library.dart';
-import 'package:thread/data/settings/settings.dart';
+import 'package:phlox/data/backup/backup_engine.dart';
+import 'package:phlox/data/db/phone_db.dart';
+import 'package:phlox/data/models.dart';
+import 'package:phlox/data/repositories.dart';
+import 'package:phlox/data/sample/sample_library.dart';
+import 'package:phlox/data/settings/settings.dart';
 
 /// A phone with a camera folder and a screenshots folder.
 class FakePhone extends SampleMedia {

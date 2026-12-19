@@ -58,7 +58,7 @@ class MemorySessionStore implements SessionStore {
 }
 
 /// Android's secure storage: encrypted with a key from the phone's
-/// Keystore, readable only by Thread, not in backups.
+/// Keystore, readable only by Phlox, not in backups.
 class SecureSessionStore implements SessionStore {
   SecureSessionStore([FlutterSecureStorage? storage]) : _storage = storage ?? const FlutterSecureStorage();
 

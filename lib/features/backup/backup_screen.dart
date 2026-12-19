@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
@@ -28,7 +28,7 @@ class BackupScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final b = ref.watch(backupStatusProvider);
     final backup = ref.read(backupStatusProvider.notifier);
@@ -64,9 +64,9 @@ class BackupScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
                         children: [
-                          Text('${b.done}', style: ThreadText.sans(72, weight: FontWeight.w500, color: c.ink, letterSpacing: -2.9).copyWith(height: 1)),
+                          Text('${b.done}', style: PhloxText.sans(72, weight: FontWeight.w500, color: c.ink, letterSpacing: -2.9).copyWith(height: 1)),
                           const SizedBox(width: 8),
-                          Text('/ ${b.total}', style: ThreadText.sans(28, color: c.muted)),
+                          Text('/ ${b.total}', style: PhloxText.sans(28, color: c.muted)),
                         ],
                       ),
                     ),
@@ -77,7 +77,7 @@ class BackupScreen extends ConsumerWidget {
                           : b.waitingFor != null
                               ? 'waiting for ${b.waitingFor} · ${b.network}'
                               : 'uploading over ${b.network} · ${b.place} · ${b.route}',
-                      style: ThreadText.mono(11, color: c.muted),
+                      style: PhloxText.mono(11, color: c.muted),
                     ),
                     const SizedBox(height: 12),
                     _Bar(progress: b.progress, height: 4, color: c.accent),
@@ -101,7 +101,7 @@ class BackupScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(b.uploadingName ?? cameraFileName(up.takenAt), style: ThreadText.mono(12, color: c.ink), overflow: TextOverflow.ellipsis),
+                            Text(b.uploadingName ?? cameraFileName(up.takenAt), style: PhloxText.mono(12, color: c.ink), overflow: TextOverflow.ellipsis),
                             const SizedBox(height: 6),
                             Row(
                               children: [
@@ -109,7 +109,7 @@ class BackupScreen extends ConsumerWidget {
                                 const SizedBox(width: 8),
                                 Text(
                                   [if (up.sizeBytes != null) '${(up.sizeBytes! / 1e6).toStringAsFixed(1)}\u00a0mb', '${(b.uploadProgress * 100).round()}%'].join(' · '),
-                                  style: ThreadText.mono(11, color: c.muted),
+                                  style: PhloxText.mono(11, color: c.muted),
                                 ),
                               ],
                             ),
@@ -184,7 +184,7 @@ class _Bar extends StatelessWidget {
       height: height,
       child: Stack(
         children: [
-          Positioned.fill(child: ColoredBox(color: ThreadColors.of(context).line)),
+          Positioned.fill(child: ColoredBox(color: PhloxColors.of(context).line)),
           Positioned.fill(
             child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: progress.clamp(0, 1), child: ColoredBox(color: color)),
           ),
@@ -206,7 +206,7 @@ class _QueueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Row(
       children: [
         SizedBox(width: 26, child: Align(alignment: Alignment.centerLeft, child: Knot(size: 11, color: knot))),
@@ -221,12 +221,12 @@ class _QueueRow extends StatelessWidget {
                     child: Text.rich(
                       TextSpan(children: [
                         TextSpan(text: title),
-                        if (note != null && note!.isNotEmpty) TextSpan(text: ' · $note', style: ThreadText.mono(11, color: c.danger)),
+                        if (note != null && note!.isNotEmpty) TextSpan(text: ' · $note', style: PhloxText.mono(11, color: c.danger)),
                       ]),
-                      style: ThreadText.sans(15, color: c.ink),
+                      style: PhloxText.sans(15, color: c.ink),
                     ),
                   ),
-                  if (value != null) Text(value!, style: ThreadText.mono(12, color: c.muted)),
+                  if (value != null) Text(value!, style: PhloxText.mono(12, color: c.muted)),
                   if (action != null)
                     Semantics(
                       button: true,
@@ -237,7 +237,7 @@ class _QueueRow extends StatelessWidget {
                           height: 44,
                           child: Padding(
                             padding: const EdgeInsets.only(left: 12),
-                            child: Center(child: Text(action!, style: ThreadText.mono(12, color: c.accent))),
+                            child: Center(child: Text(action!, style: PhloxText.mono(12, color: c.accent))),
                           ),
                         ),
                       ),
@@ -260,13 +260,13 @@ class _Total extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     return Expanded(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(value, style: ThreadText.sans(20, weight: FontWeight.w500, color: c.ink)),
-          Text(label, style: ThreadText.mono(11, color: c.muted)),
+          Text(value, style: PhloxText.sans(20, weight: FontWeight.w500, color: c.ink)),
+          Text(label, style: PhloxText.mono(11, color: c.muted)),
         ],
       ),
     );
@@ -299,14 +299,14 @@ class _FolderSwitchesState extends ConsumerState<FolderSwitches> {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final s = ref.watch(settingsProvider);
-    Widget note(String text) => SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, child: Text(text, style: ThreadText.mono(12, color: c.muted))));
+    Widget note(String text) => SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, child: Text(text, style: PhloxText.mono(12, color: c.muted))));
     return switch (ref.watch(phoneFoldersProvider)) {
       AsyncData(value: final folders) when folders.isEmpty => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            note('no folders yet · thread needs to see your photos'),
+            note('no folders yet · phlox needs to see your photos'),
             OutlineButton(
               label: 'allow photos and videos',
               expand: false,
@@ -326,7 +326,7 @@ class _FolderSwitchesState extends ConsumerState<FolderSwitches> {
               SettingRow(
                 title: f.name,
                 subtitle: folderNote(f, folders, thousands(f.count)),
-                trailing: ThreadSwitch(
+                trailing: PhloxSwitch(
                   label: 'back up ${f.name}',
                   value: s.backsUp(f),
                   onChanged: (on) => ref.read(settingsProvider.notifier).update((s) => s.withFolder(folders, f, on)),

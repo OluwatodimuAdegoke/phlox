@@ -1,9 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thread/app.dart';
-import 'package:thread/data/providers.dart';
-import 'package:thread/features/photos/photos_tab.dart';
-import 'package:thread/features/viewer/photo_viewer.dart';
+import 'package:phlox/app.dart';
+import 'package:phlox/data/providers.dart';
+import 'package:phlox/features/photos/photos_tab.dart';
+import 'package:phlox/features/viewer/photo_viewer.dart';
 
 void main() {
   test('viewer date', () {
@@ -16,7 +16,7 @@ void main() {
     final container = ProviderContainer();
     addTearDown(container.dispose);
     container.read(photosViewProvider.notifier).show(PhotosView.grid);
-    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const ThreadApp()));
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const PhloxApp()));
     final photos = (await tester.runAsync(() => container.read(photosProvider.future)))!;
     await tester.pumpAndSettle();
 

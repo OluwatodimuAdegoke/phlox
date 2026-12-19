@@ -80,10 +80,10 @@ class AppSettings {
   /// are safe sooner on a slow connection.
   final bool smallFirst;
 
-  /// A notification when the backup with Thread closed hits a problem.
+  /// A notification when the backup with Phlox closed hits a problem.
   final bool problemNotes;
 
-  /// Back up photos that were on the phone before Thread, not only new ones.
+  /// Back up photos that were on the phone before Phlox, not only new ones.
   final bool backupExisting;
 
   /// Phone folders not backed up, by id.

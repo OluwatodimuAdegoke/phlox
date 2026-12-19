@@ -94,12 +94,12 @@ abstract interface class PhoneMedia {
   Future<bool> notificationsAllowed();
   Future<bool> askNotifications();
 
-  /// Whether Android's battery saving leaves Thread alone, so a long
+  /// Whether Android's battery saving leaves Phlox alone, so a long
   /// backup isn't stopped halfway.
   Future<bool> backgroundAllowed();
   Future<bool> askBackground();
 
-  /// Thread's page in Android's settings.
+  /// Phlox's page in Android's settings.
   Future<void> openAppSettings();
 
   /// Folders with photos or videos in them, the camera's first.
@@ -120,7 +120,7 @@ abstract interface class PhoneMedia {
   /// A screen-sized picture of it, kept to its shape.
   Future<Uint8List?> preview(String id);
 
-  /// Puts a file into the phone's gallery (Pictures/Thread).
+  /// Puts a file into the phone's gallery (Pictures/Phlox).
   Future<void> saveToGallery(File file, String name, {required bool isVideo});
 
   /// Deletes photos from the phone; Android asks the person first.
@@ -207,7 +207,7 @@ class SignedOutException implements Exception {
 enum ImageSize { thumbnail, preview }
 
 /// The server's library: copying it to the phone, its pictures, and
-/// changes made from Thread. Each call throws [SignedOutException] when
+/// changes made from Phlox. Each call throws [SignedOutException] when
 /// the session ended.
 abstract interface class LibraryServer {
   /// Reads the changes since the last acks, in batches of lines.

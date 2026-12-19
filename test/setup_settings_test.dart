@@ -3,13 +3,13 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:thread/app.dart';
-import 'package:thread/core/widgets/thread_widgets.dart';
-import 'package:thread/data/models.dart';
-import 'package:thread/data/providers.dart';
-import 'package:thread/data/sample/sample_library.dart';
-import 'package:thread/data/settings/settings.dart';
-import 'package:thread/features/photos/photos_tab.dart';
+import 'package:phlox/app.dart';
+import 'package:phlox/core/widgets/phlox_widgets.dart';
+import 'package:phlox/data/models.dart';
+import 'package:phlox/data/providers.dart';
+import 'package:phlox/data/sample/sample_library.dart';
+import 'package:phlox/data/settings/settings.dart';
+import 'package:phlox/features/photos/photos_tab.dart';
 
 Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 5; i++) {
@@ -55,7 +55,7 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     final store = MemoryStore();
-    await tester.pumpWidget(ProviderScope(overrides: [storeProvider.overrideWithValue(store)], child: const ThreadApp()));
+    await tester.pumpWidget(ProviderScope(overrides: [storeProvider.overrideWithValue(store)], child: const PhloxApp()));
     await tester.pumpAndSettle();
 
     expect(find.text('connect to your server'), findsOneWidget);
@@ -81,11 +81,11 @@ void main() {
     await tester.tap(find.text('sign in').last);
     await settle(tester);
 
-    expect(find.text('let thread back up'), findsOneWidget);
+    expect(find.text('let phlox back up'), findsOneWidget);
     // Continue waits for photo access.
     await tester.tap(find.text('continue'));
     await settle(tester);
-    expect(find.text('let thread back up'), findsOneWidget);
+    expect(find.text('let phlox back up'), findsOneWidget);
     await tester.tap(find.text('allow').first);
     await settle(tester);
     expect(find.text('allowed'), findsOneWidget);
@@ -94,11 +94,11 @@ void main() {
 
     // The phone's folders: only the camera is on to start.
     expect(find.text('pick folders to back up'), findsOneWidget);
-    expect(find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'back up whatsapp images'), findsOneWidget);
-    bool on(String name) => tester.widget<ThreadSwitch>(find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'back up $name')).value;
+    expect(find.byWidgetPredicate((w) => w is PhloxSwitch && w.label == 'back up whatsapp images'), findsOneWidget);
+    bool on(String name) => tester.widget<PhloxSwitch>(find.byWidgetPredicate((w) => w is PhloxSwitch && w.label == 'back up $name')).value;
     expect(on('camera'), isTrue);
     expect(on('screenshots'), isFalse);
-    await tester.tap(find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'back up screenshots'));
+    await tester.tap(find.byWidgetPredicate((w) => w is PhloxSwitch && w.label == 'back up screenshots'));
     await tester.pumpAndSettle();
     expect(on('screenshots'), isTrue);
     await tester.tap(find.text('start backup'));
@@ -116,7 +116,7 @@ void main() {
     addTearDown(tester.view.reset);
     final container = ProviderContainer();
     addTearDown(container.dispose);
-    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const ThreadApp()));
+    await tester.pumpWidget(UncontrolledProviderScope(container: container, child: const PhloxApp()));
     await settle(tester);
 
     await tester.tap(find.text('backing up · 31 of 43'));
@@ -129,7 +129,7 @@ void main() {
     await tester.tap(find.text('pause backup'));
     await tester.pumpAndSettle();
     expect(container.read(backupStatusProvider).running, isFalse);
-    await tester.tap(find.byWidgetPredicate((w) => w is ThreadIcon && w.kind == ThreadIconKind.back));
+    await tester.tap(find.byWidgetPredicate((w) => w is PhloxIcon && w.kind == PhloxIconKind.back));
     await tester.pumpAndSettle();
     expect(find.text('paused · 31 of 43'), findsOneWidget);
 
@@ -137,11 +137,11 @@ void main() {
     await settle(tester);
     expect(find.text('connected at home · immich 3.4.2 · 12 ms'), findsOneWidget);
     expect(find.text('you@example.com'), findsOneWidget, reason: 'signed in as');
-    await tester.tap(find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'only while charging'));
+    await tester.tap(find.byWidgetPredicate((w) => w is PhloxSwitch && w.label == 'only while charging'));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).chargingOnly, isTrue);
     expect(container.read(settingsProvider).shareWithoutLocation, isTrue, reason: 'on by default');
-    final share = find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'share without location');
+    final share = find.byWidgetPredicate((w) => w is PhloxSwitch && w.label == 'share without location');
     await tester.scrollUntilVisible(share, 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(share);
     await tester.pumpAndSettle();
@@ -161,7 +161,7 @@ void main() {
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     final server = SampleServer()..sessionEnds = true;
-    await tester.pumpWidget(ProviderScope(overrides: [serverSourceProvider.overrideWithValue(server)], child: const ThreadApp()));
+    await tester.pumpWidget(ProviderScope(overrides: [serverSourceProvider.overrideWithValue(server)], child: const PhloxApp()));
     await settle(tester);
     expect(find.text('sign in to immich'), findsOneWidget);
     expect(find.textContaining("isn't signed in to your server"), findsOneWidget);

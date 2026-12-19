@@ -1,4 +1,4 @@
-package io.github.oluwatodimuadegoke.thread
+package io.github.oluwatodimuadegoke.phlox
 
 import android.content.Context
 import android.provider.MediaStore
@@ -19,13 +19,13 @@ import java.util.concurrent.TimeUnit
  * so the worker isn't even started without them.
  */
 object Schedule {
-    private const val PERIODIC = "thread-backup-periodic"
-    private const val NEW_PHOTOS = "thread-backup-new-photos"
-    private const val PREFS = "thread_schedule"
+    private const val PERIODIC = "phlox-backup-periodic"
+    private const val NEW_PHOTOS = "phlox-backup-new-photos"
+    private const val PREFS = "phlox_schedule"
 
     fun apply(context: Context, everyMinutes: Long, wifiOnly: Boolean, charging: Boolean) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        // Thread calls this every time it opens. Replacing the new-photo job
+        // Phlox calls this every time it opens. Replacing the new-photo job
         // then would drop a trigger that's waiting to fire, so it's only
         // replaced when its conditions changed.
         val same = prefs.getBoolean("on", false) && prefs.getBoolean("wifiOnly", true) == wifiOnly && prefs.getBoolean("charging", false) == charging

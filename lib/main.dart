@@ -53,7 +53,7 @@ Future<void> main() async {
       // The real backup, with its record of phone photos.
       phoneDbProvider.overrideWithValue(db),
       backupStatusProvider.overrideWith(LiveBackupNotifier.new),
-      // Android wakes the backup with Thread closed.
+      // Android wakes the backup with Phlox closed.
       backgroundScheduleProvider.overrideWithValue(AndroidSchedule()),
       networkChangesProvider.overrideWithValue(
         Connectivity().onConnectivityChanged.map((_) {}),
@@ -62,7 +62,7 @@ Future<void> main() async {
       phoneMediaProvider.overrideWithValue(media),
       // The real library: the server's copied to the phone, plus the
       // phone's photos not backed up yet. The graph from the helper on the
-      // Pi (thread-helper).
+      // Pi (phlox-helper).
       ...liveLibraryOverrides(
         db: db,
         server: server,
@@ -77,7 +77,7 @@ Future<void> main() async {
       ),
     ],
   );
-  // The background backup may have saved a setting while Thread was
+  // The background backup may have saved a setting while Phlox was
   // away: read them again on return, before anything writes over them.
   AppLifecycleListener(onResume: () async {
     await prefs.reload();
@@ -87,6 +87,6 @@ Future<void> main() async {
   // have read them by now.
   unawaited(getTemporaryDirectory().then((t) => Directory('${t.path}/share').delete(recursive: true)).catchError((Object _) => Directory('')));
   runApp(
-    UncontrolledProviderScope(container: container, child: const ThreadApp()),
+    UncontrolledProviderScope(container: container, child: const PhloxApp()),
   );
 }

@@ -30,8 +30,8 @@ final pictureCacheProvider = Provider<PictureCache>((ref) => throw Unimplemented
 
 Future<String?> _address(Ref ref) => ref.read(connectionProvider.notifier).address();
 
-/// Keeps the phone's copy of the library up to date while Thread is open:
-/// when it opens, when the Pi comes back, when Thread comes to the front,
+/// Keeps the phone's copy of the library up to date while Phlox is open:
+/// when it opens, when the Pi comes back, when Phlox comes to the front,
 /// after the backup sends something, and every 5 minutes.
 class LibraryKeeper extends Notifier<bool> {
   late LibrarySync _sync;
@@ -40,7 +40,7 @@ class LibraryKeeper extends Notifier<bool> {
   bool build() {
     _sync = LibrarySync(db: ref.watch(phoneDbProvider), server: ref.watch(libraryServerProvider), findServer: () => _address(ref))
       // ignore: avoid_print
-      ..log = (line) => print('ThreadBackup app $line');
+      ..log = (line) => print('PhloxBackup app $line');
     final every = Timer.periodic(const Duration(minutes: 5), (_) => run());
     final life = AppLifecycleListener(onResume: run);
     ref.listen(connectionProvider.select((c) => c.connected), (_, now) {
@@ -67,7 +67,7 @@ class LibraryKeeper extends Notifier<bool> {
       if (ref.mounted) await ref.read(connectionProvider.notifier).look();
     } on Object catch (e) {
       // ignore: avoid_print
-      print('ThreadBackup app library sync failed: ${e.runtimeType}');
+      print('PhloxBackup app library sync failed: ${e.runtimeType}');
     } finally {
       if (ref.mounted) state = false;
     }
@@ -312,7 +312,7 @@ class LiveCollections implements CollectionsSource {
   }
 }
 
-/// Immich's smart search, matched to the photos Thread shows.
+/// Immich's smart search, matched to the photos Phlox shows.
 class LiveSearch implements SearchSource {
   LiveSearch({required this.server, required this.address});
 

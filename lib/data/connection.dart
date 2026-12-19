@@ -9,7 +9,7 @@ import 'settings/settings.dart';
 
 enum Place { home, away }
 
-/// Which address Thread is using right now.
+/// Which address Phlox is using right now.
 class Connection {
   const Connection({this.place, this.address, this.check, this.looking = false, this.sessionEnded = false});
 

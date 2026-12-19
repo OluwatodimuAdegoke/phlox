@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
-import '../../core/widgets/thread_widgets.dart';
+import '../../core/theme/phlox_colors.dart';
+import '../../core/theme/phlox_theme.dart';
+import '../../core/widgets/phlox_widgets.dart';
 import '../../data/models.dart';
 import '../viewer/photo_viewer.dart';
 import 'mosaic_layout.dart';
@@ -80,7 +80,7 @@ class PhotoSetPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
+    final c = PhloxColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent),
@@ -102,7 +102,7 @@ class PhotoSetPage extends StatelessWidget {
                         child: Pressable(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => Navigator.of(context).maybePop(),
-                          child: const SizedBox(width: 48, height: 48, child: Center(child: ThreadIcon(ThreadIconKind.back))),
+                          child: const SizedBox(width: 48, height: 48, child: Center(child: PhloxIcon(PhloxIconKind.back))),
                         ),
                       ),
                       const Spacer(),
@@ -119,7 +119,7 @@ class PhotoSetPage extends StatelessWidget {
                     children: [
                       PageTitle(title),
                       const SizedBox(height: 6),
-                      Text(subtitle, style: ThreadText.mono(11, color: c.muted)),
+                      Text(subtitle, style: PhloxText.mono(11, color: c.muted)),
                     ],
                   ),
                 ),
@@ -129,7 +129,7 @@ class PhotoSetPage extends StatelessWidget {
                   hasScrollBody: false,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 80),
-                    child: Center(child: Text(empty, style: ThreadText.mono(12, color: c.muted))),
+                    child: Center(child: Text(empty, style: PhloxText.mono(12, color: c.muted))),
                   ),
                 )
               else

@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'models.dart';
 
 /// The photo graph: photos and clusters as nodes, joined by links between
-/// similar photos. The helper on the Pi (thread-helper) works out the clusters
+/// similar photos. The helper on the Pi (phlox-helper) works out the clusters
 /// and links from CLIP fingerprints and time, plus starting positions; the
 /// app runs a light physics simulation on top, Obsidian-style.
 class PhotoGraph {
