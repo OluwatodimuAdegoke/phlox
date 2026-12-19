@@ -13,7 +13,10 @@ import 'package:thread/data/library/library_sync.dart';
 import 'package:thread/data/library/live_library.dart';
 import 'package:thread/data/models.dart';
 import 'package:thread/data/repositories.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:thread/data/providers.dart';
 import 'package:thread/data/sample/sample_library.dart';
+import 'package:thread/data/settings/settings.dart';
 
 const _a = '11111111-1111-4111-8111-111111111111';
 const _b = '22222222-2222-4222-8222-222222222222';
@@ -194,5 +197,25 @@ void main() {
 
     final ended = MockClient.streaming((req, _) async => http.StreamedResponse(const Stream.empty(), 401));
     expect(() => ImmichServer(sessions: store, client: ended).syncStream('http://10.96.86.194:2283', LibrarySync.types, (_) async {}), throwsA(isA<SignedOutException>()));
+  });
+
+  test('recent searches start empty with the real library and are kept', () {
+    final store = MemoryStore({});
+    ProviderContainer make() => ProviderContainer(overrides: [
+          storeProvider.overrideWithValue(store),
+          photoLibraryProvider.overrideWithValue(LiveLibrary(db: db, pictures: PictureCache(server: FakeLibrary(const []), findServer: () async => 'x', dir: () async => throw UnimplementedError()), media: SampleMedia())),
+        ]);
+    final first = make();
+    expect(first.read(recentSearchesProvider), isEmpty);
+    first.read(recentSearchesProvider.notifier).add('dog');
+    first.read(recentSearchesProvider.notifier).add('beach');
+    first.dispose();
+    final again = make();
+    expect(again.read(recentSearchesProvider), ['beach', 'dog']);
+    again.read(recentSearchesProvider.notifier).clear();
+    again.dispose();
+    final cleared = make();
+    expect(cleared.read(recentSearchesProvider), isEmpty);
+    cleared.dispose();
   });
 }

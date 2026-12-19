@@ -150,8 +150,22 @@ class _SearchTabState extends ConsumerState<SearchTab> {
             ],
             if (recent.isNotEmpty) ...[
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 22, 16, 4),
-                child: Text('recent', style: ThreadText.sans(15, weight: FontWeight.w500, color: c.ink)),
+                padding: const EdgeInsets.fromLTRB(16, 22, 4, 4),
+                child: Row(
+                  children: [
+                    Expanded(child: Text('recent', style: ThreadText.sans(15, weight: FontWeight.w500, color: c.ink))),
+                    Semantics(
+                      button: true,
+                      label: 'clear recent searches',
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () => ref.read(recentSearchesProvider.notifier).clear(),
+                        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), child: Text('clear', style: ThreadText.mono(12, color: c.muted))),
+                      ),
+                    ),
+                  ],
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),

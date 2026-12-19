@@ -1,8 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'graph_models.dart';
 import 'models.dart';
 import 'repositories.dart';
+import 'settings/settings.dart' show storeProvider;
 import 'sample/sample_collections.dart';
 import 'sample/sample_graph.dart';
 import 'sample/sample_library.dart';
@@ -142,16 +145,32 @@ final searchResultsProvider = FutureProvider.autoDispose.family<List<Photo>, Sea
   return ref.watch(searchSourceProvider).search(q.text, q.filters, photos);
 });
 
-/// Recent searches, newest first. Phase 1 keeps them in memory, starting
-/// with a few examples; later they're saved on the phone.
+/// Recent searches, newest first, saved on the phone. They start empty;
+/// the sample library starts with a few examples.
 class RecentSearchesNotifier extends Notifier<List<String>> {
+  static const _key = 'recent_searches';
+
   @override
-  List<String> build() => const ['mountains', 'city at night', 'the sea'];
+  List<String> build() {
+    final raw = ref.watch(storeProvider).getString(_key);
+    if (raw == null) return ref.watch(photoLibraryProvider) is SampleLibrary ? const ['mountains', 'city at night', 'the sea'] : const [];
+    try {
+      return [for (final s in jsonDecode(raw) as List) if (s is String) s];
+    } on Object {
+      return const [];
+    }
+  }
 
   void add(String q) {
     final t = q.trim();
     if (t.isEmpty) return;
     state = [t, ...state.where((s) => s != t)].take(6).toList();
+    ref.read(storeProvider).setString(_key, jsonEncode(state));
+  }
+
+  void clear() {
+    state = const [];
+    ref.read(storeProvider).setString(_key, '[]');
   }
 }
 
