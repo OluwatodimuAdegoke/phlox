@@ -69,7 +69,7 @@ void main() {
         server: server,
         settings: () => settings,
         updateSettings: (change) => settings = change(settings),
-        findServer: () async => 'http://10.96.86.194:2283',
+        findServer: () async => 'http://192.168.1.20:2283',
         network: () async => net,
         hash: (path) async => 'sum-${path.split('/').last}',
       );
@@ -109,7 +109,7 @@ void main() {
       updateSettings: (change) => settings = change(settings),
       findServer: () async {
         lookedForServer = true;
-        return 'http://10.96.86.194:2283';
+        return 'http://192.168.1.20:2283';
       },
       network: () async => net,
       hash: (path) async => 'sum-${path.split('/').last}',
@@ -183,7 +183,7 @@ void main() {
       server: server,
       settings: () => settings,
       updateSettings: (change) => settings = change(settings),
-      findServer: () async => 'http://10.96.86.194:2283',
+      findServer: () async => 'http://192.168.1.20:2283',
       network: () async => net,
       charging: () async => plugged,
       hash: (path) async => 'sum-${path.split('/').last}',

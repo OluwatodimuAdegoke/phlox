@@ -52,13 +52,13 @@ void main() {
     final client = MockClient((req) async {
       calls++;
       if (!up) throw const SocketException('down');
-      expect(req.url.toString(), 'http://10.96.86.194:2290/api/graph');
+      expect(req.url.toString(), 'http://192.168.1.20:2290/api/graph');
       expect(req.headers['authorization'], 'Bearer t');
       sentTag = req.headers['if-none-match'];
       if (sentTag == '"v1"') return http.Response('', 304);
       return http.Response(jsonEncode(doc), 200);
     });
-    HelperGraph source() => HelperGraph(sessions: store, address: () async => 'http://10.96.86.194:2283', cacheFile: () async => file, client: client, wait: Duration.zero);
+    HelperGraph source() => HelperGraph(sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => file, client: client, wait: Duration.zero);
 
     final photos = [photo('a'), photo('b')];
     expect((await source().load(photos)).clusters.single.label, 'austin');
@@ -79,7 +79,7 @@ void main() {
     await store.write(const Session(token: 't', email: 'me@x'));
     var n = 0;
     final client = MockClient((req) async => ++n < 3 ? http.Response('{"status":"building"}', 202) : http.Response(jsonEncode(doc), 200));
-    final g = await HelperGraph(sessions: store, address: () async => '10.96.86.194:2283', cacheFile: () async => File('${dir.path}/g.json'), client: client, wait: Duration.zero).load([photo('a')]);
+    final g = await HelperGraph(sessions: store, address: () async => '192.168.1.20:2283', cacheFile: () async => File('${dir.path}/g.json'), client: client, wait: Duration.zero).load([photo('a')]);
     expect(g.nodes.single.photoId, 'a');
     await dir.delete(recursive: true);
   });
@@ -95,7 +95,7 @@ void main() {
       }
       return http.Response('{"status":"building"}', 202);
     });
-    final h = HelperGraph(sessions: store, address: () async => 'http://10.96.86.194:2283', cacheFile: () async => File('x'), client: client);
+    final h = HelperGraph(sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => File('x'), client: client);
     final s = await h.status();
     expect(s.ok, isTrue);
     expect((s.photos, s.clusters, s.links), (14, 2, 26));
@@ -106,9 +106,9 @@ void main() {
   test('the helper port comes from Settings, at the address Immich uses now', () {
     var port = 2290;
     final h = HelperGraph(sessions: MemorySessionStore(), address: () async => null, cacheFile: () async => File('x'), port: () => port);
-    expect(h.helperUri('http://byte:2283', '/api/graph').toString(), 'http://byte:2290/api/graph');
+    expect(h.helperUri('http://photos:2283', '/api/graph').toString(), 'http://photos:2290/api/graph');
     port = 3000;
-    expect(h.helperUri('100.101.237.30:2283', '/api/graph').toString(), 'http://100.101.237.30:3000/api/graph');
+    expect(h.helperUri('100.100.1.20:2283', '/api/graph').toString(), 'http://100.100.1.20:3000/api/graph');
   });
 
   test('renaming: sent to the helper; a renamed graph keeps its layout', () async {
@@ -119,7 +119,7 @@ void main() {
       sent = (jsonDecode(req.body) as Map).cast();
       return http.Response('{"version":"v2"}', 200);
     });
-    final h = HelperGraph(sessions: store, address: () async => 'http://byte:2283', cacheFile: () async => File('x'), client: client);
+    final h = HelperGraph(sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => File('x'), client: client);
     final before = HelperGraph.fromJson(doc, [photo('a'), photo('b')]);
     await h.rename(before.clusters.first, ' lake trip ');
     expect(sent, {'photos': ['a', 'b'], 'name': 'lake trip'});

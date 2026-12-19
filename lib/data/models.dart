@@ -52,7 +52,7 @@ class Photo {
     return t.inHours > 0 ? '${t.inHours}:${m.toString().padLeft(2, '0')}:$sec' : '$m:$sec';
   }
 
-  /// "samsung s25 ultra · f/1.7 · 1/120 s · iso 50 · 4.2 mb". Numbers and
+  /// "pixel 9 · f/1.7 · 1/120 s · iso 50 · 4.2 mb". Numbers and
   /// units are joined by non-breaking spaces so a wrap never strands "mb".
   String get detailsLine {
     final parts = <String>[
@@ -327,7 +327,7 @@ class SearchFilters {
 }
 
 /// Tidies a typed server address: trims it and adds "http://" when no
-/// scheme was typed ("10.96.86.194:2283" -> "http://10.96.86.194:2283").
+/// scheme was typed ("192.168.1.20:2283" -> "http://192.168.1.20:2283").
 String normalizeAddress(String typed) {
   final a = typed.trim().replaceAll(RegExp(r'/+$'), '');
   if (a.isEmpty) return a;

@@ -14,7 +14,7 @@ import '../graph/graph_view.dart';
 
 Future<void> openSettings(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
 
-/// "http://byte.local:2283" -> "byte.local:2283".
+/// "http://192.168.1.20:2283" -> "192.168.1.20:2283".
 String shortAddress(String a) => a.replaceFirst(RegExp(r'^https?://'), '');
 
 /// Server, backup rules, graph and account.

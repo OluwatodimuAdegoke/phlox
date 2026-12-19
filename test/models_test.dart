@@ -26,8 +26,8 @@ void main() {
   });
 
   test('server addresses get http:// when typed without it', () {
-    expect(normalizeAddress(' 10.96.86.194:2283/ '), 'http://10.96.86.194:2283');
-    expect(normalizeAddress('https://byte:2283'), 'https://byte:2283');
+    expect(normalizeAddress(' 192.168.1.20:2283/ '), 'http://192.168.1.20:2283');
+    expect(normalizeAddress('https://photos:2283'), 'https://photos:2283');
     expect(normalizeAddress(''), '');
   });
 

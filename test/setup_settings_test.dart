@@ -59,13 +59,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('connect to your server'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(0), 'http://byte.local:2283');
-    await tester.enterText(find.byType(TextField).at(1), 'http://byte:2283');
+    await tester.enterText(find.byType(TextField).at(0), 'http://photos.local:2283');
+    await tester.enterText(find.byType(TextField).at(1), 'http://photos:2283');
     await tester.tap(find.text('test both'));
     await settle(tester);
     expect(find.text('home · immich 3.4.2 · 12 ms'), findsOneWidget);
     // Changing an address clears the old result; continue tests by itself.
-    await tester.enterText(find.byType(TextField).at(1), '100.101.237.30:2283');
+    await tester.enterText(find.byType(TextField).at(1), '100.100.1.20:2283');
     await tester.pump();
     expect(find.text('home · immich 3.4.2 · 12 ms'), findsNothing);
     await tester.tap(find.text('continue'));
@@ -106,7 +106,7 @@ void main() {
     expect(find.text('content · time'), findsOneWidget); // on the graph
     final saved = jsonDecode(store.getString('settings')!) as Map<String, dynamic>;
     expect(saved['setupDone'], isTrue);
-    expect(saved['homeAddress'], 'http://byte.local:2283');
+    expect(saved['homeAddress'], 'http://photos.local:2283');
     expect(saved['foldersOn'], unorderedEquals(['camera', 'screenshots']));
   });
 

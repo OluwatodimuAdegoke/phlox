@@ -28,9 +28,9 @@ class SampleLibrary implements PhotoLibrary {
     final photos = <Photo>[];
     var i = 0;
     const cameras = [
-      CameraDetails(model: 'Samsung S25 Ultra', fNumber: 1.7, exposure: '1/120', iso: 50),
-      CameraDetails(model: 'Samsung S25 Ultra', fNumber: 2.2, exposure: '1/60', iso: 200),
-      CameraDetails(model: 'Samsung S22+', fNumber: 1.8, exposure: '1/250', iso: 64),
+      CameraDetails(model: 'Pixel 9', fNumber: 1.7, exposure: '1/120', iso: 50),
+      CameraDetails(model: 'Pixel 9', fNumber: 2.2, exposure: '1/60', iso: 200),
+      CameraDetails(model: 'Galaxy S24', fNumber: 1.8, exposure: '1/250', iso: 64),
     ];
     for (var m = 0; m < monthSizes.length; m++) {
       final month = DateTime(_now.year, _now.month - m);
@@ -140,7 +140,7 @@ class SampleServer implements ServerSource {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final a = normalizeAddress(address);
     final host = Uri.tryParse(a)?.host ?? '';
-    if (host.isEmpty) return const ServerCheck(ok: false, error: 'add an address, like 10.96.86.194:2283');
+    if (host.isEmpty) return const ServerCheck(ok: false, error: 'add an address, like 192.168.1.20:2283');
     return ServerCheck(ok: true, version: '3.4.2', millis: a.contains('local') || a.contains('192.168') || a.contains('10.') ? 12 : 84);
   }
 

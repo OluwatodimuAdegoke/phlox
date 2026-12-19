@@ -16,7 +16,7 @@ void main() {
   tearDown(() => dir.delete(recursive: true));
 
   test("a phone video's location is blanked; the rest stays", () async {
-    // Laid out like a Samsung S22 video.
+    // Laid out like a Samsung phone video.
     final where = '\u0000\u0012\u0015\u00c7+32.3625-086.2919/'.codeUnits;
     final keys = box('meta', [...box('hdlr', List.filled(25, 0)), ...box('keys', 'com.android.version'.codeUnits)]);
     final bytes = [

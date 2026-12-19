@@ -39,7 +39,7 @@ class PrefsStore implements KeyValueStore {
 /// Where settings are kept. main() swaps in the phone's storage; without
 /// that (tests) it's in memory and setup counts as done.
 final storeProvider = Provider<KeyValueStore>((ref) => MemoryStore({
-      'settings': jsonEncode(const AppSettings(setupDone: true, homeAddress: 'http://byte.local:2283', awayAddress: 'http://byte:2283').toJson()),
+      'settings': jsonEncode(const AppSettings(setupDone: true, homeAddress: 'http://192.168.1.20:2283', awayAddress: 'http://100.100.1.20:2283').toJson()),
     }));
 
 /// Everything the user picks: addresses, backup rules, folders, views.

@@ -119,8 +119,8 @@ Future<void> shootSetup(WidgetTester tester, String name, int step) async {
   ));
   await tester.pumpAndSettle();
   if (step == 0) {
-    await tester.enterText(find.byType(TextField).at(0), 'http://byte.local:2283');
-    await tester.enterText(find.byType(TextField).at(1), 'http://byte:2283');
+    await tester.enterText(find.byType(TextField).at(0), 'http://photos.local:2283');
+    await tester.enterText(find.byType(TextField).at(1), 'http://photos:2283');
     FocusManager.instance.primaryFocus?.unfocus();
     await tester.tap(find.text('test both'));
     for (var i = 0; i < 3; i++) {

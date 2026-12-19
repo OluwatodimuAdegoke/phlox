@@ -369,7 +369,7 @@ class _ServerStepState extends ConsumerState<_ServerStep> {
       children: [
         const _FieldLabel('home address'),
         LineField(controller: widget.home, mono: true, keyboardType: TextInputType.url, hint: '192.168.1.20:2283', label: 'home address'),
-        const _Hint("the pi's number on your home wi-fi · names like byte.local don't work on android"),
+        const _Hint("your server's number on your home wi-fi · names like photos.local don't work on android"),
         const _FieldLabel('away address'),
         LineField(controller: widget.away, mono: true, keyboardType: TextInputType.url, hint: '100.64.0.1:2283', label: 'away address', onSubmitted: (_) => _test()),
         const _Hint('its tailscale address, starts with 100. · tailscale must be on'),

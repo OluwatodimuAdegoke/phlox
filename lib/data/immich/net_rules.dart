@@ -32,13 +32,13 @@ Future<String?> checkAllowed(Uri uri, {Future<List<InternetAddress>> Function(St
   if (uri.scheme == 'https') return null;
   if (uri.scheme != 'http') return 'addresses start with http:// or https://';
   final host = uri.host;
-  if (host.isEmpty) return 'add an address, like 10.96.86.194:2283';
+  if (host.isEmpty) return 'add an address, like 192.168.1.20:2283';
   final List<InternetAddress> found;
   final literal = InternetAddress.tryParse(host);
   if (literal != null) {
     found = [literal];
   } else {
-    // A name (like byte.local): look it up and check where it points.
+    // A name (like photos.local): look it up and check where it points.
     try {
       found = await (lookup ?? InternetAddress.lookup)(host).timeout(const Duration(seconds: 3));
     } on Object {

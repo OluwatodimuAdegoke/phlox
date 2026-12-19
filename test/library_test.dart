@@ -132,7 +132,7 @@ void main() {
       line('AlbumToAssetV1', {'albumId': _album, 'assetId': _b}, 'aa2'),
       line('SyncCompleteV1', const {}, 'done'),
     ]);
-    final sync = LibrarySync(db: db, server: server, findServer: () async => 'http://10.96.86.194:2283');
+    final sync = LibrarySync(db: db, server: server, findServer: () async => 'http://192.168.1.20:2283');
     expect(await sync.run(), isTrue);
     expect(server.acks.toSet(), {'a3', 'e1', 'al1', 'aa2', 'done'});
 
@@ -213,12 +213,12 @@ void main() {
       return http.StreamedResponse(Stream.fromIterable([bytes.sublist(0, 50), bytes.sublist(50)]), 200);
     });
     final got = <SyncLine>[];
-    await ImmichServer(sessions: store, client: client).syncStream('http://10.96.86.194:2283', LibrarySync.types, (l) async => got.addAll(l));
+    await ImmichServer(sessions: store, client: client).syncStream('http://192.168.1.20:2283', LibrarySync.types, (l) async => got.addAll(l));
     expect(got.map((l) => l.ack), ['a1', 'done']);
     expect(got.first.data['id'], _a);
 
     final ended = MockClient.streaming((req, _) async => http.StreamedResponse(const Stream.empty(), 401));
-    expect(() => ImmichServer(sessions: store, client: ended).syncStream('http://10.96.86.194:2283', LibrarySync.types, (_) async {}), throwsA(isA<SignedOutException>()));
+    expect(() => ImmichServer(sessions: store, client: ended).syncStream('http://192.168.1.20:2283', LibrarySync.types, (_) async {}), throwsA(isA<SignedOutException>()));
   });
 
   test('recent searches start empty with the real library and are kept', () {
@@ -282,7 +282,7 @@ void main() {
   test('search by place, with or without words', () async {
     final photos = [
       Photo(id: 'p1', image: const AssetImage('x'), width: 1, height: 1, takenAt: DateTime(2026, 1, 1), place: 'austin, united states'),
-      Photo(id: 'p2', image: const AssetImage('x'), width: 1, height: 1, takenAt: DateTime(2026, 2, 1), place: 'montgomery, united states'),
+      Photo(id: 'p2', image: const AssetImage('x'), width: 1, height: 1, takenAt: DateTime(2026, 2, 1), place: 'lisbon, portugal'),
       Photo(id: 'p3', image: const AssetImage('x'), width: 1, height: 1, takenAt: DateTime(2026, 3, 1), place: 'austin, united states'),
     ];
     final search = LiveSearch(server: FakeLibrary(const []), address: () async => 'x');
@@ -331,7 +331,7 @@ void main() {
     await signIn();
     expect(forgot, 0, reason: 'same account again');
     // Saved by the earlier version, with the address: still the same account.
-    container.read(settingsProvider.notifier).update((s) => s.copyWith(account: '100.101.237.30|u-1'));
+    container.read(settingsProvider.notifier).update((s) => s.copyWith(account: '100.100.1.20|u-1'));
     await signIn();
     expect((forgot, container.read(settingsProvider).account), (0, 'u-1'));
     account = 'u-2';

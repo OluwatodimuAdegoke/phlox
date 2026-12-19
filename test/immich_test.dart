@@ -40,19 +40,19 @@ class FakeImmich {
 void main() {
   group('plain http only on private addresses', () {
     Future<String?> rule(String a, {Links? links}) => checkAllowed(Uri.parse(a), links: () async => links, lookup: (host) async => switch (host) {
-          'byte.local' => [InternetAddress('10.96.86.194')],
+          'photos.local' => [InternetAddress('192.168.1.20')],
           'example.com' => [InternetAddress('93.184.216.34')],
           _ => throw const SocketException('no such host'),
         });
 
     test('home network and tailscale are fine', () async {
       for (final a in [
-        'http://10.96.86.194:2283',
+        'http://192.168.1.20:2283',
         'http://192.168.1.20:2283',
         'http://172.20.0.5',
-        'http://100.101.237.30:2283',
+        'http://100.100.1.20:2283',
         'http://[fd7a:115c:a1e0::1]:2283',
-        'http://byte.local:2283',
+        'http://photos.local:2283',
       ]) {
         expect(await rule(a), isNull, reason: a);
       }
@@ -61,12 +61,12 @@ void main() {
     test('tailscale needs the vpn on; home addresses need wi-fi', () async {
       const mobile = (wifi: false, vpn: false), mobileVpn = (wifi: false, vpn: true), wifi = (wifi: true, vpn: false);
       // Without Tailscale, 100.64/10 on mobile data is the carrier's network.
-      expect(await rule('http://100.101.237.30:2283', links: mobile), contains('tailscale is off'));
-      expect(await rule('http://100.101.237.30:2283', links: wifi), contains('tailscale is off'));
-      expect(await rule('http://100.101.237.30:2283', links: mobileVpn), isNull);
-      expect(await rule('http://10.96.86.194:2283', links: mobile), contains('wi-fi'));
-      expect(await rule('http://byte.local:2283', links: wifi), isNull);
-      expect(await rule('http://10.96.86.194:2283', links: mobileVpn), isNull);
+      expect(await rule('http://100.100.1.20:2283', links: mobile), contains('tailscale is off'));
+      expect(await rule('http://100.100.1.20:2283', links: wifi), contains('tailscale is off'));
+      expect(await rule('http://100.100.1.20:2283', links: mobileVpn), isNull);
+      expect(await rule('http://192.168.1.20:2283', links: mobile), contains('wi-fi'));
+      expect(await rule('http://photos.local:2283', links: wifi), isNull);
+      expect(await rule('http://192.168.1.20:2283', links: mobileVpn), isNull);
       expect(await rule('http://127.0.0.1:2283', links: mobile), isNull);
       expect(await rule('https://photos.example.com', links: mobile), isNull);
     });
@@ -91,10 +91,10 @@ void main() {
     });
 
     test('check reports the version', () async {
-      final r = await server.check('10.96.86.194:2283');
+      final r = await server.check('192.168.1.20:2283');
       expect(r.ok, isTrue);
       expect(r.version, '3.4.2');
-      expect(fake.sent.first.url.toString(), 'http://10.96.86.194:2283/api/server/ping');
+      expect(fake.sent.first.url.toString(), 'http://192.168.1.20:2283/api/server/ping');
     });
 
     test('check refuses plain http to a public address without sending anything', () async {
@@ -104,9 +104,9 @@ void main() {
     });
 
     test('sign in keeps the session, never the password', () async {
-      expect(await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'wrong'), 'wrong email or password');
+      expect(await server.signIn('http://192.168.1.20:2283', 'me@home.lan', 'wrong'), 'wrong email or password');
       expect(await store.read(), isNull);
-      expect(await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right'), isNull);
+      expect(await server.signIn('http://192.168.1.20:2283', 'me@home.lan', 'right'), isNull);
       final s = (await store.read())!;
       expect(s.token, 'tok-123');
       expect(await server.account, 'u-1', reason: 'which account: the same whichever address was used');
@@ -118,23 +118,23 @@ void main() {
     });
 
     test('a session the server ended is forgotten', () async {
-      await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right');
-      expect(await server.stillSignedIn('http://10.96.86.194:2283'), isTrue);
+      await server.signIn('http://192.168.1.20:2283', 'me@home.lan', 'right');
+      expect(await server.stillSignedIn('http://192.168.1.20:2283'), isTrue);
       fake.tokenValid = false;
-      expect(await server.stillSignedIn('http://10.96.86.194:2283'), isFalse);
+      expect(await server.stillSignedIn('http://192.168.1.20:2283'), isFalse);
       expect(await store.read(), isNull);
     });
 
     test('no answer does not sign you out', () async {
-      await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right');
+      await server.signIn('http://192.168.1.20:2283', 'me@home.lan', 'right');
       final offline = ImmichServer(sessions: store, client: MockClient((_) async => throw const SocketException('down')));
-      expect(await offline.stillSignedIn('http://10.96.86.194:2283'), isNull);
+      expect(await offline.stillSignedIn('http://192.168.1.20:2283'), isNull);
       expect(await store.read(), isNotNull);
     });
 
     test('sign out ends the session on the server too', () async {
-      await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right');
-      await server.signOut('http://10.96.86.194:2283');
+      await server.signIn('http://192.168.1.20:2283', 'me@home.lan', 'right');
+      await server.signOut('http://192.168.1.20:2283');
       expect(await store.read(), isNull);
       expect(fake.sent.last.url.path, '/api/auth/logout');
       expect(fake.sent.last.headers['authorization'], 'Bearer tok-123');
@@ -158,7 +158,7 @@ void main() {
         return http.StreamedResponse(Stream.value(utf8.encode('{"id":"r-a","status":"created"}')), 201);
       });
       final server = ImmichServer(sessions: store, client: client);
-      final v = (await server.whichToSend('http://10.96.86.194:2283', {'a': 'x', 'b': 'y', 'c': 'z'}))!;
+      final v = (await server.whichToSend('http://192.168.1.20:2283', {'a': 'x', 'b': 'y', 'c': 'z'}))!;
       expect(v['a']!.$1, Verdict.send);
       expect(v['b'], (Verdict.have, 'r-b'));
       expect(v['c']!.$1, Verdict.cannot);
@@ -168,7 +168,7 @@ void main() {
       final f = File('${dir.path}/IMG_1.jpg')..writeAsBytesSync(List.filled(1000, 7));
       final progress = <double>[];
       final r = await server.upload(
-        'http://10.96.86.194:2283',
+        'http://192.168.1.20:2283',
         UploadItem(id: 'a', path: f.path, name: 'IMG_1.jpg', createdAt: DateTime.utc(2026, 12, 18, 9), modifiedAt: DateTime.utc(2026, 12, 18, 9), checksum: 'abc'),
         progress.add,
       );
@@ -202,20 +202,20 @@ void main() {
     }
 
     test('home wins when both answer, else tailscale', () async {
-      final c = make(_Answers({'byte'}));
+      final c = make(_Answers({'100.100.1.20'}));
       var conn = await c.read(connectionProvider.notifier).look();
       expect(conn.place, Place.away, reason: 'only the away address answers');
-      final c2 = make(_Answers({'byte.local', 'byte'}));
+      final c2 = make(_Answers({'192.168.1.20', '100.100.1.20'}));
       conn = await c2.read(connectionProvider.notifier).look();
       expect(conn.place, Place.home);
-      expect(conn.address, 'http://byte.local:2283');
+      expect(conn.address, 'http://192.168.1.20:2283');
       final c3 = make(_Answers({}));
       conn = await c3.read(connectionProvider.notifier).look();
       expect(conn.connected, isFalse);
     });
 
     test('an ended session is noticed', () async {
-      final server = _Answers({'byte.local', 'byte'})..ended = true;
+      final server = _Answers({'192.168.1.20', '100.100.1.20'})..ended = true;
       final c = make(server);
       final conn = await c.read(connectionProvider.notifier).look();
       expect(conn.sessionEnded, isTrue);
@@ -223,7 +223,7 @@ void main() {
   });
 }
 
-/// Answers only for the hosts given. (Test settings: home byte.local, away byte.)
+/// Answers only for the hosts given. (Test settings: home 192.168.1.20, away 100.100.1.20.)
 class _Answers implements ServerSource {
   _Answers(this.up);
   final Set<String> up;
