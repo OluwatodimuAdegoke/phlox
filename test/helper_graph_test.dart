@@ -110,4 +110,30 @@ void main() {
     port = 3000;
     expect(h.helperUri('100.101.237.30:2283', '/api/graph').toString(), 'http://100.101.237.30:3000/api/graph');
   });
+
+  test('renaming: sent to the helper; a renamed graph keeps its layout', () async {
+    final store = MemorySessionStore();
+    await store.write(const Session(token: 't', email: 'me@x'));
+    Map<String, Object?>? sent;
+    final client = MockClient((req) async {
+      sent = (jsonDecode(req.body) as Map).cast();
+      return http.Response('{"version":"v2"}', 200);
+    });
+    final h = HelperGraph(sessions: store, address: () async => 'http://byte:2283', cacheFile: () async => File('x'), client: client);
+    final before = HelperGraph.fromJson(doc, [photo('a'), photo('b')]);
+    await h.rename(before.clusters.first, ' lake trip ');
+    expect(sent, {'photos': ['a', 'b'], 'name': 'lake trip'});
+
+    final renamed = jsonDecode(jsonEncode(doc)) as Map<String, Object?>;
+    final c0 = (renamed['clusters'] as List).first as Map;
+    c0['autoLabel'] = c0['label'];
+    c0['label'] = 'lake trip';
+    c0['named'] = true;
+    final after = HelperGraph.fromJson(renamed, [photo('a'), photo('b')]);
+    expect(after.clusters.first.label, 'lake trip');
+    expect(after.clusters.first.autoLabel, 'austin');
+    expect(before.clusters.first.autoLabel, isNull);
+    expect(after.sameShape(before), isTrue);
+    expect(HelperGraph.fromJson(doc, [photo('a')]).sameShape(before), isFalse);
+  });
 }

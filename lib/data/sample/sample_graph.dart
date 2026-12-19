@@ -28,6 +28,19 @@ class SampleGraph implements GraphSource {
     ('city', 'home'),
   ];
 
+  /// Names given while the app is open (the sample keeps nothing).
+  final _names = <String, String>{};
+
+  @override
+  Future<void> rename(GraphCluster cluster, String name) async {
+    final t = name.trim();
+    if (t.isEmpty) {
+      _names.remove(cluster.id);
+    } else {
+      _names[cluster.id] = t;
+    }
+  }
+
   @override
   Future<PhotoGraph> load(List<Photo> photos) async {
     final byId = {for (final p in photos) p.id: p};
@@ -63,7 +76,8 @@ class SampleGraph implements GraphSource {
         if (ps.length > 1) links.add(GraphLink(ps[j].id, ps[(j + 1) % ps.length].id));
         if (ps.length > 4 && j.isEven) links.add(GraphLink(ps[j].id, ps[(j + 3) % ps.length].id));
       }
-      clusters.add(GraphCluster(id: label, label: label, photoIds: ids, hub: hub, start: ps.first.takenAt, end: ps.last.takenAt));
+      final named = _names[label];
+      clusters.add(GraphCluster(id: label, label: named ?? label, autoLabel: named == null ? null : label, photoIds: ids, hub: hub, start: ps.first.takenAt, end: ps.last.takenAt));
     }
 
     for (final (x, y) in _related) {

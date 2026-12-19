@@ -99,6 +99,22 @@ class HelperGraph implements GraphSource {
   }
 
   @override
+  Future<void> rename(GraphCluster cluster, String name) async {
+    final (uri, headers) = await _authed('/api/clusters/name');
+    final http.Response r;
+    try {
+      r = await _client
+          .post(uri, headers: {...headers, 'content-type': 'application/json'}, body: jsonEncode({'photos': cluster.photoIds, 'name': name.trim()}))
+          .timeout(const Duration(seconds: 10));
+    } on Object {
+      throw const GraphProblem("the graph helper isn't answering");
+    }
+    if (r.statusCode == 401) throw const GraphProblem('sign in again');
+    if (r.statusCode == 404) throw const GraphProblem('update the graph helper on the pi to rename clusters');
+    if (r.statusCode >= 300) throw GraphProblem('the graph helper said ${r.statusCode}');
+  }
+
+  @override
   Future<PhotoGraph> load(List<Photo> photos) async {
     final file = await cacheFile();
     Map<String, Object?>? cached;
@@ -173,6 +189,7 @@ class HelperGraph implements GraphSource {
       clusters.add(GraphCluster(
         id: id,
         label: (c['label'] as String?) ?? '',
+        autoLabel: c['named'] == true ? c['autoLabel'] as String? : null,
         photoIds: ids,
         hub: hub,
         start: DateTime.tryParse(c['start'] as String? ?? '') ?? DateTime(1970),

@@ -25,13 +25,35 @@ class PhotoGraph {
 
   /// Node id of a cluster's own node.
   static String hubId(String clusterId) => 'cluster:$clusterId';
+
+  /// The same clusters, photos and links; names may differ.
+  bool sameShape(PhotoGraph o) {
+    if (o.clusters.length != clusters.length || o.nodes.length != nodes.length || o.links.length != links.length) return false;
+    for (var i = 0; i < clusters.length; i++) {
+      final a = clusters[i], b = o.clusters[i];
+      if (a.id != b.id || a.photoIds.length != b.photoIds.length) return false;
+      for (var j = 0; j < a.photoIds.length; j++) {
+        if (a.photoIds[j] != b.photoIds[j]) return false;
+      }
+    }
+    for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].photoId != o.nodes[i].photoId || nodes[i].clusterId != o.nodes[i].clusterId) return false;
+    }
+    for (var i = 0; i < links.length; i++) {
+      if (links[i].a != o.links[i].a || links[i].b != o.links[i].b) return false;
+    }
+    return true;
+  }
 }
 
 class GraphCluster {
-  const GraphCluster({required this.id, required this.label, required this.photoIds, required this.hub, required this.start, required this.end});
+  const GraphCluster({required this.id, required this.label, required this.photoIds, required this.hub, required this.start, required this.end, this.autoLabel});
 
   final String id;
   final String label;
+
+  /// The automatic name, when you've renamed it; null otherwise.
+  final String? autoLabel;
 
   /// Oldest first.
   final List<String> photoIds;
@@ -78,4 +100,8 @@ class GraphLink {
 
 abstract interface class GraphSource {
   Future<PhotoGraph> load(List<Photo> photos);
+
+  /// Gives a cluster your own name; an empty one goes back to the
+  /// automatic name. Load again to see it.
+  Future<void> rename(GraphCluster cluster, String name);
 }

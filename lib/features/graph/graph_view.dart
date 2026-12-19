@@ -14,6 +14,7 @@ import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 import '../viewer/photo_viewer.dart';
 import 'cluster_page.dart';
+import 'rename_sheet.dart';
 import 'graph_painter.dart';
 import 'graph_sim.dart';
 
@@ -61,6 +62,21 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
 
   /// While the refresh button is rebuilding and reloading the graph.
   final _refreshing = ValueNotifier(false);
+
+  Future<void> _rename(GraphCluster cluster) async {
+    final name = await askClusterName(context, cluster);
+    if (name == null || !mounted) return;
+    try {
+      await ref.read(graphSourceProvider).rename(cluster, name);
+      if (!mounted) return;
+      ref.invalidate(graphProvider);
+      await ref.read(graphProvider.future);
+    } on GraphProblem catch (e) {
+      if (mounted) showNote(context, e.message);
+    } on Object {
+      if (mounted) showNote(context, "couldn't rename it");
+    }
+  }
 
   /// Asks the helper to rebuild the graph now, waits for it, then loads
   /// it. With no helper (sample library) it just loads it again.
@@ -188,6 +204,13 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   }
 
   void _setup(PhotoGraph g, Size viewport) {
+    // Only names changed (a rename): keep the layout, view and selection.
+    final old = _graph, oldSim = _sim;
+    if (old != null && oldSim != null && !identical(g, old) && g.sameShape(old)) {
+      _graph = g;
+      _sims[g] = oldSim;
+      return;
+    }
     if (!identical(g, _graph)) {
       _graph = g;
       // Reuse the layout from last time this graph was shown (switching to
@@ -610,6 +633,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
                               photos: [for (final id in cluster.photoIds.reversed) ?byId[id]],
                               onOpen: () => openCluster(context, cluster, [for (final id in cluster.photoIds.reversed) ?byId[id]]),
                               onZoom: () => _zoomInOn(cluster),
+                              onRename: () => _rename(cluster),
                             ),
                     ),
                   ),
@@ -624,7 +648,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
 }
 
 class _ClusterCard extends StatelessWidget {
-  const _ClusterCard({super.key, required this.cluster, required this.photos, required this.onOpen, required this.onZoom});
+  const _ClusterCard({super.key, required this.cluster, required this.photos, required this.onOpen, required this.onZoom, required this.onRename});
 
   final GraphCluster cluster;
 
@@ -632,6 +656,7 @@ class _ClusterCard extends StatelessWidget {
   final List<Photo> photos;
   final VoidCallback onOpen;
   final VoidCallback onZoom;
+  final VoidCallback onRename;
 
   @override
   Widget build(BuildContext context) {
@@ -651,10 +676,13 @@ class _ClusterCard extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Expanded(
-                child: Text(
-                  cluster.label,
-                  style: ThreadText.sans(20, weight: FontWeight.w500, color: GraphColors.hub),
-                  overflow: TextOverflow.ellipsis,
+                child: GestureDetector(
+                  onTap: onRename,
+                  child: Text(
+                    cluster.label,
+                    style: ThreadText.sans(20, weight: FontWeight.w500, color: GraphColors.hub),
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               Text('${cluster.size} photos · ${cluster.dateRange(DateTime.now())}', style: ThreadText.mono(11, color: GraphColors.label)),
@@ -694,6 +722,10 @@ class _ClusterCard extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: _CardButton(label: 'Zoom in', onTap: onZoom),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: _CardButton(label: 'Rename', onTap: onRename),
               ),
             ],
           ),
