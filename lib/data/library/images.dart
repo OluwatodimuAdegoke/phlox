@@ -158,14 +158,18 @@ Future<int> trimFolder(Directory d, {required int maxBytes, Duration? maxAge}) a
   return total;
 }
 
-/// A picture from the Pi, through [PictureCache].
+/// A picture from the Pi, through [PictureCache]. With [phoneId], the
+/// phone's own copy is shown when it's still there: instant, and with the
+/// server off too; the server's only when the file is gone from the phone.
 @immutable
 class ServerImage extends ImageProvider<ServerImage> {
-  const ServerImage(this.cache, this.id, this.size);
+  const ServerImage(this.cache, this.id, this.size, {this.phoneId, this.media});
 
   final PictureCache cache;
   final String id;
   final ImageSize size;
+  final String? phoneId;
+  final PhoneMedia? media;
 
   @override
   Future<ServerImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
@@ -178,6 +182,14 @@ class ServerImage extends ImageProvider<ServerImage> {
       );
 
   Future<ui.Codec> _codec(ImageDecoderCallback decode) async {
+    if (phoneId != null && media != null) {
+      try {
+        final mine = size == ImageSize.thumbnail ? await media!.thumbnail(phoneId!, size: 400) : await media!.preview(phoneId!);
+        if (mine != null && mine.isNotEmpty) return await decode(await ui.ImmutableBuffer.fromUint8List(mine));
+      } on Object {
+        // Gone from the phone, or unreadable: the server's copy below.
+      }
+    }
     final bytes = await cache.load(id, size);
     if (bytes == null || bytes.isEmpty) throw StateError('no picture');
     try {

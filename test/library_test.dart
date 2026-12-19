@@ -184,6 +184,9 @@ void main() {
     expect(a.backedUp, isTrue);
     expect(a.place, 'austin, united states');
     expect(a.camera?.model, 'SM-S906U');
+    // Still on the phone (same fingerprint): its picture comes from the phone.
+    expect((a.image as ServerImage).phoneId, '2');
+    expect((a.preview! as ServerImage).phoneId, '2');
     expect(photos.firstWhere((p) => p.id == '1').backedUp, isFalse);
 
     final server = FakeLibrary(const []);

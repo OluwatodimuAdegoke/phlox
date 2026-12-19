@@ -26,7 +26,7 @@ final phoneMediaProvider = Provider<PhoneMedia>((ref) => SampleMedia());
 final phoneFoldersProvider = FutureProvider<List<BackupFolder>>((ref) async {
   final media = ref.watch(phoneMediaProvider);
   if (await media.photoAccess() == MediaAccess.no) return const [];
-  return media.folders();
+  return media.folders(places: true);
 });
 
 /// The email of the Immich account signed in.

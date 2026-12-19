@@ -104,7 +104,7 @@ class SampleMedia implements PhoneMedia {
   Future<void> openAppSettings() async {}
 
   @override
-  Future<List<BackupFolder>> folders() async => const [
+  Future<List<BackupFolder>> folders({bool places = false}) async => const [
         BackupFolder(id: 'camera', name: 'camera', count: 41, camera: true),
         BackupFolder(id: 'screenshots', name: 'screenshots', count: 4),
         BackupFolder(id: 'whatsapp', name: 'whatsapp images', count: 3),

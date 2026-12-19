@@ -103,7 +103,9 @@ abstract interface class PhoneMedia {
   Future<void> openAppSettings();
 
   /// Folders with photos or videos in them, the camera's first.
-  Future<List<BackupFolder>> folders();
+  /// The phone's folders; with [places], where each one is (a little slower:
+  /// only the folder list on screen needs it).
+  Future<List<BackupFolder>> folders({bool places = false});
 
   /// Every photo and video in a folder.
   Future<List<PhoneFile>> files(String folderId);

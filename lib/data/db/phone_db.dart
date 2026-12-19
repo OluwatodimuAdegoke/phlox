@@ -327,6 +327,17 @@ class PhoneDb extends _$PhoneDb {
   Future<List<AlbumItem>> allAlbumItems() => select(albumItems).get();
 
   /// Phone photos the server doesn't have (yet), by checksum when known.
+  /// Server photos that are also on this phone: server id -> phone id.
+  /// Matched by fingerprint, so photos another app backed up count too.
+  Future<Map<String, String>> onPhone() async {
+    final rows = await customSelect(
+      'SELECT r.id AS rid, p.id AS pid FROM phone_assets p JOIN remote_assets r ON r.checksum = p.checksum '
+      'UNION SELECT p.remote_id AS rid, p.id AS pid FROM phone_assets p WHERE p.remote_id IS NOT NULL',
+      readsFrom: {phoneAssets, remoteAssets},
+    ).get();
+    return {for (final r in rows) r.read<String>('rid'): r.read<String>('pid')};
+  }
+
   Future<List<PhoneAsset>> phoneOnly() => customSelect(
         'SELECT p.* FROM phone_assets p WHERE p.state NOT IN (?, ?, ?) '
         'AND (p.checksum IS NULL OR NOT EXISTS (SELECT 1 FROM remote_assets r WHERE r.checksum = p.checksum))',

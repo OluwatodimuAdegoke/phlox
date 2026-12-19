@@ -20,7 +20,7 @@ class FakePhone extends SampleMedia {
   final shots = [PhoneFile(id: 's0', folderId: 'shots', name: 'Screenshot_0.png', createdAt: DateTime(2026, 12, 1), modifiedAt: DateTime(2026, 12, 1))];
 
   @override
-  Future<List<BackupFolder>> folders() async => [
+  Future<List<BackupFolder>> folders({bool places = false}) async => [
         BackupFolder(id: 'cam', name: 'camera', count: camera.length, camera: true),
         BackupFolder(id: 'shots', name: 'screenshots', count: shots.length),
       ];

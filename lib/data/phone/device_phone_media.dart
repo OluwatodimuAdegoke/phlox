@@ -63,13 +63,13 @@ class DevicePhoneMedia implements PhoneMedia {
   Future<void> openAppSettings() => PhotoManager.openSetting();
 
   @override
-  Future<List<BackupFolder>> folders() async {
+  Future<List<BackupFolder>> folders({bool places = false}) async {
     final paths = await PhotoManager.getAssetPathList(hasAll: false, type: RequestType.common);
     final found = <BackupFolder>[];
     for (final p in paths) {
       final count = await p.assetCountAsync;
       if (count == 0) continue;
-      found.add(BackupFolder(id: p.id, name: p.name.toLowerCase(), count: count, camera: p.name.toLowerCase() == 'camera', where: await _where(p)));
+      found.add(BackupFolder(id: p.id, name: p.name.toLowerCase(), count: count, camera: p.name.toLowerCase() == 'camera', where: places ? await _where(p) : null));
     }
     found.sort((a, b) => a.camera != b.camera ? (a.camera ? -1 : 1) : b.count.compareTo(a.count));
     return found;

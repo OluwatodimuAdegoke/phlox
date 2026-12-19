@@ -108,10 +108,13 @@ class LiveLibrary implements PhotoLibrary {
 
   Map<String, RemoteExif>? _exifs;
 
+  /// Server photos still on the phone (server id -> phone id).
+  Map<String, String> _onPhone = const {};
+
   Photo remotePhoto(RemoteAsset a, RemoteExif? e) => Photo(
         id: a.id,
-        image: ServerImage(pictures, a.id, ImageSize.thumbnail),
-        preview: ServerImage(pictures, a.id, ImageSize.preview),
+        image: ServerImage(pictures, a.id, ImageSize.thumbnail, phoneId: _onPhone[a.id], media: media),
+        preview: ServerImage(pictures, a.id, ImageSize.preview, phoneId: _onPhone[a.id], media: media),
         width: a.width ?? 1,
         height: a.height ?? 1,
         takenAt: a.takenAt,
@@ -142,6 +145,7 @@ class LiveLibrary implements PhotoLibrary {
     final assets = await db.allRemote();
     final exifs = {for (final e in await db.allExifs()) e.assetId: e};
     _exifs = exifs;
+    _onPhone = await db.onPhone();
     return (assets, exifs);
   }
 
