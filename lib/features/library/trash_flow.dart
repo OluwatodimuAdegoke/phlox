@@ -9,8 +9,8 @@ import '../../data/providers.dart';
 enum _Where { pi, piAndPhone }
 
 /// Moves photos to the Pi's trash, offering to put the phone's own copies
-/// in its recycle bin too. Asks first unless it's one photo with no copy
-/// on the phone (that one is just restorable from the trash).
+/// in its recycle bin too. Always asks first, and says when the phone has
+/// no copy (so there's nothing to choose there).
 ///
 /// Returns the ids that left the library: trashed on the Pi, or (only on
 /// the phone) deleted there. Empty when nothing was done.
@@ -23,8 +23,8 @@ Future<Set<String>> trashPhotos(BuildContext context, WidgetRef ref, List<Photo>
   final phoneOnly = photos.length - onPi.length;
   if (!context.mounted) return const {};
 
-  var where = _Where.pi;
-  if (photos.length > 1 || copies.isNotEmpty) {
+  final _Where where;
+  {
     final what = photos.length == 1 ? (photos.first.isVideo ? 'this video' : 'this photo') : '${photos.length} photos';
     final picked = await showPhloxSheet<_Where>(
       context,
@@ -42,7 +42,7 @@ Future<Set<String>> trashPhotos(BuildContext context, WidgetRef ref, List<Photo>
           if (onPi.isNotEmpty)
             SheetOption(
               text: copies.isEmpty ? 'move to trash' : 'trash on the pi only',
-              note: copies.isEmpty ? 'restore it from library › trash' : 'the phone keeps its copies',
+              note: copies.isEmpty ? '${photos.length == 1 ? 'not' : 'none'} on this phone · restorable from library › trash' : 'the phone keeps its copies',
               color: copies.isEmpty ? c.danger : null,
               onTap: () => Navigator.of(context).pop(_Where.pi),
             ),

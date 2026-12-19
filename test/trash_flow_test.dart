@@ -110,4 +110,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('select'), findsOneWidget);
   });
+
+  testWidgets('one photo not on the phone still asks, and says so', (tester) async {
+    final fake = _Fake();
+    await _open(tester, fake, [_photo('a'), _photo('c')]);
+    await tester.longPress(find.bySemanticsLabel('photo').first);
+    await tester.pump();
+    await tester.tap(find.text('move 1 to trash'));
+    await tester.pumpAndSettle();
+    expect(find.text('move this photo to trash?'), findsOneWidget);
+    expect(find.textContaining('not on this phone'), findsOneWidget);
+    expect(fake.trashed, isEmpty);
+    await tester.tap(find.text('move to trash'));
+    await tester.pumpAndSettle();
+    expect(fake.trashed, {'a'});
+  });
 }
