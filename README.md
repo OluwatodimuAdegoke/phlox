@@ -81,3 +81,7 @@ The background backup is in `android/app/src/main/kotlin/` (`BackupWorker.kt`): 
 The app state uses [Riverpod](https://riverpod.dev). The sample data in `lib/data/sample/` drives the tests and screen previews, without a server.
 
 [PLAN.md](PLAN.md) has the design decisions and their reasons.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
