@@ -1,3 +1,4 @@
+import '../../core/widgets/shown_thumbs.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -248,6 +249,8 @@ class PhotoTile extends StatelessWidget {
       final dpr = MediaQuery.devicePixelRatioOf(context);
       // Decode only as big as the tile needs, never the full photo.
       final decodeW = (max(box.maxWidth, box.maxHeight * photo.aspectRatio) * dpr).round();
+      final thumb = ResizeImage(photo.image, width: decodeW, policy: ResizeImagePolicy.fit);
+      if (more == 0) ShownThumbs.note(photo.id, thumb);
       return Semantics(
         button: true,
         label: more > 0 ? '$more more photos' : '${photo.isVideo ? 'video' : 'photo'}${photo.backedUp ? '' : ', not backed up yet'}',
@@ -263,7 +266,7 @@ class PhotoTile extends StatelessWidget {
                 Hero(
                   // The "+N" tile isn't a photo you open, so it has no hero.
                   tag: more > 0 || !hero ? Object() : heroTag(photo),
-                  child: RetryImage(image: ResizeImage(photo.image, width: decodeW, policy: ResizeImagePolicy.fit), fadeIn: true),
+                  child: RetryImage(image: thumb, fadeIn: true),
                 ),
                 if (more == 0 && photo.isVideo)
                   Positioned(

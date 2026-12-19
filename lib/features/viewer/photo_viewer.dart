@@ -1,3 +1,4 @@
+import '../../core/widgets/shown_thumbs.dart';
 import 'dart:io';
 import 'dart:math';
 
@@ -420,6 +421,8 @@ class _Print extends StatelessWidget {
       w = h * photo.aspectRatio;
     }
     final dpr = MediaQuery.devicePixelRatioOf(context);
+    final printed = ResizeImage(photo.big, width: (w * dpr).round(), policy: ResizeImagePolicy.fit);
+    if (photo.preview != null) ShownThumbs.note('print:${photo.id}', printed);
     return Semantics(
       image: true,
       label: 'photo, ${viewerDate(photo.takenAt, DateTime.now())}',
@@ -442,10 +445,12 @@ class _Print extends StatelessWidget {
                   width: w,
                   height: h,
                   child: Stack(fit: StackFit.expand, children: [
+                    // The grid's copy is already in memory: on screen at once.
+                    if (ShownThumbs.of(photo.id) case final shown?) Image(image: shown, fit: BoxFit.cover, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink()),
                     RetryImage(image: ResizeImage(photo.image, width: (w * dpr).round(), policy: ResizeImagePolicy.fit)),
                     if (photo.preview != null)
                       Image(
-                        image: ResizeImage(photo.big, width: (w * dpr).round(), policy: ResizeImagePolicy.fit),
+                        image: printed,
                         fit: BoxFit.cover,
                         gaplessPlayback: true,
                         errorBuilder: (_, _, _) => const SizedBox.shrink(),
@@ -640,11 +645,36 @@ class _FullPhoto extends StatelessWidget {
               : InteractiveViewer(
                   maxScale: 5,
                   child: Center(
-                    child: Hero(tag: heroTag(photo), child: Image(image: photo.big, fit: BoxFit.contain, gaplessPlayback: true)),
+                    child: Hero(tag: heroTag(photo), child: _Sharpening(photo: photo)),
                   ),
                 ),
         ),
       ),
+    );
+  }
+}
+
+/// The full-screen photo: the smaller copies already in memory first, the
+/// full one over them as it arrives, so it never starts black.
+class _Sharpening extends StatelessWidget {
+  const _Sharpening({required this.photo});
+
+  final Photo photo;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final w = size.width;
+    final h = w / photo.aspectRatio;
+    final box = h > size.height ? Size(size.height * photo.aspectRatio, size.height) : Size(w, h);
+    Widget layer(ImageProvider image) => Image(image: image, fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, _, _) => const SizedBox.shrink());
+    return SizedBox.fromSize(
+      size: box,
+      child: Stack(fit: StackFit.expand, children: [
+        if (ShownThumbs.of(photo.id) case final shown?) layer(shown),
+        if (ShownThumbs.of('print:${photo.id}') case final printed?) layer(printed),
+        layer(photo.big),
+      ]),
     );
   }
 }
