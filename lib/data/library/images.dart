@@ -1,0 +1,189 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/painting.dart';
+
+import '../repositories.dart';
+
+/// Pictures from the Pi, kept on the phone once fetched so scrolling back
+/// doesn't fetch them again. At most [maxBytes]; past that the oldest
+/// fetched go first.
+class PictureCache {
+  PictureCache({required this.server, required this.findServer, required this.dir, this.maxBytes = 500 * 1000 * 1000});
+
+  final LibraryServer server;
+  final Future<String?> Function() findServer;
+
+  /// Where they're kept (the app's cache folder: Android may also clear it
+  /// when storage runs low).
+  final Future<Directory> Function() dir;
+  final int maxBytes;
+
+  static const _parallel = 6;
+  int _active = 0;
+
+  // Newest request first: what's on screen now beats what scrolled past.
+  final _queue = ListQueue<Completer<void>>();
+  int? _bytes;
+  bool _trimming = false;
+
+  Future<Uint8List?> load(String id, ImageSize size) async {
+    final folder = await dir();
+    final file = File('${folder.path}/${id}_${size.name}');
+    if (await file.exists()) {
+      try {
+        return await file.readAsBytes();
+      } on FileSystemException {
+        // Fetched again below.
+      }
+    }
+    await _turn();
+    try {
+      final address = await findServer();
+      if (address == null) return null;
+      final bytes = await server.image(address, id, size);
+      if (bytes == null) return null;
+      final data = Uint8List.fromList(bytes);
+      await file.writeAsBytes(data, flush: false);
+      _bytes = (_bytes ?? await _size(folder)) + data.length;
+      if (_bytes! > maxBytes) unawaited(_trim(folder));
+      return data;
+    } finally {
+      _done();
+    }
+  }
+
+  Future<void> _turn() {
+    if (_active < _parallel) {
+      _active++;
+      return Future.value();
+    }
+    final c = Completer<void>();
+    _queue.addFirst(c);
+    return c.future;
+  }
+
+  void _done() {
+    if (_queue.isNotEmpty) {
+      _queue.removeFirst().complete();
+    } else {
+      _active--;
+    }
+  }
+
+  static Future<int> _size(Directory d) async {
+    var n = 0;
+    await for (final f in d.list()) {
+      if (f is File) n += await f.length();
+    }
+    return n;
+  }
+
+  /// Drops the oldest fetched until under 80% of the limit.
+  Future<void> _trim(Directory d) async {
+    if (_trimming) return;
+    _trimming = true;
+    try {
+      final files = <(File, DateTime, int)>[];
+      await for (final f in d.list()) {
+        if (f is File) {
+          final st = await f.stat();
+          files.add((f, st.modified, st.size));
+        }
+      }
+      files.sort((a, b) => a.$2.compareTo(b.$2));
+      var total = files.fold<int>(0, (n, f) => n + f.$3);
+      for (final (f, _, size) in files) {
+        if (total <= maxBytes * 0.8) break;
+        try {
+          await f.delete();
+          total -= size;
+        } on FileSystemException {
+          // In use; next time.
+        }
+      }
+      _bytes = total;
+    } finally {
+      _trimming = false;
+    }
+  }
+
+  /// Everything kept, in bytes.
+  Future<int> usage() async => _bytes = await _size(await dir());
+
+  Future<void> clear() async {
+    final d = await dir();
+    await for (final f in d.list()) {
+      try {
+        await f.delete();
+      } on FileSystemException {
+        // In use.
+      }
+    }
+    _bytes = 0;
+  }
+}
+
+/// A picture from the Pi, through [PictureCache].
+@immutable
+class ServerImage extends ImageProvider<ServerImage> {
+  const ServerImage(this.cache, this.id, this.size);
+
+  final PictureCache cache;
+  final String id;
+  final ImageSize size;
+
+  @override
+  Future<ServerImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(ServerImage key, ImageDecoderCallback decode) => MultiFrameImageStreamCompleter(
+        codec: _codec(decode),
+        scale: 1,
+        debugLabel: '$id ${size.name}',
+      );
+
+  Future<ui.Codec> _codec(ImageDecoderCallback decode) async {
+    final bytes = await cache.load(id, size);
+    if (bytes == null || bytes.isEmpty) throw StateError('no picture');
+    return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+  }
+
+  // The same picture whichever address it came from.
+  @override
+  bool operator ==(Object other) => other is ServerImage && other.id == id && other.size == size;
+
+  @override
+  int get hashCode => Object.hash(id, size);
+}
+
+/// A picture of a photo on the phone, made by Android.
+@immutable
+class PhoneImage extends ImageProvider<PhoneImage> {
+  const PhoneImage(this.media, this.id, {this.preview = false});
+
+  final PhoneMedia media;
+  final String id;
+  final bool preview;
+
+  @override
+  Future<PhoneImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(PhoneImage key, ImageDecoderCallback decode) => MultiFrameImageStreamCompleter(codec: _codec(decode), scale: 1, debugLabel: 'phone $id');
+
+  Future<ui.Codec> _codec(ImageDecoderCallback decode) async {
+    final bytes = preview ? await media.preview(id) : await media.thumbnail(id, size: 400);
+    if (bytes == null || bytes.isEmpty) throw StateError('no picture');
+    return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+  }
+
+  @override
+  bool operator ==(Object other) => other is PhoneImage && other.id == id && other.preview == preview;
+
+  @override
+  int get hashCode => Object.hash('phone', id, preview);
+}

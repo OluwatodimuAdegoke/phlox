@@ -114,7 +114,10 @@ class SampleMedia implements PhoneMedia {
   @override
   Future<String?> pathOf(String id) async => null;
   @override
-  Future<Uint8List?> thumbnail(String id) async => null;
+  Future<Uint8List?> thumbnail(String id, {int size = 132}) async => null;
+
+  @override
+  Future<Uint8List?> preview(String id) async => null;
 }
 
 /// Phase 1 only: a server that answers like the Pi does.

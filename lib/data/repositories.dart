@@ -22,6 +22,9 @@ abstract interface class CollectionsSource {
   /// Photo ids marked favorite when the app starts.
   Set<String> initialFavorites();
 
+  /// Marks photos favorite, or not.
+  Future<void> setFavorite(Set<String> ids, bool on);
+
   /// Takes photos out of the trash, back into the library.
   Future<void> restore(Set<String> ids);
 
@@ -91,7 +94,11 @@ abstract interface class PhoneMedia {
   Future<String?> pathOf(String id);
 
   /// A small preview, for the backup screen.
-  Future<Uint8List?> thumbnail(String id);
+  /// A small square picture of it; [size] is the longest side in pixels.
+  Future<Uint8List?> thumbnail(String id, {int size = 132});
+
+  /// A screen-sized picture of it, kept to its shape.
+  Future<Uint8List?> preview(String id);
 }
 
 /// A phone file to upload.
@@ -151,4 +158,41 @@ abstract interface class UploadServer {
 
   /// Sends one file. [progress] goes from 0 to 1.
   Future<UploadResult> upload(String address, UploadItem item, void Function(double progress) progress);
+}
+
+/// One line of Immich's sync stream: what changed, and the ack that tells
+/// the server it's been stored.
+typedef SyncLine = ({String type, Map<String, Object?> data, String ack});
+
+/// The session ended on the server: sign in again.
+class SignedOutException implements Exception {
+  const SignedOutException();
+}
+
+enum ImageSize { thumbnail, preview }
+
+/// The server's library: copying it to the phone, its pictures, and
+/// changes made from Thread. Each call throws [SignedOutException] when
+/// the session ended.
+abstract interface class LibraryServer {
+  /// Reads the changes since the last acks, in batches of lines.
+  Future<void> syncStream(String address, List<String> types, Future<void> Function(List<SyncLine> lines) onBatch, {bool reset = false});
+
+  Future<void> syncAck(String address, List<String> acks);
+
+  /// Forgets every ack, so the next stream sends everything.
+  Future<void> syncForget(String address);
+
+  /// A picture's bytes, or null when the server has none.
+  Future<List<int>?> image(String address, String id, ImageSize size);
+
+  /// Where a video streams from, and the headers it needs.
+  Future<(Uri, Map<String, String>)> video(String address, String id);
+
+  Future<void> setFavorite(String address, Set<String> ids, bool on);
+  Future<void> restore(String address, Set<String> ids);
+  Future<void> deleteForGood(String address, Set<String> ids);
+
+  /// Immich's smart search: ids, best first.
+  Future<List<String>> smartSearch(String address, String query, {bool videos = false});
 }

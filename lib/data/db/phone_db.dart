@@ -47,7 +47,71 @@ class PhoneAssets extends Table {
   Set<Column<Object>> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [PhoneAssets])
+/// The server's library, copied from Immich's sync stream: what the grid,
+/// viewer and library show. Text only; pictures are fetched when shown.
+class RemoteAssets extends Table {
+  TextColumn get id => text()();
+
+  /// SHA-1 as hex, like [PhoneAssets.checksum], so the two can be matched.
+  TextColumn get checksum => text()();
+  TextColumn get name => text()();
+
+  /// When it was taken, in the time zone it was taken in.
+  DateTimeColumn get takenAt => dateTime()();
+  IntColumn get width => integer().nullable()();
+  IntColumn get height => integer().nullable()();
+  BoolColumn get isVideo => boolean().withDefault(const Constant(false))();
+  IntColumn get durationMs => integer().withDefault(const Constant(0))();
+  BoolColumn get isFavorite => boolean().withDefault(const Constant(false))();
+
+  /// timeline, archive, hidden or locked.
+  TextColumn get visibility => text().withDefault(const Constant('timeline'))();
+
+  /// Set while it's in the trash.
+  DateTimeColumn get deletedAt => dateTime().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// What the camera recorded, per server photo.
+class RemoteExifs extends Table {
+  TextColumn get assetId => text()();
+  TextColumn get make => text().nullable()();
+  TextColumn get model => text().nullable()();
+  RealColumn get fNumber => real().nullable()();
+  TextColumn get exposure => text().nullable()();
+  IntColumn get iso => integer().nullable()();
+  IntColumn get sizeBytes => integer().nullable()();
+  RealColumn get latitude => real().nullable()();
+  RealColumn get longitude => real().nullable()();
+  TextColumn get city => text().nullable()();
+  TextColumn get country => text().nullable()();
+  TextColumn get description => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {assetId};
+}
+
+class RemoteAlbums extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get coverId => text().nullable()();
+  DateTimeColumn get updatedAt => dateTime().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+class AlbumItems extends Table {
+  TextColumn get albumId => text()();
+  TextColumn get assetId => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {albumId, assetId};
+}
+
+@DriftDatabase(tables: [PhoneAssets, RemoteAssets, RemoteExifs, RemoteAlbums, AlbumItems])
 class PhoneDb extends _$PhoneDb {
   PhoneDb(super.e);
 
@@ -55,12 +119,21 @@ class PhoneDb extends _$PhoneDb {
   PhoneDb.open() : super(driftDatabase(name: 'thread'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   // The screens and the background backup can both have it open: wait for
   // the other instead of failing with "database is locked".
   @override
-  MigrationStrategy get migration => MigrationStrategy(beforeOpen: (_) async {
+  MigrationStrategy get migration => MigrationStrategy(
+      onUpgrade: (m, from, to) async {
+        if (from < 2) {
+          await m.createTable(remoteAssets);
+          await m.createTable(remoteExifs);
+          await m.createTable(remoteAlbums);
+          await m.createTable(albumItems);
+        }
+      },
+      beforeOpen: (_) async {
         await customStatement('PRAGMA busy_timeout = 5000');
         await customStatement('PRAGMA journal_mode = WAL');
       });
@@ -161,6 +234,58 @@ class PhoneDb extends _$PhoneDb {
   /// The most recent failure reason, for the backup screen.
   Future<String?> lastError() async =>
       (await (select(phoneAssets)..where((a) => a.state.equalsValue(BackupState.failed) & a.error.isNotNull())..limit(1)).getSingleOrNull())?.error;
+
+  // ── The server's library ──
+
+  Future<void> putRemote(List<RemoteAssetsCompanion> rows) => batch((b) => b.insertAllOnConflictUpdate(remoteAssets, rows));
+  Future<void> putExifs(List<RemoteExifsCompanion> rows) => batch((b) => b.insertAllOnConflictUpdate(remoteExifs, rows));
+  Future<void> putAlbums(List<RemoteAlbumsCompanion> rows) => batch((b) => b.insertAllOnConflictUpdate(remoteAlbums, rows));
+  Future<void> putAlbumItems(List<AlbumItemsCompanion> rows) => batch((b) => b.insertAll(albumItems, rows, mode: InsertMode.insertOrIgnore));
+
+  Future<void> dropRemote(List<String> ids) => batch((b) {
+        b.deleteWhere(remoteAssets, (a) => a.id.isIn(ids));
+        b.deleteWhere(remoteExifs, (a) => a.assetId.isIn(ids));
+        b.deleteWhere(albumItems, (a) => a.assetId.isIn(ids));
+      });
+  Future<void> dropAlbums(List<String> ids) => batch((b) {
+        b.deleteWhere(remoteAlbums, (a) => a.id.isIn(ids));
+        b.deleteWhere(albumItems, (a) => a.albumId.isIn(ids));
+      });
+  Future<void> dropAlbumItems(List<(String album, String asset)> pairs) => batch((b) {
+        for (final (album, asset) in pairs) {
+          b.deleteWhere(albumItems, (a) => a.albumId.equals(album) & a.assetId.equals(asset));
+        }
+      });
+
+  /// The server told us to start over.
+  Future<void> forgetRemote() => batch((b) {
+        b.deleteAll(remoteAssets);
+        b.deleteAll(remoteExifs);
+        b.deleteAll(remoteAlbums);
+        b.deleteAll(albumItems);
+      });
+
+  Future<List<RemoteAsset>> allRemote() => select(remoteAssets).get();
+  Future<List<RemoteExif>> allExifs() => select(remoteExifs).get();
+  Future<List<RemoteAlbum>> allAlbums() => (select(remoteAlbums)..orderBy([(a) => OrderingTerm.desc(a.updatedAt)])).get();
+  Future<List<AlbumItem>> allAlbumItems() => select(albumItems).get();
+
+  /// Phone photos the server doesn't have (yet), by checksum when known.
+  Future<List<PhoneAsset>> phoneOnly() => customSelect(
+        'SELECT p.* FROM phone_assets p WHERE p.state NOT IN (?, ?, ?) '
+        'AND (p.checksum IS NULL OR NOT EXISTS (SELECT 1 FROM remote_assets r WHERE r.checksum = p.checksum))',
+        variables: [Variable.withInt(BackupState.uploaded.index), Variable.withInt(BackupState.onServer.index), Variable.withInt(BackupState.skipped.index)],
+        readsFrom: {phoneAssets, remoteAssets},
+      ).asyncMap(phoneAssets.mapFromRow).get();
+
+  Future<void> setFavorite(Set<String> ids, bool on) =>
+      (update(remoteAssets)..where((a) => a.id.isIn(ids))).write(RemoteAssetsCompanion(isFavorite: Value(on)));
+  Future<void> setTrashed(Set<String> ids, DateTime? at) =>
+      (update(remoteAssets)..where((a) => a.id.isIn(ids))).write(RemoteAssetsCompanion(deletedAt: Value(at)));
+
+  /// Anything changed in the server's library copy (for refreshing screens).
+  Stream<void> watchLibrary() => customSelect('SELECT 1', readsFrom: {remoteAssets, remoteAlbums, albumItems, phoneAssets}).watch().map((_) {});
+
 }
 
 class BackupCounts {

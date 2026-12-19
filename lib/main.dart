@@ -1,8 +1,10 @@
+import 'dart:io';
+
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-
-import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
@@ -15,6 +17,8 @@ import 'data/connection.dart';
 import 'data/db/phone_db.dart';
 import 'data/immich/immich_server.dart';
 import 'data/immich/session_store.dart';
+import 'data/library/images.dart';
+import 'data/library/live_library.dart';
 import 'data/phone/device_phone_media.dart';
 import 'data/providers.dart';
 import 'data/settings/settings.dart';
@@ -26,22 +30,48 @@ Future<void> main() async {
   // Settings live on the phone; read them once before the first frame.
   final prefs = await SharedPreferences.getInstance();
   final server = ImmichServer(sessions: SecureSessionStore());
-  runApp(ProviderScope(
+  final db = PhoneDb.open();
+  final media = DevicePhoneMedia();
+  late final ProviderContainer container;
+  // Pictures come from whichever address works now (home or away).
+  final pictures = PictureCache(
+    server: server,
+    findServer: () async {
+      final c = container.read(connectionProvider);
+      if (c.connected) return c.address;
+      return (await container.read(connectionProvider.notifier).look()).address;
+    },
+    dir: () async => Directory(
+      '${(await getApplicationCacheDirectory()).path}/pictures',
+    ).create(recursive: true),
+  );
+  container = ProviderContainer(
     overrides: [
       storeProvider.overrideWithValue(PrefsStore(prefs)),
       // The real server, with the login session in Android's secure storage.
-      // Photos and the graph are still sample data.
       serverSourceProvider.overrideWithValue(server),
       uploadServerProvider.overrideWithValue(server),
       // The real backup, with its record of phone photos.
-      phoneDbProvider.overrideWithValue(PhoneDb.open()),
+      phoneDbProvider.overrideWithValue(db),
       backupStatusProvider.overrideWith(LiveBackupNotifier.new),
       // Android wakes the backup with Thread closed.
       backgroundScheduleProvider.overrideWithValue(AndroidSchedule()),
-      networkChangesProvider.overrideWithValue(Connectivity().onConnectivityChanged.map((_) {})),
+      networkChangesProvider.overrideWithValue(
+        Connectivity().onConnectivityChanged.map((_) {}),
+      ),
       // The phone's real permissions and folders.
-      phoneMediaProvider.overrideWithValue(DevicePhoneMedia()),
+      phoneMediaProvider.overrideWithValue(media),
+      // The real library: the server's copied to the phone, plus the
+      // phone's photos not backed up yet. The graph is still sample data.
+      ...liveLibraryOverrides(
+        db: db,
+        server: server,
+        pictures: pictures,
+        media: media,
+      ),
     ],
-    child: const ThreadApp(),
-  ));
+  );
+  runApp(
+    UncontrolledProviderScope(container: container, child: const ThreadApp()),
+  );
 }

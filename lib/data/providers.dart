@@ -28,8 +28,25 @@ final phoneFoldersProvider = FutureProvider<List<BackupFolder>>((ref) async {
 /// The email of the Immich account signed in.
 final signedInAsProvider = FutureProvider<String?>((ref) => ref.watch(serverSourceProvider).signedInAs);
 
+/// Pictures kept from the Pi: how much space, and clearing them. None
+/// with the sample library.
+typedef PictureStorage = ({Future<int> Function() usage, Future<void> Function() clear, int limit});
+final pictureStorageProvider = Provider<PictureStorage?>((ref) => null);
+final pictureUsageProvider = FutureProvider.autoDispose<int?>((ref) async => ref.watch(pictureStorageProvider)?.usage());
+
+/// Where a video plays from: a file on the phone or a stream from the Pi.
+typedef VideoSource = ({Uri uri, Map<String, String> headers, bool isFile});
+
+/// Finds a video's source; none with the sample library.
+final videoSourceProvider = Provider<Future<VideoSource?> Function(Photo video)>((ref) => (_) async => null);
+
+/// Counts up when the library changes, so the lists below reload. Never
+/// with the sample library.
+final libraryVersionProvider = StreamProvider<int>((ref) => const Stream.empty());
+
 /// Every photo, newest first.
 final photosProvider = FutureProvider<List<Photo>>((ref) async {
+  ref.watch(libraryVersionProvider);
   final photos = await ref.watch(photoLibraryProvider).loadAll();
   return photos..sort((a, b) => b.takenAt.compareTo(a.takenAt));
 });
@@ -93,9 +110,19 @@ final collectionsProvider = FutureProvider<Collections>((ref) async {
 /// writes Immich's favorite flag.
 class FavoritesNotifier extends Notifier<Set<String>> {
   @override
-  Set<String> build() => ref.watch(collectionsSourceProvider).initialFavorites();
+  Set<String> build() => ref.watch(collectionsProvider).value?.favorites ?? ref.watch(collectionsSourceProvider).initialFavorites();
 
-  void toggle(String id) => state = state.contains(id) ? ({...state}..remove(id)) : {...state, id};
+  /// Shown at once; put back if the server refuses.
+  Future<void> toggle(String id) async {
+    final on = !state.contains(id);
+    final before = state;
+    state = on ? {...state, id} : ({...state}..remove(id));
+    try {
+      await ref.read(collectionsSourceProvider).setFavorite({id}, on);
+    } on Object {
+      if (ref.mounted) state = before;
+    }
+  }
 }
 
 final favoritesProvider = NotifierProvider<FavoritesNotifier, Set<String>>(FavoritesNotifier.new);

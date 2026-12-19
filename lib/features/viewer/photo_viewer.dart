@@ -9,6 +9,7 @@ import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import 'video_view.dart';
 import '../graph/cluster_page.dart';
 
 /// Opens the viewer on [photo], swiping through [photos] (newest first).
@@ -338,12 +339,23 @@ class _Print extends StatelessWidget {
             children: [
               Hero(
                 tag: heroTag(photo),
-                child: Image(
-                  image: ResizeImage(photo.image, width: (w * dpr).round(), policy: ResizeImagePolicy.fit),
+                // The small picture at once, the screen-sized one over it
+                // when it arrives.
+                child: SizedBox(
                   width: w,
                   height: h,
-                  fit: BoxFit.cover,
-                  gaplessPlayback: true,
+                  child: Stack(fit: StackFit.expand, children: [
+                    Image(image: ResizeImage(photo.image, width: (w * dpr).round(), policy: ResizeImagePolicy.fit), fit: BoxFit.cover, gaplessPlayback: true),
+                    if (photo.preview != null)
+                      Image(
+                        image: ResizeImage(photo.big, width: (w * dpr).round(), policy: ResizeImagePolicy.fit),
+                        fit: BoxFit.cover,
+                        gaplessPlayback: true,
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        frameBuilder: (context, child, frame, sync) => AnimatedOpacity(opacity: sync || frame != null ? 1 : 0, duration: const Duration(milliseconds: 200), child: child),
+                      ),
+                    if (photo.isVideo) const Center(child: ThreadIcon(ThreadIconKind.play, size: 40, color: Colors.white)),
+                  ]),
                 ),
               ),
               SizedBox(
@@ -526,12 +538,14 @@ class _FullPhoto extends StatelessWidget {
         backgroundColor: Colors.black,
         body: GestureDetector(
           onTap: () => Navigator.of(context).maybePop(),
-          child: InteractiveViewer(
-            maxScale: 5,
-            child: Center(
-              child: Hero(tag: heroTag(photo), child: Image(image: photo.image, fit: BoxFit.contain)),
-            ),
-          ),
+          child: photo.isVideo
+              ? Hero(tag: heroTag(photo), child: VideoView(video: photo))
+              : InteractiveViewer(
+                  maxScale: 5,
+                  child: Center(
+                    child: Hero(tag: heroTag(photo), child: Image(image: photo.big, fit: BoxFit.contain, gaplessPlayback: true)),
+                  ),
+                ),
         ),
       ),
     );

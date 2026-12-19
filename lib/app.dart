@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/thread_theme.dart';
 import 'data/connection.dart';
+import 'data/library/live_library.dart';
 import 'data/settings/settings.dart';
 import 'features/setup/setup_flow.dart';
 import 'features/shell/app_shell.dart';
@@ -14,6 +15,8 @@ class ThreadApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final setupDone = ref.watch(settingsProvider.select((s) => s.setupDone));
     final ended = setupDone && ref.watch(connectionProvider.select((c) => c.sessionEnded));
+    // Keeps the library copy up to date while signed in (the real one only).
+    if (setupDone && !ended && ref.watch(liveLibraryProvider)) ref.watch(libraryKeeperProvider);
     return MaterialApp(
       title: 'Thread',
       debugShowCheckedModeBanner: false,

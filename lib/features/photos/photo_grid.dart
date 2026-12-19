@@ -248,7 +248,7 @@ class PhotoTile extends StatelessWidget {
       final decodeW = (max(box.maxWidth, box.maxHeight * photo.aspectRatio) * dpr).round();
       return Semantics(
         button: true,
-        label: more > 0 ? '$more more photos' : 'photo',
+        label: more > 0 ? '$more more photos' : '${photo.isVideo ? 'video' : 'photo'}${photo.backedUp ? '' : ', not backed up yet'}',
         child: GestureDetector(
           onTap: onTap,
           child: ClipRRect(
@@ -271,6 +271,21 @@ class PhotoTile extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (more == 0 && photo.isVideo)
+                  Positioned(
+                    right: 6,
+                    bottom: 6,
+                    child: _Badge(children: [
+                      const ThreadIcon(ThreadIconKind.play, size: 10, color: Colors.white),
+                      if (photo.durationMs > 0) ...[const SizedBox(width: 3), Text(photo.durationLabel, style: ThreadText.mono(10, color: Colors.white))],
+                    ]),
+                  ),
+                if (more == 0 && !photo.backedUp)
+                  const Positioned(
+                    right: 6,
+                    top: 6,
+                    child: _Badge(children: [ThreadIcon(ThreadIconKind.notBackedUp, size: 11, color: Colors.white)]),
+                  ),
                 if (more > 0) ...[
                   ColoredBox(color: c.accent.withValues(alpha: 0.88)),
                   Center(child: Text('+$more', style: ThreadText.sans(17, weight: FontWeight.w500, color: c.onAccent))),
@@ -282,6 +297,20 @@ class PhotoTile extends StatelessWidget {
       );
     });
   }
+}
+
+/// A small dark chip over a tile: a video's length, or "not backed up".
+class _Badge extends StatelessWidget {
+  const _Badge({required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.45), borderRadius: BorderRadius.circular(6)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: children),
+      );
 }
 
 /// Month labels down the right edge, with ticks between them. Tap or drag

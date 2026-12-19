@@ -1,0 +1,198 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show Value;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:thread/data/db/phone_db.dart';
+import 'package:thread/data/immich/immich_server.dart';
+import 'package:thread/data/immich/session_store.dart';
+import 'package:thread/data/library/images.dart';
+import 'package:thread/data/library/library_sync.dart';
+import 'package:thread/data/library/live_library.dart';
+import 'package:thread/data/models.dart';
+import 'package:thread/data/repositories.dart';
+import 'package:thread/data/sample/sample_library.dart';
+
+const _a = '11111111-1111-4111-8111-111111111111';
+const _b = '22222222-2222-4222-8222-222222222222';
+const _hidden = '33333333-3333-4333-8333-333333333333';
+const _album = '44444444-4444-4444-8444-444444444444';
+
+// SHA-1 of "x" as base64 and hex.
+const _b64 = 'EVtDJ2l/IiBkj8l7Sm5jtyIZPFs=';
+const _hex = '115b4327697f2220648fc97b4a6e63b722193c5b';
+
+Map<String, Object?> asset(String id, {String type = 'IMAGE', String visibility = 'timeline', String? deletedAt, bool fav = false, String checksum = _b64}) => {
+      'id': id,
+      'checksum': checksum,
+      'originalFileName': 'IMG_$id.jpg',
+      'fileCreatedAt': '2026-12-01T10:00:00.000Z',
+      'localDateTime': '2026-12-01T04:00:00.000Z',
+      'type': type,
+      'visibility': visibility,
+      'deletedAt': deletedAt,
+      'isFavorite': fav,
+      'duration': type == 'VIDEO' ? '0:00:05.500000' : null,
+      'width': 4000,
+      'height': 3000,
+    };
+
+/// A server that answers the sync stream with [lines] and records acks.
+class FakeLibrary implements LibraryServer {
+  FakeLibrary(this.lines);
+
+  List<SyncLine> lines;
+  final acks = <String>[];
+  final favorites = <String, bool>{};
+
+  @override
+  Future<void> syncStream(String address, List<String> types, Future<void> Function(List<SyncLine> lines) onBatch, {bool reset = false}) async {
+    if (lines.isNotEmpty) await onBatch(lines);
+  }
+
+  @override
+  Future<void> syncAck(String address, List<String> acks) async => this.acks.addAll(acks);
+
+  @override
+  Future<void> syncForget(String address) async {}
+
+  @override
+  Future<List<int>?> image(String address, String id, ImageSize size) async => null;
+
+  @override
+  Future<(Uri, Map<String, String>)> video(String address, String id) async => (Uri.parse('http://x/$id'), const <String, String>{});
+
+  @override
+  Future<void> setFavorite(String address, Set<String> ids, bool on) async {
+    for (final id in ids) {
+      favorites[id] = on;
+    }
+  }
+
+  @override
+  Future<void> restore(String address, Set<String> ids) async {}
+
+  @override
+  Future<void> deleteForGood(String address, Set<String> ids) async {}
+
+  @override
+  Future<List<String>> smartSearch(String address, String query, {bool videos = false}) async => [_b, 'not-here', _a];
+}
+
+SyncLine line(String type, Map<String, Object?> data, String ack) => (type: type, data: data, ack: ack);
+
+void main() {
+  late PhoneDb db;
+  setUp(() => db = PhoneDb(NativeDatabase.memory()));
+  tearDown(() => db.close());
+
+  test('checksums and durations are read the way the backup keeps them', () {
+    expect(LibrarySync.hexChecksum(_b64), _hex);
+    expect(LibrarySync.hexChecksum(_hex), _hex);
+    expect(LibrarySync.durationMs('0:01:05.500000'), 65500);
+    expect(LibrarySync.durationMs(4200), 4200);
+    expect(LibrarySync.durationMs(null), 0);
+  });
+
+  test('a sync stores photos, albums and deletes, and acks the last of each kind', () async {
+    final server = FakeLibrary([
+      line('AssetV2', asset(_a, fav: true), 'a1'),
+      line('AssetV2', asset(_b, type: 'VIDEO'), 'a2'),
+      line('AssetV2', asset(_hidden, visibility: 'hidden'), 'a3'),
+      line('AssetExifV1', {'assetId': _a, 'model': 'SM-S906U', 'fNumber': 1.8, 'exposureTime': '1/120', 'iso': 50, 'fileSizeInByte': 4200000, 'city': 'Austin', 'country': 'United States'}, 'e1'),
+      line('AlbumV2', {'id': _album, 'name': 'Summer', 'thumbnailAssetId': _b, 'updatedAt': '2026-12-02T00:00:00.000Z'}, 'al1'),
+      line('AlbumToAssetV1', {'albumId': _album, 'assetId': _a}, 'aa1'),
+      line('AlbumToAssetV1', {'albumId': _album, 'assetId': _b}, 'aa2'),
+      line('SyncCompleteV1', const {}, 'done'),
+    ]);
+    final sync = LibrarySync(db: db, server: server, findServer: () async => 'http://10.96.86.194:2283');
+    expect(await sync.run(), isTrue);
+    expect(server.acks.toSet(), {'a3', 'e1', 'al1', 'aa2', 'done'});
+
+    final all = {for (final a in await db.allRemote()) a.id: a};
+    expect(all.keys.toSet(), {_a, _b});
+    expect(all[_a]!.checksum, _hex);
+    expect(all[_a]!.takenAt, DateTime(2026, 12, 1, 4));
+    expect(all[_a]!.isFavorite, isTrue);
+    expect(all[_b]!.isVideo, isTrue);
+    expect(all[_b]!.durationMs, 5500);
+
+    // Then the server deletes one and takes it out of the album.
+    server.lines = [
+      line('AlbumToAssetDeleteV1', {'albumId': _album, 'assetId': _b}, 'aa3'),
+      line('AssetDeleteV1', {'assetId': _b}, 'd1'),
+    ];
+    await sync.run();
+    expect((await db.allRemote()).map((a) => a.id), [_a]);
+    expect((await db.allAlbumItems()).map((i) => i.assetId), [_a]);
+  });
+
+  test('the library shows server photos and phone photos not backed up, not both', () async {
+    await LibrarySync(db: db, server: FakeLibrary([
+      line('AssetV2', asset(_a), 'a1'),
+      line('AssetV2', asset(_b, deletedAt: '2026-12-03T00:00:00.000Z'), 'a2'),
+      line('AssetExifV1', {'assetId': _a, 'model': 'SM-S906U', 'city': 'Austin', 'country': 'United States'}, 'e1'),
+    ]), findServer: () async => 'x').run();
+    PhoneAssetsCompanion phone(String id, BackupState state, String? checksum) => PhoneAssetsCompanion.insert(
+          id: id,
+          folderId: 'cam',
+          name: '$id.jpg',
+          createdAt: DateTime(2026, 12, 5),
+          modifiedAt: DateTime(2026, 12, 5),
+          state: state,
+          checksum: Value(checksum),
+        );
+    await db.addNew([
+      phone('1', BackupState.waiting, null), // not checked yet: shown
+      phone('2', BackupState.waiting, _hex), // the server has it: hidden
+      phone('3', BackupState.uploaded, 'ff'), // sent: hidden
+      phone('4', BackupState.skipped, null), // older than backup: hidden
+      phone('5', BackupState.failed, 'ee'), // failed: shown
+    ]);
+    final pictures = PictureCache(server: FakeLibrary(const []), findServer: () async => 'x', dir: () async => throw UnimplementedError());
+    final library = LiveLibrary(db: db, pictures: pictures, media: SampleMedia());
+    final photos = await library.loadAll();
+    expect(photos.map((p) => p.id).toSet(), {_a, '1', '5'});
+    final a = photos.firstWhere((p) => p.id == _a);
+    expect(a.backedUp, isTrue);
+    expect(a.place, 'austin, united states');
+    expect(a.camera?.model, 'SM-S906U');
+    expect(photos.firstWhere((p) => p.id == '1').backedUp, isFalse);
+
+    final server = FakeLibrary(const []);
+    final collections = LiveCollections(db: db, library: library, server: server, address: () async => 'x');
+    final c = await collections.load(photos, const BackupStatus(done: 0, total: 0, network: 'wi-fi', running: false));
+    expect(c.trash.map((p) => p.id), [_b]);
+    expect(c.phoneOnly.map((p) => p.id).toSet(), {'1', '5'});
+
+    // Favorites go to the server, and only for server photos.
+    await collections.setFavorite({_a, '1'}, true);
+    expect(server.favorites, {_a: true});
+    expect((await db.allRemote()).firstWhere((r) => r.id == _a).isFavorite, isTrue);
+
+    // Smart search keeps the server's order and drops what Thread doesn't show.
+    final found = await LiveSearch(server: server, address: () async => 'x').search('dog', const SearchFilters(), photos);
+    expect(found.map((p) => p.id), [_a]);
+  });
+
+  test('the sync stream is read line by line, across chunks', () async {
+    final store = MemorySessionStore();
+    await store.write(const Session(token: 't', email: 'me@x'));
+    final client = MockClient.streaming((req, _) async {
+      expect(req.url.path, '/api/sync/stream');
+      expect(req.headers['authorization'], 'Bearer t');
+      final text = '${jsonEncode({'type': 'AssetV2', 'data': asset(_a), 'ack': 'a1'})}\n${jsonEncode({'type': 'SyncCompleteV1', 'data': {}, 'ack': 'done'})}\n';
+      final bytes = utf8.encode(text);
+      return http.StreamedResponse(Stream.fromIterable([bytes.sublist(0, 50), bytes.sublist(50)]), 200);
+    });
+    final got = <SyncLine>[];
+    await ImmichServer(sessions: store, client: client).syncStream('http://10.96.86.194:2283', LibrarySync.types, (l) async => got.addAll(l));
+    expect(got.map((l) => l.ack), ['a1', 'done']);
+    expect(got.first.data['id'], _a);
+
+    final ended = MockClient.streaming((req, _) async => http.StreamedResponse(const Stream.empty(), 401));
+    expect(() => ImmichServer(sessions: store, client: ended).syncStream('http://10.96.86.194:2283', LibrarySync.types, (_) async {}), throwsA(isA<SignedOutException>()));
+  });
+}

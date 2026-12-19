@@ -304,7 +304,7 @@ class PageTitle extends StatelessWidget {
   }
 }
 
-enum ThreadIconKind { back, more, heart, heartFilled, close, caretDown, center }
+enum ThreadIconKind { back, more, heart, heartFilled, close, caretDown, center, play, notBackedUp }
 
 /// Thin line icons from the designs (24-unit grid, 1.6 stroke), drawn
 /// directly so they match the type instead of a stock icon font.
@@ -340,6 +340,12 @@ class _IconPainter extends CustomPainter {
     switch (kind) {
       case ThreadIconKind.back:
         canvas.drawPath(Path()..moveTo(15, 5)..lineTo(8, 12)..lineTo(15, 19), stroke);
+      case ThreadIconKind.play:
+        canvas.drawPath(Path()..moveTo(8, 5.5)..lineTo(18.5, 12)..lineTo(8, 18.5)..close(), Paint()..color = color);
+      case ThreadIconKind.notBackedUp:
+        // An arrow up, waiting to go: only on this phone.
+        canvas.drawPath(Path()..moveTo(12, 17)..lineTo(12, 6)..moveTo(7.5, 10.5)..lineTo(12, 6)..lineTo(16.5, 10.5), stroke);
+        canvas.drawLine(const Offset(6, 20), const Offset(18, 20), stroke);
       case ThreadIconKind.center:
         // A small target: a ring with four ticks and a dot.
         canvas.drawCircle(const Offset(12, 12), 6, stroke);

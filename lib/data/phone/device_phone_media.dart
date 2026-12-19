@@ -101,5 +101,15 @@ class DevicePhoneMedia implements PhoneMedia {
   Future<String?> pathOf(String id) async => (await (await AssetEntity.fromId(id))?.originFile)?.path;
 
   @override
-  Future<Uint8List?> thumbnail(String id) async => (await AssetEntity.fromId(id))?.thumbnailDataWithSize(const ThumbnailSize.square(132), quality: 80);
+  Future<Uint8List?> thumbnail(String id, {int size = 132}) async => (await AssetEntity.fromId(id))?.thumbnailDataWithSize(ThumbnailSize.square(size), quality: 80);
+
+  @override
+  Future<Uint8List?> preview(String id) async {
+    final a = await AssetEntity.fromId(id);
+    if (a == null) return null;
+    final long = a.width >= a.height;
+    final w = long ? 1440 : (1440 * a.width / (a.height == 0 ? 1 : a.height)).round();
+    final h = long ? (1440 * a.height / (a.width == 0 ? 1 : a.width)).round() : 1440;
+    return a.thumbnailDataWithSize(ThumbnailSize(w, h), quality: 90);
+  }
 }

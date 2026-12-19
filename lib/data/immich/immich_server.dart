@@ -11,7 +11,7 @@ import 'session_store.dart';
 
 /// The real Immich server: is it there, signing in and out, and whether
 /// the login session still works.
-class ImmichServer implements ServerSource, UploadServer {
+class ImmichServer implements ServerSource, UploadServer, LibraryServer {
   ImmichServer({required this.sessions, http.Client? client, this.allowed = checkAllowed}) : _client = client ?? http.Client();
 
   final SessionStore sessions;
@@ -231,5 +231,108 @@ class ImmichServer implements ServerSource, UploadServer {
     } on Object {
       return const NotSent('lost the connection');
     }
+  }
+
+  // ── The library ──
+
+  Future<String> _token(Uri uri) async {
+    final s = await sessions.read();
+    if (s == null) throw const SignedOutException();
+    if (await allowed(uri) != null) throw StateError('address not allowed');
+    return s.token;
+  }
+
+  Future<http.Response> _authed(String method, String address, String path, {Object? json, Duration timeout = _slow}) async {
+    final uri = _api(address, path);
+    final r = await _send(method, uri, token: await _token(uri), json: json, timeout: timeout);
+    if (r.statusCode == 401) throw const SignedOutException();
+    if (r.statusCode >= 300) throw StateError('server said ${r.statusCode}');
+    return r;
+  }
+
+  @override
+  Future<void> syncStream(String address, List<String> types, Future<void> Function(List<SyncLine> lines) onBatch, {bool reset = false}) async {
+    final uri = _api(address, '/sync/stream');
+    final req = http.Request('POST', uri)
+      ..followRedirects = false
+      ..headers['accept'] = 'application/jsonlines+json'
+      ..headers['content-type'] = 'application/json'
+      ..headers['user-agent'] = 'Thread (Android)'
+      ..headers['authorization'] = 'Bearer ${await _token(uri)}'
+      ..body = jsonEncode({'types': types, if (reset) 'reset': true});
+    final r = await _client.send(req).timeout(_slow);
+    if (r.statusCode == 401) throw const SignedOutException();
+    if (r.statusCode != 200) {
+      await r.stream.drain<void>();
+      throw StateError('server said ${r.statusCode}');
+    }
+    var rest = '';
+    var lines = <SyncLine>[];
+    SyncLine? parse(String l) {
+      if (l.trim().isEmpty) return null;
+      final j = jsonDecode(l);
+      if (j is! Map || j['type'] is! String || j['ack'] is! String) return null;
+      return (type: j['type'] as String, data: j['data'] is Map ? (j['data'] as Map).cast<String, Object?>() : const {}, ack: j['ack'] as String);
+    }
+
+    // No overall timeout: a first sync of a big library takes a while. A
+    // stall of 2 minutes ends it.
+    await for (final chunk in r.stream.transform(utf8.decoder).timeout(const Duration(minutes: 2))) {
+      final parts = (rest + chunk).split('\n');
+      rest = parts.removeLast();
+      for (final l in parts) {
+        final line = parse(l);
+        if (line != null) lines.add(line);
+      }
+      if (lines.length >= 500) {
+        await onBatch(lines);
+        lines = [];
+      }
+    }
+    final last = parse(rest);
+    if (last != null) lines.add(last);
+    if (lines.isNotEmpty) await onBatch(lines);
+  }
+
+  @override
+  Future<void> syncAck(String address, List<String> acks) async {
+    if (acks.isEmpty) return;
+    await _authed('POST', address, '/sync/ack', json: {'acks': acks});
+  }
+
+  @override
+  Future<void> syncForget(String address) => _authed('DELETE', address, '/sync/ack', json: const <String, Object>{});
+
+  @override
+  Future<List<int>?> image(String address, String id, ImageSize size) async {
+    final uri = _api(address, '/assets/$id/thumbnail').replace(queryParameters: {'size': size.name});
+    final r = await _send('GET', uri, token: await _token(uri), extra: const {'accept': 'image/*'}, timeout: _slow);
+    if (r.statusCode == 401) throw const SignedOutException();
+    if (r.statusCode == 404) return null;
+    if (r.statusCode != 200) throw StateError('server said ${r.statusCode}');
+    return r.bodyBytes;
+  }
+
+  @override
+  Future<(Uri, Map<String, String>)> video(String address, String id) async {
+    final uri = _api(address, '/assets/$id/video/playback');
+    return (uri, {'authorization': 'Bearer ${await _token(uri)}', 'user-agent': 'Thread (Android)'});
+  }
+
+  @override
+  Future<void> setFavorite(String address, Set<String> ids, bool on) => _authed('PUT', address, '/assets', json: {'ids': ids.toList(), 'isFavorite': on});
+
+  @override
+  Future<void> restore(String address, Set<String> ids) => _authed('POST', address, '/trash/restore/assets', json: {'ids': ids.toList()});
+
+  @override
+  Future<void> deleteForGood(String address, Set<String> ids) => _authed('DELETE', address, '/assets', json: {'ids': ids.toList(), 'force': true});
+
+  @override
+  Future<List<String>> smartSearch(String address, String query, {bool videos = false}) async {
+    final r = await _authed('POST', address, '/search/smart', json: {'query': query, 'size': 200, 'type': videos ? 'VIDEO' : 'IMAGE'});
+    final body = _json(r);
+    final items = body is Map && body['assets'] is Map && (body['assets'] as Map)['items'] is List ? (body['assets'] as Map)['items'] as List : const [];
+    return [for (final i in items) if (i is Map && i['id'] is String) i['id'] as String];
   }
 }

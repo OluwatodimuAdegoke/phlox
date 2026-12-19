@@ -14,17 +14,43 @@ class Photo {
     required this.takenAt,
     this.camera,
     this.sizeBytes,
+    this.preview,
+    this.isVideo = false,
+    this.durationMs = 0,
+    this.backedUp = true,
+    this.place,
   });
 
   final String id;
+
+  /// Small, for grids.
   final ImageProvider image;
+
+  /// Screen-sized, for the viewer; [image] when there's no bigger one.
+  final ImageProvider? preview;
+  ImageProvider get big => preview ?? image;
+  final bool isVideo;
+  final int durationMs;
+
+  /// False for a photo only on the phone, not on the Pi yet.
+  final bool backedUp;
+
+  /// "austin, united states", when known.
+  final String? place;
   final int width;
   final int height;
   final DateTime takenAt;
   final CameraDetails? camera;
   final int? sizeBytes;
 
-  double get aspectRatio => width / height;
+  double get aspectRatio => width <= 0 || height <= 0 ? 1 : width / height;
+
+  /// "0:42" or "1:02:05".
+  String get durationLabel {
+    final t = Duration(milliseconds: durationMs);
+    final m = t.inMinutes.remainder(60), sec = t.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return t.inHours > 0 ? '${t.inHours}:${m.toString().padLeft(2, '0')}:$sec' : '$m:$sec';
+  }
 
   /// "samsung s25 ultra · f/1.7 · 1/120 s · iso 50 · 4.2 mb". Numbers and
   /// units are joined by non-breaking spaces so a wrap never strands "mb".
@@ -246,7 +272,11 @@ class Collections {
     required this.phoneOnly,
     required this.archive,
     required this.trash,
+    this.favorites,
   });
+
+  /// Favorite photo ids; null where the source keeps them separately.
+  final Set<String>? favorites;
 
   final List<Album> albums;
   final List<Photo> videos;

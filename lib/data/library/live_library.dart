@@ -1,0 +1,293 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+
+import '../backup/live_backup.dart';
+import '../connection.dart';
+import '../db/phone_db.dart';
+import '../models.dart';
+import '../providers.dart';
+import '../repositories.dart';
+import 'images.dart';
+import 'library_sync.dart';
+
+/// True with the real library (main.dart); false in tests and renders.
+final liveLibraryProvider = Provider<bool>((ref) => false);
+
+/// The server's library calls, set in main.dart.
+final libraryServerProvider = Provider<LibraryServer>((ref) => throw UnimplementedError('set in main.dart'));
+
+/// Pictures fetched from the Pi, set up in main.dart.
+final pictureCacheProvider = Provider<PictureCache>((ref) => throw UnimplementedError('set in main.dart'));
+
+Future<String?> _address(Ref ref) async {
+  final c = ref.read(connectionProvider);
+  if (c.connected) return c.address;
+  return (await ref.read(connectionProvider.notifier).look()).address;
+}
+
+bool _isServerId(String id) => id.contains('-');
+
+/// Keeps the phone's copy of the library up to date while Thread is open:
+/// when it opens, when the Pi comes back, when Thread comes to the front,
+/// after the backup sends something, and every 5 minutes.
+class LibraryKeeper extends Notifier<bool> {
+  late LibrarySync _sync;
+
+  @override
+  bool build() {
+    _sync = LibrarySync(db: ref.watch(phoneDbProvider), server: ref.watch(libraryServerProvider), findServer: () => _address(ref))
+      // ignore: avoid_print
+      ..log = (line) => print('ThreadBackup app $line');
+    final every = Timer.periodic(const Duration(minutes: 5), (_) => run());
+    final life = AppLifecycleListener(onResume: run);
+    ref.listen(connectionProvider.select((c) => c.connected), (_, now) {
+      if (now) run();
+    });
+    ref.listen(backupStatusProvider.select((b) => b.done), (before, now) {
+      if (before != null && now > before) run();
+    });
+    ref.onDispose(() {
+      every.cancel();
+      life.dispose();
+    });
+    Future.microtask(run);
+    return false;
+  }
+
+  /// Syncs now; true while one runs.
+  Future<void> run() async {
+    if (!ref.mounted) return;
+    state = true;
+    try {
+      await _sync.run();
+    } on SignedOutException {
+      if (ref.mounted) await ref.read(connectionProvider.notifier).look();
+    } on Object catch (e) {
+      // ignore: avoid_print
+      print('ThreadBackup app library sync failed: ${e.runtimeType}');
+    } finally {
+      if (ref.mounted) state = false;
+    }
+  }
+}
+
+final libraryKeeperProvider = NotifierProvider<LibraryKeeper, bool>(LibraryKeeper.new);
+
+/// Counts up whenever the library copy changes (at most every 2 seconds),
+/// so the photo lists reload.
+Stream<int> libraryChanges(PhoneDb db) {
+  late StreamController<int> out;
+  StreamSubscription<void>? sub;
+  Timer? wait;
+  var n = 0;
+  out = StreamController<int>(
+    onListen: () => sub = db.watchLibrary().skip(1).listen((_) {
+      wait ??= Timer(const Duration(seconds: 2), () {
+        wait = null;
+        out.add(++n);
+      });
+    }),
+    onCancel: () {
+      wait?.cancel();
+      return sub?.cancel();
+    },
+  );
+  return out.stream;
+}
+
+/// Photos from the database: the server's, plus the phone's not backed up.
+class LiveLibrary implements PhotoLibrary {
+  LiveLibrary({required this.db, required this.pictures, required this.media});
+
+  final PhoneDb db;
+  final PictureCache pictures;
+  final PhoneMedia media;
+
+  Map<String, RemoteExif>? _exifs;
+
+  Photo remotePhoto(RemoteAsset a, RemoteExif? e) => Photo(
+        id: a.id,
+        image: ServerImage(pictures, a.id, ImageSize.thumbnail),
+        preview: ServerImage(pictures, a.id, ImageSize.preview),
+        width: a.width ?? 1,
+        height: a.height ?? 1,
+        takenAt: a.takenAt,
+        isVideo: a.isVideo,
+        durationMs: a.durationMs,
+        sizeBytes: e?.sizeBytes,
+        camera: e == null || (e.model == null && e.fNumber == null && e.iso == null)
+            ? null
+            : CameraDetails(model: e.model, fNumber: e.fNumber, exposure: e.exposure, iso: e.iso),
+        place: [e?.city, e?.country].whereType<String>().where((s) => s.isNotEmpty).join(', ').toLowerCase().nullIfEmpty,
+      );
+
+  Photo phonePhoto(PhoneAsset p) => Photo(
+        id: p.id,
+        image: PhoneImage(media, p.id),
+        preview: PhoneImage(media, p.id, preview: true),
+        // Shape unknown until the picture loads; tiles show it square.
+        width: 1,
+        height: 1,
+        takenAt: p.createdAt,
+        isVideo: p.isVideo,
+        durationMs: p.durationMs,
+        sizeBytes: p.sizeBytes,
+        backedUp: false,
+      );
+
+  Future<(List<RemoteAsset>, Map<String, RemoteExif>)> _remote() async {
+    final assets = await db.allRemote();
+    final exifs = {for (final e in await db.allExifs()) e.assetId: e};
+    _exifs = exifs;
+    return (assets, exifs);
+  }
+
+  @override
+  Future<List<Photo>> loadAll() async {
+    final (assets, exifs) = await _remote();
+    return [
+      for (final a in assets)
+        if (a.deletedAt == null && a.visibility == 'timeline') remotePhoto(a, exifs[a.id]),
+      for (final p in await db.phoneOnly()) phonePhoto(p),
+    ];
+  }
+
+  Map<String, RemoteExif> get exifs => _exifs ?? const {};
+}
+
+/// Albums, archive, trash and favorites from the database; changes go to
+/// the server and then the database.
+class LiveCollections implements CollectionsSource {
+  LiveCollections({required this.db, required this.library, required this.server, required this.address});
+
+  final PhoneDb db;
+  final LiveLibrary library;
+  final LibraryServer server;
+  final Future<String?> Function() address;
+
+  @override
+  Future<Collections> load(List<Photo> photos, BackupStatus backup) async {
+    final assets = await db.allRemote();
+    final exifs = library.exifs;
+    final byId = {for (final p in photos) p.id: p};
+    final items = <String, List<Photo>>{};
+    for (final i in await db.allAlbumItems()) {
+      final p = byId[i.assetId];
+      if (p != null) (items[i.albumId] ??= []).add(p);
+    }
+    List<Photo> newest(Iterable<Photo> ps) => ps.toList()..sort((a, b) => b.takenAt.compareTo(a.takenAt));
+    final albums = [
+      for (final a in await db.allAlbums())
+        if (items[a.id] case final ps?)
+          Album(id: a.id, name: a.name.toLowerCase(), photos: _coverFirst(newest(ps), a.coverId)),
+    ];
+    return Collections(
+      albums: albums,
+      videos: newest(photos.where((p) => p.isVideo && p.backedUp)),
+      phoneOnly: newest(photos.where((p) => !p.backedUp)),
+      archive: newest([
+        for (final a in assets)
+          if (a.deletedAt == null && a.visibility == 'archive') library.remotePhoto(a, exifs[a.id]),
+      ]),
+      trash: newest([
+        for (final a in assets)
+          if (a.deletedAt != null) library.remotePhoto(a, exifs[a.id]),
+      ]),
+      favorites: {
+        for (final a in assets)
+          if (a.isFavorite) a.id,
+      },
+    );
+  }
+
+  static List<Photo> _coverFirst(List<Photo> ps, String? coverId) {
+    final i = ps.indexWhere((p) => p.id == coverId);
+    if (i <= 0) return ps;
+    return [ps[i], ...ps.take(i), ...ps.skip(i + 1)];
+  }
+
+  @override
+  Set<String> initialFavorites() => const {};
+
+  Future<String> _at() async => await address() ?? (throw StateError("can't reach the server"));
+
+  @override
+  Future<void> setFavorite(Set<String> ids, bool on) async {
+    final mine = ids.where(_isServerId).toSet();
+    if (mine.isEmpty) return;
+    await server.setFavorite(await _at(), mine, on);
+    await db.setFavorite(mine, on);
+  }
+
+  @override
+  Future<void> restore(Set<String> ids) async {
+    await server.restore(await _at(), ids);
+    await db.setTrashed(ids, null);
+  }
+
+  @override
+  Future<void> deleteForGood(Set<String> ids) async {
+    await server.deleteForGood(await _at(), ids);
+    await db.dropRemote(ids.toList());
+  }
+}
+
+/// Immich's smart search, matched to the photos Thread shows.
+class LiveSearch implements SearchSource {
+  LiveSearch({required this.server, required this.address});
+
+  final LibraryServer server;
+  final Future<String?> Function() address;
+
+  @override
+  Future<List<Photo>> search(String query, SearchFilters filters, List<Photo> photos) async {
+    final q = query.trim();
+    if (q.isEmpty) return const [];
+    final at = await address();
+    if (at == null) throw StateError("can't reach the server");
+    final byId = {for (final p in photos) p.id: p};
+    final now = DateTime.now();
+    Future<List<String>> ids(bool videos) => server.smartSearch(at, q, videos: videos);
+    final found = switch (filters.type) {
+      SearchType.photos => await ids(false),
+      SearchType.videos => await ids(true),
+      SearchType.all => [...await ids(false), ...await ids(true)],
+    };
+    return [
+      for (final id in found)
+        if (byId[id] case final p? when filters.keeps(p, now)) p,
+    ];
+  }
+}
+
+/// The live library's providers, for main.dart.
+List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer server, required PictureCache pictures, required PhoneMedia media}) {
+  final library = LiveLibrary(db: db, pictures: pictures, media: media);
+  return [
+    liveLibraryProvider.overrideWithValue(true),
+    libraryServerProvider.overrideWithValue(server),
+    pictureCacheProvider.overrideWithValue(pictures),
+    pictureStorageProvider.overrideWithValue((usage: pictures.usage, clear: pictures.clear, limit: pictures.maxBytes)),
+    photoLibraryProvider.overrideWithValue(library),
+    libraryVersionProvider.overrideWith((ref) => libraryChanges(db)),
+    collectionsSourceProvider.overrideWith((ref) => LiveCollections(db: db, library: library, server: server, address: () => _address(ref))),
+    searchSourceProvider.overrideWith((ref) => LiveSearch(server: server, address: () => _address(ref))),
+    videoSourceProvider.overrideWith((ref) => (video) async {
+          if (!video.backedUp) {
+            final path = await media.pathOf(video.id);
+            return path == null ? null : (uri: Uri.file(path), headers: const <String, String>{}, isFile: true);
+          }
+          final at = await _address(ref);
+          if (at == null) return null;
+          final (uri, headers) = await server.video(at, video.id);
+          return (uri: uri, headers: headers, isFile: false);
+        }),
+  ];
+}
+
+extension on String {
+  String? get nullIfEmpty => isEmpty ? null : this;
+}

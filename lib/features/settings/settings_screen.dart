@@ -81,6 +81,20 @@ class SettingsScreen extends ConsumerWidget {
                       chevron: true,
                       onTap: () => _pickEvery(context, ref),
                     ),
+                    if (ref.watch(pictureStorageProvider) case final store?) ...[
+                      const SectionLabel('storage'),
+                      SettingRow(
+                        title: 'saved pictures',
+                        subtitle: 'from the pi, so scrolling back is quick',
+                        value: '${_mb(ref.watch(pictureUsageProvider).value ?? 0)} of ${_mb(store.limit)}',
+                        chevron: true,
+                        onTap: () async {
+                          await store.clear();
+                          ref.invalidate(pictureUsageProvider);
+                          if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('saved pictures cleared')));
+                        },
+                      ),
+                    ],
                     const SectionLabel('graph'),
                     SettingRow(
                       title: 'graph helper on the pi',
@@ -332,3 +346,5 @@ String everyLabel(int minutes) => minutes < 60
     : minutes == 60
         ? 'every hour'
         : 'every ${minutes ~/ 60} hours';
+
+String _mb(int bytes) => '${(bytes / 1e6).round()}\u00A0mb';

@@ -33,6 +33,9 @@ class SampleCollections implements CollectionsSource {
 
   // Phase 1: nothing to tell; the app keeps track in memory.
   @override
+  Future<void> setFavorite(Set<String> ids, bool on) async {}
+
+  @override
   Future<void> restore(Set<String> ids) async {}
 
   @override
