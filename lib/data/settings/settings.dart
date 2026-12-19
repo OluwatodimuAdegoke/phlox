@@ -51,6 +51,9 @@ class AppSettings {
     this.wifiOnly = true,
     this.chargingOnly = false,
     this.videosOnMobileData = false,
+    this.backupVideos = true,
+    this.smallFirst = false,
+    this.problemNotes = true,
     this.backupExisting = true,
     this.foldersOn,
     this.backupFrom,
@@ -69,6 +72,16 @@ class AppSettings {
   final bool wifiOnly;
   final bool chargingOnly;
   final bool videosOnMobileData;
+
+  /// Videos are backed up at all. Off: only photos.
+  final bool backupVideos;
+
+  /// Photos before videos, and the smallest ready file first: more photos
+  /// are safe sooner on a slow connection.
+  final bool smallFirst;
+
+  /// A notification when the backup with Thread closed hits a problem.
+  final bool problemNotes;
 
   /// Back up photos that were on the phone before Thread, not only new ones.
   final bool backupExisting;
@@ -120,6 +133,9 @@ class AppSettings {
     bool? wifiOnly,
     bool? chargingOnly,
     bool? videosOnMobileData,
+    bool? backupVideos,
+    bool? smallFirst,
+    bool? problemNotes,
     bool? backupExisting,
     Set<String>? foldersOn,
     DateTime? backupFrom,
@@ -138,6 +154,9 @@ class AppSettings {
       wifiOnly: wifiOnly ?? this.wifiOnly,
       chargingOnly: chargingOnly ?? this.chargingOnly,
       videosOnMobileData: videosOnMobileData ?? this.videosOnMobileData,
+      backupVideos: backupVideos ?? this.backupVideos,
+      smallFirst: smallFirst ?? this.smallFirst,
+      problemNotes: problemNotes ?? this.problemNotes,
       backupExisting: backupExisting ?? this.backupExisting,
       foldersOn: foldersOn ?? this.foldersOn,
       backupFrom: backupFrom ?? this.backupFrom,
@@ -158,6 +177,9 @@ class AppSettings {
         'wifiOnly': wifiOnly,
         'chargingOnly': chargingOnly,
         'videosOnMobileData': videosOnMobileData,
+        'backupVideos': backupVideos,
+        'smallFirst': smallFirst,
+        'problemNotes': problemNotes,
         'backupExisting': backupExisting,
         if (foldersOn != null) 'foldersOn': foldersOn!.toList(),
         if (backupFrom != null) 'backupFrom': backupFrom!.toIso8601String(),
@@ -181,6 +203,9 @@ class AppSettings {
       wifiOnly: get('wifiOnly', d.wifiOnly),
       chargingOnly: get('chargingOnly', d.chargingOnly),
       videosOnMobileData: get('videosOnMobileData', d.videosOnMobileData),
+      backupVideos: get('backupVideos', d.backupVideos),
+      smallFirst: get('smallFirst', d.smallFirst),
+      problemNotes: get('problemNotes', d.problemNotes),
       backupExisting: get('backupExisting', d.backupExisting),
       foldersOn: j['foldersOn'] is List ? {...(j['foldersOn'] as List).whereType<String>()} : d.foldersOn,
       backupFrom: j['backupFrom'] is String ? DateTime.tryParse(j['backupFrom'] as String) : null,

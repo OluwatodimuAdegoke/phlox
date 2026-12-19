@@ -6,6 +6,7 @@ import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/providers.dart';
 import '../photos/photo_set_page.dart';
+import '../../core/widgets/pressable.dart';
 
 Future<void> openTrash(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TrashPage()));
 
@@ -29,7 +30,7 @@ class TrashPage extends ConsumerWidget {
           ? null
           : Semantics(
               button: true,
-              child: GestureDetector(
+              child: Pressable(
                 behavior: HitTestBehavior.opaque,
                 onTap: () async {
                   final sure = await confirmDanger(

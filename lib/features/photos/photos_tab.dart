@@ -10,6 +10,7 @@ import '../graph/graph_view.dart';
 import '../shell/tab_header.dart';
 import '../viewer/photo_viewer.dart';
 import 'photo_grid.dart';
+import '../../core/widgets/pressable.dart';
 
 enum PhotosView { graph, grid }
 
@@ -54,7 +55,7 @@ class PhotosTab extends ConsumerWidget {
                     toggled: ref.watch(showThreadProvider),
                     label: 'show time thread',
                     excludeSemantics: true,
-                    child: GestureDetector(
+                    child: Pressable(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => ref.read(showThreadProvider.notifier).toggle(),
                       child: SizedBox(

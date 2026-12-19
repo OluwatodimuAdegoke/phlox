@@ -69,10 +69,23 @@ class DevicePhoneMedia implements PhoneMedia {
     for (final p in paths) {
       final count = await p.assetCountAsync;
       if (count == 0) continue;
-      found.add(BackupFolder(id: p.id, name: p.name.toLowerCase(), count: count, camera: p.name.toLowerCase() == 'camera'));
+      found.add(BackupFolder(id: p.id, name: p.name.toLowerCase(), count: count, camera: p.name.toLowerCase() == 'camera', where: await _where(p)));
     }
     found.sort((a, b) => a.camera != b.camera ? (a.camera ? -1 : 1) : b.count.compareTo(a.count));
     return found;
+  }
+
+  /// The folder's place on the phone, from one of its files
+  /// ("DCIM/Screenshots/" -> "dcim/screenshots").
+  static Future<String?> _where(AssetPathEntity p) async {
+    try {
+      final first = await p.getAssetListRange(start: 0, end: 1);
+      final path = first.isEmpty ? null : first.first.relativePath;
+      if (path == null || path.isEmpty) return null;
+      return path.toLowerCase().replaceAll(RegExp(r'/+$'), '');
+    } on Object {
+      return null;
+    }
   }
 
   @override

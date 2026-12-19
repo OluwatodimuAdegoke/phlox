@@ -149,15 +149,23 @@ class PhoneDb extends _$PhoneDb {
   /// Adds photos not seen before; ones already known are left alone.
   Future<void> addNew(List<PhoneAssetsCompanion> rows) => batch((b) => b.insertAll(phoneAssets, rows, mode: InsertMode.insertOrIgnore));
 
-  Future<List<PhoneAsset>> needingChecksum(int limit) =>
-      (select(phoneAssets)..where((a) => a.checksum.isNull() & a.state.isInValues([BackupState.waiting, BackupState.failed]))..limit(limit)).get();
+  /// With [smallFirst], photos before videos (a file's size is only known
+  /// once it's read; videos are the big ones).
+  Future<List<PhoneAsset>> needingChecksum(int limit, {bool smallFirst = false}) => (select(phoneAssets)
+        ..where((a) => a.checksum.isNull() & a.state.isInValues([BackupState.waiting, BackupState.failed]))
+        ..orderBy([if (smallFirst) (a) => OrderingTerm.asc(a.isVideo), (a) => OrderingTerm.desc(a.createdAt)])
+        ..limit(limit))
+      .get();
 
-  Future<List<PhoneAsset>> toSend(int limit, {required int maxTries, bool videos = true}) => (select(phoneAssets)
+  /// Newest first, or with [smallFirst] photos then smallest first.
+  Future<List<PhoneAsset>> toSend(int limit, {required int maxTries, bool videos = true, bool smallFirst = false}) => (select(phoneAssets)
         ..where((a) =>
             a.checksum.isNotNull() &
             (videos ? const Constant(true) : a.isVideo.equals(false)) &
             (a.state.equalsValue(BackupState.waiting) | (a.state.equalsValue(BackupState.failed) & a.tries.isSmallerThanValue(maxTries))))
-        ..orderBy([(a) => OrderingTerm.desc(a.createdAt)])
+        ..orderBy(smallFirst
+            ? [(a) => OrderingTerm.asc(a.isVideo), (a) => OrderingTerm.asc(a.sizeBytes), (a) => OrderingTerm.desc(a.createdAt)]
+            : [(a) => OrderingTerm.desc(a.createdAt)])
         ..limit(limit))
       .get();
 
@@ -224,6 +232,11 @@ class PhoneDb extends _$PhoneDb {
 
   /// Photos in folders no longer backed up, and not sent yet, are dropped
   /// (they're added again if the folder is switched back on).
+  /// Videos not backed up yet leave the list (skip videos is on). Ones
+  /// already on the server stay.
+  Future<void> dropVideos() =>
+      (delete(phoneAssets)..where((a) => a.isVideo.equals(true) & a.state.isInValues([BackupState.waiting, BackupState.failed, BackupState.skipped]))).go();
+
   Future<void> dropFolders(Set<String> keep) =>
       (delete(phoneAssets)..where((a) => a.folderId.isNotIn(keep) & a.state.isInValues([BackupState.waiting, BackupState.failed, BackupState.skipped]))).go();
 

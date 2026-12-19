@@ -208,7 +208,7 @@ class BackupStatus {
 
 /// A folder on the phone ("camera", "screenshots") and how many photos it has.
 class BackupFolder {
-  const BackupFolder({required this.id, required this.name, required this.count, this.camera = false});
+  const BackupFolder({required this.id, required this.name, required this.count, this.camera = false, this.where});
 
   /// The camera's own folder: backed up unless you turn it off.
   final bool camera;
@@ -216,6 +216,18 @@ class BackupFolder {
   final String id;
   final String name;
   final int count;
+
+  /// Where it is on the phone ("dcim/screenshots"), or null if unknown.
+  /// Android treats same-named folders in different places as different
+  /// folders; this tells them apart.
+  final String? where;
+}
+
+/// What to show under a folder's name: where it is when another folder has
+/// the same name, then how many photos.
+String folderNote(BackupFolder f, List<BackupFolder> all, String count) {
+  final twin = all.any((o) => o.id != f.id && o.name == f.name);
+  return twin && f.where != null ? '${f.where} · $count' : count;
 }
 
 /// A photo or video file on the phone, as the backup sees it.

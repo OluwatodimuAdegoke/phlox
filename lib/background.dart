@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'data/backup/backup_engine.dart';
 import 'data/backup/live_backup.dart';
+import 'data/backup/problem_note.dart';
 import 'data/connection.dart';
 import 'data/db/phone_db.dart';
 import 'data/immich/immich_server.dart';
@@ -58,8 +59,26 @@ Future<void> backgroundBackup() async {
         // A new file started (progress within a file isn't shown here).
         if (engine.uploading.value?.progress == 0) tell();
       });
+      final before = await db.watchCounts().first;
       await engine.run();
       await tell();
+      final after = await db.watchCounts().first;
+      final line = problemNote(
+        waitingFor: engine.waitingFor.value,
+        newFailures: (after.failed - before.failed).clamp(0, 1 << 30),
+        lastDone: after.lastDone,
+        waiting: after.total - after.done,
+        now: DateTime.now(),
+      );
+      // Each problem is told once; it's forgotten when it clears.
+      await prefs.reload();
+      final last = prefs.getString('lastProblem');
+      if (line == null) {
+        await prefs.remove('lastProblem');
+      } else if (line != last && container.read(settingsProvider).problemNotes) {
+        await prefs.setString('lastProblem', line);
+        await channel.invokeMethod('problem', {'text': line});
+      }
     }
     container.dispose();
   } on Object catch (e, stack) {

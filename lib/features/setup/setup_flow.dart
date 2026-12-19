@@ -10,6 +10,7 @@ import '../../data/connection.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 import '../backup/backup_screen.dart';
+import '../../core/widgets/pressable.dart';
 
 /// First-time setup: four steps shown as knots on a thread
 /// (server, sign in, permissions, folders).
@@ -108,7 +109,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
                               button: true,
                               label: 'back',
                               excludeSemantics: true,
-                              child: GestureDetector(
+                              child: Pressable(
                                 behavior: HitTestBehavior.opaque,
                                 onTap: _back,
                                 child: const SizedBox(width: 44, height: 44, child: Align(alignment: Alignment.centerLeft, child: ThreadIcon(ThreadIconKind.back))),
@@ -445,7 +446,7 @@ class _SignInStepState extends ConsumerState<_SignInStep> {
         const _FieldLabel('email'),
         LineField(controller: widget.email, keyboardType: TextInputType.emailAddress, hint: 'you@example.com', label: 'email'),
         const _FieldLabel('password'),
-        LineField(controller: widget.password, obscure: true, label: 'password', onSubmitted: (_) => _signIn()),
+        PasswordField(controller: widget.password, onSubmitted: (_) => _signIn()),
         if (_error != null) ...[
           const SizedBox(height: 12),
           StatusLine(text: _error!, ok: false),
@@ -583,7 +584,7 @@ class _PermissionsStepState extends ConsumerState<_PermissionsStep> with Widgets
                                         button: true,
                                         label: '$action $name',
                                         excludeSemantics: true,
-                                        child: GestureDetector(
+                                        child: Pressable(
                                           behavior: HitTestBehavior.opaque,
                                           onTap: onTap,
                                           child: SizedBox(

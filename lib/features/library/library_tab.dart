@@ -6,12 +6,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/thread_colors.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
+import '../../core/widgets/retry_image.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import 'album_sheets.dart';
 import '../photos/photo_set_page.dart';
 import '../shell/tab_header.dart';
 import 'trash_page.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Albums as a row of covers, then favorites, videos, on this phone only,
 /// archive and trash as knots on a thread.
@@ -49,7 +51,7 @@ class LibraryTab extends ConsumerWidget {
                 Expanded(child: Text('albums', style: ThreadText.sans(17, weight: FontWeight.w500, color: c.ink))),
                 Semantics(
                   button: true,
-                  child: GestureDetector(
+                  child: Pressable(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => createAlbum(context, ref),
                     child: SizedBox(
@@ -132,7 +134,7 @@ class _LibraryRow extends StatelessWidget {
       button: true,
       label: '${row.name}, ${row.photos.length}',
       excludeSemantics: true,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
@@ -192,7 +194,7 @@ class _AlbumCover extends StatelessWidget {
       button: true,
       label: '${album.name}, $count',
       excludeSemantics: true,
-      child: GestureDetector(
+      child: Pressable(
         onTap: onTap,
         child: SizedBox(
           width: size,
@@ -207,10 +209,7 @@ class _AlbumCover extends StatelessWidget {
                     color: c.line,
                     child: cover == null
                         ? null
-                        : Image(
-                            image: ResizeImage(cover.image, width: (size * dpr * max(1, cover.aspectRatio)).round(), policy: ResizeImagePolicy.fit),
-                            fit: BoxFit.cover,
-                          ),
+                        : RetryImage(image: ResizeImage(cover.image, width: (size * dpr * max(1, cover.aspectRatio)).round(), policy: ResizeImagePolicy.fit)),
                   ),
                 ),
               ),

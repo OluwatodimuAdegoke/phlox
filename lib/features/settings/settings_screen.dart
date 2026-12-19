@@ -11,6 +11,7 @@ import '../../data/providers.dart';
 import 'helper_sheet.dart';
 import '../../data/settings/settings.dart';
 import '../graph/graph_view.dart';
+import '../../core/widgets/pressable.dart';
 
 Future<void> openSettings(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
 
@@ -52,7 +53,7 @@ class SettingsScreen extends ConsumerWidget {
                   children: [
                     const SectionLabel('server', top: 18),
                     // Tap to look for the server again.
-                    GestureDetector(
+                    Pressable(
                       behavior: HitTestBehavior.opaque,
                       onTap: () => ref.read(connectionProvider.notifier).look(),
                       child: SizedBox(height: 34, child: connectionLine(conn)),
@@ -72,7 +73,10 @@ class SettingsScreen extends ConsumerWidget {
                     const SectionLabel('backup'),
                     toggle('wi-fi only', s.wifiOnly, (s, on) => s.copyWith(wifiOnly: on)),
                     toggle('only while charging', s.chargingOnly, (s, on) => s.copyWith(chargingOnly: on)),
-                    toggle('videos on mobile data', s.videosOnMobileData, (s, on) => s.copyWith(videosOnMobileData: on)),
+                    toggle('back up videos', s.backupVideos, (s, on) => s.copyWith(backupVideos: on)),
+                    toggle('smaller files first', s.smallFirst, (s, on) => s.copyWith(smallFirst: on)),
+                    toggle('tell me about problems', s.problemNotes, (s, on) => s.copyWith(problemNotes: on)),
+                    if (s.backupVideos) toggle('videos on mobile data', s.videosOnMobileData, (s, on) => s.copyWith(videosOnMobileData: on)),
                     toggle('back up photos already on phone', s.backupExisting, (s, on) => s.copyWith(backupExisting: on)),
                     SettingRow(
                       title: 'check for new photos',
@@ -140,7 +144,7 @@ class SettingsScreen extends ConsumerWidget {
                       alignment: Alignment.centerLeft,
                       child: Semantics(
                         button: true,
-                        child: GestureDetector(
+                        child: Pressable(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => _signOut(context, ref),
                           child: SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, widthFactor: 1, child: Text('sign out', style: ThreadText.sans(15, color: c.danger)))),
@@ -289,7 +293,7 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
             Expanded(
               child: Semantics(
                 button: true,
-                child: GestureDetector(
+                child: Pressable(
                   onTap: () => Navigator.of(context).pop(normalizeAddress(widget.controller.text)),
                   child: Container(
                     height: 46,

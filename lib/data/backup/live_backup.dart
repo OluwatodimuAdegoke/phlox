@@ -97,7 +97,9 @@ class LiveBackupNotifier extends BackupNotifier {
       if (now) _kick();
       _emit();
     });
-    ref.listen(settingsProvider.select((s) => (s.foldersOn, s.wifiOnly, s.videosOnMobileData, s.backupExisting, s.backupPaused, s.chargingOnly)), (_, _) => _kick());
+    ref.listen(settingsProvider.select((s) => (s.foldersOn, s.wifiOnly, s.videosOnMobileData, s.backupVideos, s.backupExisting, s.backupPaused, s.chargingOnly)), (_, _) => _kick());
+    // Folders ticked or unticked: the counts follow now, even mid-upload.
+    ref.listen(settingsProvider.select((s) => (s.foldersOn, s.backupExisting, s.backupVideos)), (_, _) => unawaited(_engine.rescan().catchError((Object _) {})));
     // Keep Android's wake-ups in step with the settings.
     void reschedule() => schedule.apply(ref.read(settingsProvider));
     ref.listen(settingsProvider.select((s) => (s.setupDone, s.backupPaused, s.wifiOnly, s.chargingOnly, s.checkEveryMinutes)), (_, _) => reschedule());

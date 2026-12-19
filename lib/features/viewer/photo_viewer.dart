@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/thread_colors.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
+import '../../core/widgets/retry_image.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
@@ -18,6 +19,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../data/library/share_copy.dart';
 import '../library/album_sheets.dart';
 import '../graph/cluster_page.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Opens the viewer on [photo], swiping through [photos] (newest first).
 /// From the trash ([inTrash]) the actions are restore and delete for good.
@@ -300,7 +302,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                   children: [
                     Semantics(
                       button: true,
-                      child: GestureDetector(
+                      child: Pressable(
                         behavior: HitTestBehavior.opaque,
                         onTap: cluster == null
                             ? null
@@ -383,7 +385,7 @@ class _IconButton extends StatelessWidget {
       button: true,
       label: label,
       excludeSemantics: true,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(width: 48, height: 48, child: Center(child: child)),
@@ -421,7 +423,8 @@ class _Print extends StatelessWidget {
     return Semantics(
       image: true,
       label: 'photo, ${viewerDate(photo.takenAt, DateTime.now())}',
-      child: GestureDetector(
+      child: Pressable(
+        dim: 0.15,
         onTap: onTap,
         child: Container(
           width: w + 2 * _pad,
@@ -438,7 +441,7 @@ class _Print extends StatelessWidget {
                   width: w,
                   height: h,
                   child: Stack(fit: StackFit.expand, children: [
-                    Image(image: ResizeImage(photo.image, width: (w * dpr).round(), policy: ResizeImagePolicy.fit), fit: BoxFit.cover, gaplessPlayback: true),
+                    RetryImage(image: ResizeImage(photo.image, width: (w * dpr).round(), policy: ResizeImagePolicy.fit)),
                     if (photo.preview != null)
                       Image(
                         image: ResizeImage(photo.big, width: (w * dpr).round(), policy: ResizeImagePolicy.fit),
@@ -496,7 +499,7 @@ class _DayThread extends StatelessWidget {
                   button: true,
                   label: 'photo ${i + 1} of ${photos.length} that day',
                   selected: i == ci,
-                  child: GestureDetector(
+                  child: Pressable(
                     behavior: HitTestBehavior.opaque,
                     onTap: () => onPick(photos[i]),
                     child: SizedBox(
@@ -533,7 +536,7 @@ class _Actions extends StatelessWidget {
     final c = ThreadColors.of(context);
     Widget action(String label, VoidCallback onTap, {Widget? icon, bool active = false}) => Semantics(
           button: true,
-          child: GestureDetector(
+          child: Pressable(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
             child: ConstrainedBox(
@@ -589,7 +592,7 @@ class _TrashActions extends StatelessWidget {
     final c = ThreadColors.of(context);
     Widget action(String label, Color color, VoidCallback onTap) => Semantics(
           button: true,
-          child: GestureDetector(
+          child: Pressable(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
             child: ConstrainedBox(

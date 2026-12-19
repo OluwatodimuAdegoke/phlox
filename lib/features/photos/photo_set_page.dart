@@ -8,6 +8,7 @@ import '../../data/models.dart';
 import '../viewer/photo_viewer.dart';
 import 'mosaic_layout.dart';
 import 'photo_grid.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Photos as one mosaic block (no "+N" tile), tapping opens the viewer
 /// with just these photos.
@@ -98,7 +99,7 @@ class PhotoSetPage extends StatelessWidget {
                         button: true,
                         label: 'back',
                         excludeSemantics: true,
-                        child: GestureDetector(
+                        child: Pressable(
                           behavior: HitTestBehavior.opaque,
                           onTap: () => Navigator.of(context).maybePop(),
                           child: const SizedBox(width: 48, height: 48, child: Center(child: ThreadIcon(ThreadIconKind.back))),

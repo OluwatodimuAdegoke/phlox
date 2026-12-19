@@ -97,7 +97,22 @@ class BackupEngine {
     }
   }
 
-  Future<void> _scan() async {
+  /// Scans one at a time: a rescan and a pass's own scan don't overlap.
+  Future<void> _scanning = Future.value();
+
+  /// Reads the phone's folders again now, without waiting for a pass: the
+  /// waiting count follows a folder (or videos) being switched on or off
+  /// right away. Only the phone is read, never the network.
+  Future<void> rescan() => _scan();
+
+  Future<void> _scan() {
+    final next = _scanning.then((_) => _scanOnce(), onError: (Object _) => _scanOnce());
+    _scanning = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _scanOnce() async {
+    if (await media.photoAccess() == MediaAccess.no) return;
     final s = settings();
     final folders = await media.folders();
     final chosen = [for (final f in folders) if (s.backsUp(f)) f];
@@ -111,11 +126,12 @@ class BackupEngine {
         updateSettings((s) => s.copyWith(backupFrom: cutoff));
       }
     }
+    if (!s.backupVideos) await db.dropVideos();
     for (final f in chosen) {
       final files = await media.files(f.id);
       await db.dropMissing(f.id, {for (final x in files) x.id});
       await db.addNew([
-        for (final x in files)
+        for (final x in files.where((x) => s.backupVideos || !x.isVideo))
           PhoneAssetsCompanion.insert(
             id: x.id,
             folderId: x.folderId,
@@ -169,7 +185,7 @@ class BackupEngine {
 
     while (!settings().backupPaused) {
       // Fingerprint a few, then send what's ready.
-      final unhashed = await db.needingChecksum(20);
+      final unhashed = await db.needingChecksum(20, smallFirst: settings().smallFirst);
       for (final a in unhashed) {
         final path = await media.pathOf(a.id);
         if (path == null) {
@@ -183,7 +199,7 @@ class BackupEngine {
           await db.mark(a.id, BackupState.failed, error: "couldn't read the file", tried: true);
         }
       }
-      final batch = await db.toSend(50, maxTries: maxTries, videos: videos);
+      final batch = await db.toSend(settings().smallFirst ? 10 : 50, maxTries: maxTries, videos: videos, smallFirst: settings().smallFirst);
       if (batch.isEmpty) {
         if (unhashed.isEmpty) break;
         continue;
@@ -200,6 +216,8 @@ class BackupEngine {
 
       for (final a in batch) {
         if (settings().backupPaused) return;
+        // Its folder was unticked (or videos switched off) mid-batch.
+        if (await db.byId(a.id) == null) continue;
         final (verdict, remoteId) = verdicts[a.id] ?? (Verdict.send, null);
         switch (verdict) {
           case Verdict.have:

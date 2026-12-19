@@ -204,4 +204,32 @@ void main() {
     expect(AppSettings.fromJson({'checkEveryMinutes': 15}).checkEveryMinutes, 60);
     expect(AppSettings.fromJson(const AppSettings(checkEveryMinutes: 15).toJson()).checkEveryMinutes, 15);
   });
+
+  test('switching a folder or videos changes the waiting count right away, without a pass', () async {
+    settings = settings.copyWith(foldersOn: {'cam', 'shots'});
+    final e = engine();
+    await e.rescan();
+    expect((await db.watchCounts().first).total, 7);
+    settings = settings.copyWith(foldersOn: {'cam'});
+    await e.rescan();
+    expect((await db.watchCounts().first).total, 6, reason: 'screenshots unticked');
+    settings = settings.copyWith(backupVideos: false);
+    await e.rescan();
+    final c = await db.watchCounts().first;
+    expect((c.total, c.nextVideos), (5, 0), reason: 'videos switched off');
+    expect(server.sent, isEmpty, reason: 'only the phone was read');
+  });
+
+  test('with videos off, a pass backs up photos only', () async {
+    settings = settings.copyWith(backupVideos: false);
+    await engine().run();
+    expect(server.sent, isNot(contains('v0')));
+    expect(server.sent, containsAll(['c1', 'c2', 'c3', 'c4']));
+  });
+
+  test('smaller files first sends photos before videos', () async {
+    settings = settings.copyWith(smallFirst: true);
+    await engine().run();
+    expect(server.sent.last, 'v0');
+  });
 }

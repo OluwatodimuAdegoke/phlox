@@ -8,6 +8,7 @@ import '../../core/widgets/thread_widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
+import '../../core/widgets/pressable.dart';
 
 Future<void> openBackup(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const BackupScreen()));
 
@@ -229,7 +230,7 @@ class _QueueRow extends StatelessWidget {
                   if (action != null)
                     Semantics(
                       button: true,
-                      child: GestureDetector(
+                      child: Pressable(
                         behavior: HitTestBehavior.opaque,
                         onTap: onAction,
                         child: SizedBox(
@@ -324,7 +325,7 @@ class _FolderSwitchesState extends ConsumerState<FolderSwitches> {
             for (final f in folders)
               SettingRow(
                 title: f.name,
-                subtitle: thousands(f.count),
+                subtitle: folderNote(f, folders, thousands(f.count)),
                 trailing: ThreadSwitch(
                   label: 'back up ${f.name}',
                   value: s.backsUp(f),

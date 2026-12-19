@@ -7,6 +7,7 @@ import '../../core/widgets/thread_widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../photos/photo_set_page.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Smart search: describe a photo, get the closest matches.
 class SearchTab extends ConsumerStatefulWidget {
@@ -57,7 +58,7 @@ class _SearchTabState extends ConsumerState<SearchTab> {
 
     return SafeArea(
       bottom: false,
-      child: GestureDetector(
+      child: Pressable(
         // Tapping outside the box puts the keyboard away.
         onTap: () => _focus.unfocus(),
         behavior: HitTestBehavior.translucent,
@@ -100,7 +101,7 @@ class _SearchTabState extends ConsumerState<SearchTab> {
                             button: true,
                             label: 'clear search',
                             excludeSemantics: true,
-                            child: GestureDetector(
+                            child: Pressable(
                               behavior: HitTestBehavior.opaque,
                               onTap: _clear,
                               child: SizedBox(width: 44, height: 44, child: Center(child: ThreadIcon(ThreadIconKind.close, size: 18, color: c.muted))),
@@ -162,7 +163,7 @@ class _SearchTabState extends ConsumerState<SearchTab> {
                       button: true,
                       label: 'clear recent searches',
                       excludeSemantics: true,
-                      child: GestureDetector(
+                      child: Pressable(
                         behavior: HitTestBehavior.opaque,
                         onTap: () => ref.read(recentSearchesProvider.notifier).clear(),
                         child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), child: Text('clear', style: ThreadText.mono(12, color: c.muted))),
@@ -264,7 +265,7 @@ class _FilterButton extends StatelessWidget {
       button: true,
       label: '$name: $value',
       excludeSemantics: true,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
@@ -307,7 +308,7 @@ class _RecentRow extends ConsumerWidget {
       button: true,
       label: 'search $query again',
       excludeSemantics: true,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(

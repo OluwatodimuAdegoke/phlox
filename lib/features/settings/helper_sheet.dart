@@ -8,6 +8,7 @@ import '../../core/theme/thread_theme.dart';
 import '../../data/library/helper_graph.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
+import '../../core/widgets/pressable.dart';
 
 /// The graph helper's status, with "rebuild graph now": what a web page
 /// would show, without one.
@@ -95,7 +96,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
     final port = ref.watch(settingsProvider.select((s) => s.helperPort));
     final edit = _port;
     if (edit == null) {
-      return GestureDetector(
+      return Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: () => setState(() => _port = TextEditingController(text: '$port')),
         child: Padding(
@@ -124,7 +125,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
             decoration: const InputDecoration(isDense: true, border: InputBorder.none),
           ),
         ),
-        GestureDetector(
+        Pressable(
           behavior: HitTestBehavior.opaque,
           onTap: _savePort,
           child: Padding(padding: const EdgeInsets.only(left: 12), child: Text('save', style: ThreadText.mono(12, color: c.accent))),
@@ -171,7 +172,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
         const SizedBox(height: 14),
         Semantics(
           button: true,
-          child: GestureDetector(
+          child: Pressable(
             behavior: HitTestBehavior.opaque,
             onTap: building || s == null ? null : _rebuild,
             child: Container(

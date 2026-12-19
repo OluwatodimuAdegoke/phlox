@@ -6,10 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/thread_colors.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
+import '../../core/widgets/retry_image.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../viewer/photo_viewer.dart';
 import 'mosaic_layout.dart';
+import '../../core/widgets/pressable.dart';
 
 /// The Photos grid: one bento mosaic per month, a thread down the left edge
 /// with a knot per month, and a month ruler on the right for fast scrolling.
@@ -195,7 +197,7 @@ class _MonthSection extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(child: Text(label, style: ThreadText.sans(17, weight: FontWeight.w500, color: c.ink))),
-                GestureDetector(
+                Pressable(
                   behavior: HitTestBehavior.opaque,
                   onTap: expanded ? onToggle : null,
                   child: Text(expanded ? '$n · less' : '$n', style: ThreadText.mono(12, color: c.muted)),
@@ -249,7 +251,8 @@ class PhotoTile extends StatelessWidget {
       return Semantics(
         button: true,
         label: more > 0 ? '$more more photos' : '${photo.isVideo ? 'video' : 'photo'}${photo.backedUp ? '' : ', not backed up yet'}',
-        child: GestureDetector(
+        child: Pressable(
+          dim: 0.3,
           onTap: onTap,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
@@ -260,16 +263,7 @@ class PhotoTile extends StatelessWidget {
                 Hero(
                   // The "+N" tile isn't a photo you open, so it has no hero.
                   tag: more > 0 || !hero ? Object() : heroTag(photo),
-                  child: Image(
-                    image: ResizeImage(photo.image, width: decodeW, policy: ResizeImagePolicy.fit),
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    frameBuilder: (context, child, frame, sync) => AnimatedOpacity(
-                      opacity: sync || frame != null ? 1 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: child,
-                    ),
-                  ),
+                  child: RetryImage(image: ResizeImage(photo.image, width: decodeW, policy: ResizeImagePolicy.fit), fadeIn: true),
                 ),
                 if (more == 0 && photo.isVideo)
                   Positioned(

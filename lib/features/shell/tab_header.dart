@@ -5,6 +5,7 @@ import '../../core/widgets/thread_widgets.dart';
 import '../../data/providers.dart';
 import '../backup/backup_screen.dart';
 import '../settings/settings_screen.dart';
+import '../../core/widgets/pressable.dart';
 
 /// The top of the Photos and Library tabs: the title, settings, and the
 /// backup line under it.
@@ -27,7 +28,7 @@ class TabHeader extends ConsumerWidget {
               Semantics(
                 button: true,
                 label: 'settings',
-                child: GestureDetector(
+                child: Pressable(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => openSettings(context),
                   child: const SizedBox(width: 48, height: 48, child: Center(child: SettingsIcon())),

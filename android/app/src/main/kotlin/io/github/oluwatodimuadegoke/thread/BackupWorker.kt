@@ -31,6 +31,8 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     companion object {
         private const val CHANNEL = "backup"
         private const val NOTE_ID = 7301
+        private const val PROBLEMS = "problems"
+        private const val PROBLEM_ID = 7302
         private const val TAG = "ThreadBackup"
 
         @Volatile var appVisible = false
@@ -105,6 +107,10 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                         show(note(if (total > done) "backing up · $done of $total" else "all backed up", name, done, total))
                         result.success(null)
                     }
+                    "problem" -> {
+                        problem(call.argument<String>("text") ?: "")
+                        result.success(null)
+                    }
                     "finished" -> {
                         result.success(null)
                         main.post { e.destroy() }
@@ -125,7 +131,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             manager.createNotificationChannel(NotificationChannel(CHANNEL, "Backup", NotificationManager.IMPORTANCE_LOW))
         }
         return NotificationCompat.Builder(applicationContext, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
             .setContentText(file)
             .setOnlyAlertOnce(true)
@@ -133,6 +139,29 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             .setSilent(true)
             .setProgress(total, done, total == 0)
             .build()
+    }
+
+    /// A problem the backup can't fix by itself: told once, and a tap opens Thread.
+    private fun problem(text: String) {
+        val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(PROBLEMS) == null) {
+            manager.createNotificationChannel(NotificationChannel(PROBLEMS, "Backup problems", NotificationManager.IMPORTANCE_DEFAULT))
+        }
+        val open = applicationContext.packageManager.getLaunchIntentForPackage(applicationContext.packageName)
+        val tap = open?.let { android.app.PendingIntent.getActivity(applicationContext, 0, it, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT) }
+        val n = NotificationCompat.Builder(applicationContext, PROBLEMS)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
+            .setContentTitle("backup needs you")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(tap)
+            .setAutoCancel(true)
+            .build()
+        try {
+            manager.notify(PROBLEM_ID, n)
+        } catch (e: SecurityException) {
+            // Notifications not allowed.
+        }
     }
 
     private fun show(n: android.app.Notification) {

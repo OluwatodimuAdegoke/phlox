@@ -9,6 +9,7 @@ import '../../core/theme/thread_theme.dart';
 import '../../data/graph_models.dart';
 import '../../data/models.dart';
 import '../../core/widgets/thread_widgets.dart';
+import '../../core/widgets/retry_image.dart';
 import '../../data/library/helper_graph.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
@@ -17,6 +18,7 @@ import 'cluster_page.dart';
 import 'rename_sheet.dart';
 import 'graph_painter.dart';
 import 'graph_sim.dart';
+import '../../core/widgets/pressable.dart';
 
 /// Whether the dotted time thread is drawn ("content · time") or not
 /// ("content").
@@ -478,7 +480,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     return graph.when(
       loading: () => const SizedBox.shrink(),
       error: (e, _) => Center(
-        child: GestureDetector(
+        child: Pressable(
           behavior: HitTestBehavior.opaque,
           onTap: () => ref.invalidate(graphProvider),
           child: Padding(
@@ -617,7 +619,7 @@ class _RoundButton extends StatelessWidget {
         button: true,
         label: label,
         excludeSemantics: true,
-        child: GestureDetector(
+        child: Pressable(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: SizedBox(
@@ -665,7 +667,7 @@ class _ClusterCard extends StatelessWidget {
             textBaseline: TextBaseline.alphabetic,
             children: [
               Expanded(
-                child: GestureDetector(
+                child: Pressable(
                   onTap: onRename,
                   child: Text(
                     cluster.label,
@@ -686,14 +688,11 @@ class _ClusterCard extends StatelessWidget {
                   child: AspectRatio(
                     aspectRatio: 1,
                     child: i < photos.length
-                        ? GestureDetector(
+                        ? Pressable(
                             onTap: () => openViewer(context, photos[i], photos),
                             child: ClipRRect(
                               borderRadius: BorderRadius.circular(6),
-                              child: Image(
-                                image: ResizeImage(photos[i].image, width: 200, policy: ResizeImagePolicy.fit),
-                                fit: BoxFit.cover,
-                              ),
+                              child: RetryImage(image: ResizeImage(photos[i].image, width: 200, policy: ResizeImagePolicy.fit)),
                             ),
                           )
                         : const SizedBox.shrink(),
@@ -735,7 +734,7 @@ class _CardButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Semantics(
       button: true,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(

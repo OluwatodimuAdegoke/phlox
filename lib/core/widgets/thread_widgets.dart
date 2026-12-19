@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/thread_colors.dart';
 import '../theme/thread_theme.dart';
+import 'pressable.dart';
 
 /// Bottom navigation: lowercase mono text tabs, a dot marks the active one.
 class ThreadTabBar extends StatelessWidget {
@@ -50,7 +51,7 @@ class _Tab extends StatelessWidget {
     return Semantics(
       selected: active,
       button: true,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: ConstrainedBox(
@@ -99,7 +100,7 @@ class TextSegments extends StatelessWidget {
             child: Semantics(
               selected: i == selected,
               button: true,
-              child: GestureDetector(
+              child: Pressable(
                 behavior: HitTestBehavior.opaque,
                 onTap: () => onSelect(i),
                 child: Container(
@@ -140,7 +141,7 @@ class BackupLine extends StatelessWidget {
       button: onTap != null,
       label: '$label, $trailing',
       excludeSemantics: true,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Padding(
@@ -193,7 +194,7 @@ class ThreadSwitch extends StatelessWidget {
     return Semantics(
       toggled: value,
       label: label,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: () => onChanged(!value),
         child: SizedBox(
@@ -408,7 +409,7 @@ class SheetOption extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: SizedBox(
@@ -456,7 +457,7 @@ class SubpageHeader extends StatelessWidget {
             button: true,
             label: 'back',
             excludeSemantics: true,
-            child: GestureDetector(
+            child: Pressable(
               behavior: HitTestBehavior.opaque,
               onTap: () => Navigator.of(context).maybePop(),
               child: const SizedBox(width: 44, height: 44, child: Center(child: ThreadIcon(ThreadIconKind.back))),
@@ -543,7 +544,7 @@ class SettingRow extends StatelessWidget {
     if (onTap == null) return row;
     return Semantics(
       button: true,
-      child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: row),
+      child: Pressable(behavior: HitTestBehavior.opaque, onTap: onTap, child: row),
     );
   }
 }
@@ -563,7 +564,7 @@ class OutlineButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: onTap != null,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: busy ? null : onTap,
         child: Container(
@@ -594,7 +595,7 @@ class PrimaryButton extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: on,
-      child: GestureDetector(
+      child: Pressable(
         behavior: HitTestBehavior.opaque,
         onTap: on ? onTap : null,
         child: AnimatedContainer(
@@ -611,7 +612,7 @@ class PrimaryButton extends StatelessWidget {
 
 /// A text field with a single line under it, as in the designs.
 class LineField extends StatelessWidget {
-  const LineField({super.key, required this.controller, this.hint, this.mono = false, this.obscure = false, this.keyboardType, this.onSubmitted, this.autofocus = false, this.label});
+  const LineField({super.key, required this.controller, this.hint, this.mono = false, this.obscure = false, this.keyboardType, this.onSubmitted, this.autofocus = false, this.label, this.trailing});
 
   final TextEditingController controller;
   final String? hint;
@@ -621,6 +622,9 @@ class LineField extends StatelessWidget {
   final ValueChanged<String>? onSubmitted;
   final bool autofocus;
   final String? label;
+
+  /// At the end of the line, such as a "show" for a password.
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -646,6 +650,47 @@ class LineField extends StatelessWidget {
           labelText: null,
           semanticCounterText: label,
           hintStyle: style.copyWith(color: c.dotLater),
+          suffixIcon: trailing,
+          suffixIconConstraints: const BoxConstraints(minHeight: 44, minWidth: 44),
+        ),
+      ),
+    );
+  }
+}
+
+/// A password line with "show" / "hide" at its end.
+class PasswordField extends StatefulWidget {
+  const PasswordField({super.key, required this.controller, this.onSubmitted, this.label = 'password'});
+
+  final TextEditingController controller;
+  final ValueChanged<String>? onSubmitted;
+  final String label;
+
+  @override
+  State<PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<PasswordField> {
+  var _shown = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    return LineField(
+      controller: widget.controller,
+      obscure: !_shown,
+      label: widget.label,
+      onSubmitted: widget.onSubmitted,
+      trailing: Semantics(
+        button: true,
+        label: _shown ? 'hide password' : 'show password',
+        excludeSemantics: true,
+        child: Pressable(
+          onTap: () => setState(() => _shown = !_shown),
+          child: Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: Align(widthFactor: 1, child: Text(_shown ? 'hide' : 'show', style: ThreadText.mono(12, color: c.muted))),
+          ),
         ),
       ),
     );
@@ -716,7 +761,7 @@ Future<bool> confirmDanger(BuildContext context, {required String title, require
         const SizedBox(height: 18),
         Semantics(
           button: true,
-          child: GestureDetector(
+          child: Pressable(
             onTap: () => Navigator.of(context).pop(true),
             child: Container(
               height: 50,
