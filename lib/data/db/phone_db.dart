@@ -113,6 +113,14 @@ class PhoneDb extends _$PhoneDb {
     }
   }
 
+  /// Whether anything is waiting to go (or due another try).
+  Future<bool> hasWork({required int maxTries}) async =>
+      (await (select(phoneAssets)
+                ..where((a) => a.state.equalsValue(BackupState.waiting) | (a.state.equalsValue(BackupState.failed) & a.tries.isSmallerThanValue(maxTries)))
+                ..limit(1))
+              .get())
+          .isNotEmpty;
+
   Future<PhoneAsset?> byId(String id) => (select(phoneAssets)..where((a) => a.id.equals(id))).getSingleOrNull();
 
   /// Failed ones get a fresh start.

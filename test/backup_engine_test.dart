@@ -96,10 +96,27 @@ void main() {
     // Newest first.
     expect(server.sent.first, 'v0');
 
-    // A second pass sends nothing again.
+    // A second pass sends nothing again, and with nothing new it doesn't
+    // even ask the server or check the network.
     server.sent.clear();
-    await engine().run();
+    server.asked.clear();
+    var lookedForServer = false;
+    await BackupEngine(
+      db: db,
+      media: phone,
+      server: server,
+      settings: () => settings,
+      updateSettings: (change) => settings = change(settings),
+      findServer: () async {
+        lookedForServer = true;
+        return 'http://10.96.86.194:2283';
+      },
+      network: () async => net,
+      hash: (path) async => 'sum-${path.split('/').last}',
+    ).run();
     expect(server.sent, isEmpty);
+    expect(server.asked, isEmpty);
+    expect(lookedForServer, isFalse);
   });
 
   test('waits for wi-fi, and holds videos back on mobile data', () async {
@@ -180,8 +197,11 @@ void main() {
   });
 
   test('the safety check setting keeps to android\'s minimum', () {
-    expect(const AppSettings().checkEveryMinutes, 15);
-    expect(AppSettings.fromJson({'checkEveryMinutes': 360}).checkEveryMinutes, 360);
-    expect(AppSettings.fromJson({'checkEveryMinutes': 5}).checkEveryMinutes, 15);
+    expect(const AppSettings().checkEveryMinutes, 60);
+    expect(AppSettings.fromJson({'checkEvery': 360}).checkEveryMinutes, 360);
+    expect(AppSettings.fromJson({'checkEvery': 5}).checkEveryMinutes, 60);
+    // The old key only ever held the old default.
+    expect(AppSettings.fromJson({'checkEveryMinutes': 15}).checkEveryMinutes, 60);
+    expect(AppSettings.fromJson(const AppSettings(checkEveryMinutes: 15).toJson()).checkEveryMinutes, 15);
   });
 }

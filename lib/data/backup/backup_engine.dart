@@ -138,6 +138,12 @@ class BackupEngine {
     await _scan();
     final s = settings();
     if (s.backupPaused) return;
+    // Nothing new: stop here, without touching the network or the Pi. Most
+    // safety checks end like this.
+    if (!await db.hasWork(maxTries: maxTries)) {
+      waitingFor.value = null;
+      return;
+    }
 
     final net = await network();
     if (net == Network.none) {

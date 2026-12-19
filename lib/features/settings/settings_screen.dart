@@ -185,9 +185,9 @@ class SettingsScreen extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           for (final (minutes, note) in [
-            (15, "android's shortest · catches anything missed soonest"),
-            (60, 'a little easier on the battery'),
-            (360, 'easiest on the battery'),
+            (15, "android's shortest · catches a missed photo soonest"),
+            (60, 'the default · light on the battery'),
+            (360, 'lightest · a missed photo can wait a while'),
           ])
             Semantics(
               button: true,

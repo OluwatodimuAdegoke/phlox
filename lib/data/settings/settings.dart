@@ -55,7 +55,7 @@ class AppSettings {
     this.foldersOn,
     this.backupFrom,
     this.backupPaused = false,
-    this.checkEveryMinutes = 15,
+    this.checkEveryMinutes = 60,
     this.photosView = 'graph',
     this.showTimeThread = true,
   });
@@ -83,8 +83,8 @@ class AppSettings {
   /// Paused from the backup screen; stays paused after a restart.
   final bool backupPaused;
 
-  /// The background safety check, besides the new-photo wake-up. 15 is
-  /// Android's minimum.
+  /// The background safety check, besides the new-photo wake-up: every
+  /// hour unless chosen otherwise (15 is Android's minimum).
   final int checkEveryMinutes;
 
   bool backsUp(BackupFolder f) => foldersOn?.contains(f.id) ?? f.camera;
@@ -143,7 +143,7 @@ class AppSettings {
         if (foldersOn != null) 'foldersOn': foldersOn!.toList(),
         if (backupFrom != null) 'backupFrom': backupFrom!.toIso8601String(),
         'backupPaused': backupPaused,
-        'checkEveryMinutes': checkEveryMinutes,
+        'checkEvery': checkEveryMinutes,
         'photosView': photosView,
         'showTimeThread': showTimeThread,
       };
@@ -163,7 +163,9 @@ class AppSettings {
       foldersOn: j['foldersOn'] is List ? {...(j['foldersOn'] as List).whereType<String>()} : d.foldersOn,
       backupFrom: j['backupFrom'] is String ? DateTime.tryParse(j['backupFrom'] as String) : null,
       backupPaused: j['backupPaused'] is bool ? j['backupPaused'] as bool : d.backupPaused,
-      checkEveryMinutes: j['checkEveryMinutes'] is int && (j['checkEveryMinutes'] as int) >= 15 ? j['checkEveryMinutes'] as int : d.checkEveryMinutes,
+      // Saved as 'checkEvery' since the default became an hour; the old
+      // 'checkEveryMinutes' only ever held the old default, so it's ignored.
+      checkEveryMinutes: j['checkEvery'] is int && (j['checkEvery'] as int) >= 15 ? j['checkEvery'] as int : d.checkEveryMinutes,
       photosView: get('photosView', d.photosView),
       showTimeThread: get('showTimeThread', d.showTimeThread),
     );
