@@ -125,6 +125,9 @@ class SampleMedia implements PhoneMedia {
 
   @override
   Future<List<String>> delete(List<String> ids) async => const [];
+
+  @override
+  Future<List<String>> trash(List<String> ids) async => const [];
 }
 
 /// For tests and previews: a server that answers like the Pi does.

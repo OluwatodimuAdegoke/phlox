@@ -1,0 +1,113 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:phlox/core/theme/phlox_theme.dart';
+import 'package:phlox/data/models.dart';
+import 'package:phlox/data/providers.dart';
+import 'package:phlox/data/sample/sample_collections.dart';
+import 'package:phlox/features/photos/photo_set_page.dart';
+
+// A 1×1 png.
+final _pixel = MemoryImage(base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='));
+
+Photo _photo(String id, {bool backedUp = true}) =>
+    Photo(id: id, image: _pixel, width: 4, height: 3, takenAt: DateTime(2026, 12, 1), backedUp: backedUp);
+
+/// Records what was trashed; "b" also has a copy on the phone.
+class _Fake extends SampleCollections {
+  final trashed = <String>{};
+  final phoneTrashed = <String>[];
+
+  @override
+  Future<void> trash(Set<String> ids) async => trashed.addAll(ids);
+
+  @override
+  Future<Set<String>> withPhoneCopy(List<Photo> photos) async => {for (final p in photos) if (p.id == 'b' || !p.backedUp) p.id};
+
+  @override
+  Future<int> trashPhoneCopies(List<Photo> photos) async {
+    phoneTrashed.addAll(photos.map((p) => p.id));
+    return photos.length;
+  }
+}
+
+Future<ProviderContainer> _open(WidgetTester tester, _Fake fake, List<Photo> photos) async {
+  final container = ProviderContainer(overrides: [collectionsSourceProvider.overrideWithValue(fake)]);
+  addTearDown(container.dispose);
+  await tester.pumpWidget(UncontrolledProviderScope(
+    container: container,
+    child: MaterialApp(theme: PhloxTheme.light(), home: PhotoSetPage(title: 'beach', subtitle: '3 photos', photos: photos)),
+  ));
+  await tester.pump();
+  return container;
+}
+
+void main() {
+  testWidgets('pick photos in a cluster, trash them on the pi and the phone', (tester) async {
+    final fake = _Fake();
+    await _open(tester, fake, [_photo('a'), _photo('b'), _photo('c')]);
+    expect(find.bySemanticsLabel('photo'), findsNWidgets(3));
+
+    await tester.tap(find.text('select'));
+    await tester.pump();
+    expect(find.text('0 of 3 picked'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('photo').at(0));
+    await tester.tap(find.bySemanticsLabel('photo').at(1));
+    await tester.pump();
+    expect(find.text('2 of 3 picked'), findsOneWidget);
+
+    await tester.tap(find.text('move 2 to trash'));
+    await tester.pumpAndSettle();
+    expect(find.text('move 2 photos to trash?'), findsOneWidget);
+    expect(find.text('trash on the pi only'), findsOneWidget);
+    await tester.tap(find.text('trash on the pi and the phone'));
+    await tester.pumpAndSettle();
+
+    expect(fake.trashed, {'a', 'b'});
+    expect(fake.phoneTrashed, ['b']);
+    // Gone from the page at once, and back to the title line.
+    expect(find.bySemanticsLabel('photo'), findsOneWidget);
+    expect(find.text('3 photos'), findsOneWidget);
+    expect(find.textContaining('moved to trash'), findsOneWidget);
+  });
+
+  testWidgets('no phone copies: one plain choice; all / none; back stops picking', (tester) async {
+    final fake = _Fake();
+    await _open(tester, fake, [_photo('a'), _photo('c')]);
+    await tester.longPress(find.bySemanticsLabel('photo').first);
+    await tester.pump();
+    expect(find.text('1 of 2 picked'), findsOneWidget);
+    await tester.tap(find.text('all'));
+    await tester.pump();
+    expect(find.text('2 of 2 picked'), findsOneWidget);
+    await tester.tap(find.text('none'));
+    await tester.pump();
+    expect(find.text('pick photos to move to trash'), findsOneWidget);
+
+    await tester.tap(find.text('all'));
+    await tester.pump();
+    await tester.tap(find.text('move 2 to trash'));
+    await tester.pumpAndSettle();
+    expect(find.text('trash on the pi and the phone'), findsNothing);
+    await tester.tap(find.text('move to trash'));
+    await tester.pumpAndSettle();
+    expect(fake.trashed, {'a', 'c'});
+    expect(find.text('nothing here yet'), findsOneWidget);
+  });
+
+  testWidgets('a photo trashed elsewhere (the viewer) leaves an open album at once', (tester) async {
+    final container = await _open(tester, _Fake(), [_photo('a'), _photo('c')]);
+    container.read(removedNowProvider.notifier).add({'a'});
+    await tester.pump();
+    expect(find.bySemanticsLabel('photo'), findsOneWidget);
+
+    await tester.tap(find.text('select'));
+    await tester.pump();
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+    await nav.maybePop();
+    await tester.pumpAndSettle();
+    expect(find.text('select'), findsOneWidget);
+  });
+}

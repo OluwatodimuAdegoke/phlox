@@ -44,12 +44,19 @@ abstract interface class CollectionsSource {
   /// The phone's own copy of the photo (its media id), when it has one.
   Future<String?> phoneCopy(Photo photo);
 
+  /// Which of these photos (by id) also have a copy on the phone.
+  Future<Set<String>> withPhoneCopy(List<Photo> photos);
+
   /// Saves a server photo's original into the phone's gallery.
   Future<void> saveToPhone(Photo photo);
 
   /// Deletes a phone-only photo from the phone (Android asks first).
   /// True when it was deleted.
   Future<bool> deleteFromPhone(Photo photo);
+
+  /// Moves the phone's own copies of these photos to its recycle bin.
+  /// Returns how many went.
+  Future<int> trashPhoneCopies(List<Photo> photos);
 
   /// Deletes photos in the trash for good, from the server too.
   Future<void> deleteForGood(Set<String> ids);
@@ -129,6 +136,10 @@ abstract interface class PhoneMedia {
   /// Deletes photos from the phone; Android asks the person first.
   /// Returns the ids deleted.
   Future<List<String>> delete(List<String> ids);
+
+  /// Into the phone's own recycle bin (deleted outright on Android 10 and
+  /// older). Android asks first. Returns the ids moved.
+  Future<List<String>> trash(List<String> ids);
 }
 
 /// A phone file to upload.

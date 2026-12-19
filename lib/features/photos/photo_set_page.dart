@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/phlox_colors.dart';
 import '../../core/theme/phlox_theme.dart';
 import '../../core/widgets/phlox_widgets.dart';
 import '../../data/models.dart';
+import '../../data/providers.dart';
+import '../library/trash_flow.dart';
 import '../viewer/photo_viewer.dart';
 import 'mosaic_layout.dart';
 import 'photo_grid.dart';
@@ -13,7 +16,7 @@ import '../../core/widgets/pressable.dart';
 /// Photos as one mosaic block (no "+N" tile), tapping opens the viewer
 /// with just these photos.
 class PhotoMosaic extends StatelessWidget {
-  const PhotoMosaic({super.key, required this.photos, this.hero = true, this.inTrash = false});
+  const PhotoMosaic({super.key, required this.photos, this.hero = true, this.inTrash = false, this.picked, this.onPick, this.onStartPicking});
 
   /// Newest (or closest) first.
   final List<Photo> photos;
@@ -23,6 +26,15 @@ class PhotoMosaic extends StatelessWidget {
 
   /// Photos in the trash open with restore and delete-for-good.
   final bool inTrash;
+
+  /// While picking: the picked photo ids. Null when not picking.
+  final Set<String>? picked;
+
+  /// Tapping a tile while picking.
+  final void Function(Photo photo)? onPick;
+
+  /// Holding a tile starts picking, with that one picked.
+  final void Function(Photo photo)? onStartPicking;
 
   static const gap = 6.0;
 
@@ -43,7 +55,13 @@ class PhotoMosaic extends StatelessWidget {
                 top: layout.slots[i].row * (col + gap),
                 width: layout.slots[i].colSpan * col + (layout.slots[i].colSpan - 1) * gap,
                 height: layout.slots[i].rowSpan * col + (layout.slots[i].rowSpan - 1) * gap,
-                child: PhotoTile(photo: photos[i], hero: hero, onTap: () => openViewer(context, photos[i], photos, inTrash: inTrash)),
+                child: PhotoTile(
+                  photo: photos[i],
+                  hero: hero,
+                  selected: picked?.contains(photos[i].id),
+                  onTap: picked != null ? () => onPick?.call(photos[i]) : () => openViewer(context, photos[i], photos, inTrash: inTrash),
+                  onLongPress: onStartPicking == null || picked != null ? null : () => onStartPicking!(photos[i]),
+                ),
               ),
           ],
         ),
@@ -59,7 +77,10 @@ Future<void> openPhotoSet(BuildContext context, {required String title, required
 }
 
 /// A page of photos under a title: an album, a cluster, favorites, trash.
-class PhotoSetPage extends StatelessWidget {
+///
+/// Outside the trash, "select" (or holding a photo) picks photos to move to
+/// the trash.
+class PhotoSetPage extends ConsumerStatefulWidget {
   const PhotoSetPage({super.key, required this.title, required this.subtitle, required this.photos, this.empty = 'nothing here yet', this.action, this.inTrash = false});
 
   final String title;
@@ -79,13 +100,61 @@ class PhotoSetPage extends StatelessWidget {
   final bool inTrash;
 
   @override
+  ConsumerState<PhotoSetPage> createState() => _PhotoSetPageState();
+}
+
+class _PhotoSetPageState extends ConsumerState<PhotoSetPage> {
+  /// Picked photo ids; null when not picking.
+  Set<String>? _picked;
+
+  /// Without photos moved to the trash since the page opened (here or in
+  /// the viewer). The trash page keeps its own list.
+  List<Photo> get _photos {
+    if (widget.inTrash) return widget.photos;
+    final gone = ref.watch(removedNowProvider);
+    return [for (final p in widget.photos) if (!gone.contains(p.id)) p];
+  }
+
+  void _pick(Photo p) => setState(() {
+        final picked = _picked!;
+        if (!picked.remove(p.id)) picked.add(p.id);
+      });
+
+  Future<void> _trash() async {
+    final picked = [for (final p in widget.photos) if (_picked!.contains(p.id)) p];
+    final gone = await trashPhotos(context, ref, picked);
+    if (!mounted || gone.isEmpty) return;
+    setState(() => _picked = null);
+  }
+
+  Widget _textButton(String text, Color color, VoidCallback onTap) => Semantics(
+        button: true,
+        child: Pressable(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(height: 48, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text(text, style: PhloxText.mono(12, color: color))))),
+        ),
+      );
+
+  @override
   Widget build(BuildContext context) {
     final c = PhloxColors.of(context);
+    final photos = _photos;
+    final picked = _picked;
+    final canPick = !widget.inTrash && photos.isNotEmpty;
+    final all = picked != null && picked.length == photos.length;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent),
-      child: Scaffold(
+      // Back while picking stops picking, not the page.
+      child: PopScope(
+        canPop: picked == null,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) setState(() => _picked = null);
+        },
+        child: Scaffold(
         backgroundColor: c.background,
+        bottomNavigationBar: picked == null ? null : _TrashBar(count: picked.length, onTrash: _trash),
         body: SafeArea(
           bottom: false,
           child: CustomScrollView(
@@ -106,7 +175,13 @@ class PhotoSetPage extends StatelessWidget {
                         ),
                       ),
                       const Spacer(),
-                      ?action,
+                      if (picked == null) ...[
+                        ?widget.action,
+                        if (canPick) _textButton('select', c.ink, () => setState(() => _picked = {})),
+                      ] else ...[
+                        _textButton(all ? 'none' : 'all', c.ink, () => setState(() => _picked = all ? {} : {for (final p in photos) p.id})),
+                        _textButton('cancel', c.muted, () => setState(() => _picked = null)),
+                      ],
                     ],
                   ),
                 ),
@@ -117,9 +192,9 @@ class PhotoSetPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      PageTitle(title),
+                      PageTitle(widget.title),
                       const SizedBox(height: 6),
-                      Text(subtitle, style: PhloxText.mono(11, color: c.muted)),
+                      Text(picked == null ? widget.subtitle : '${picked.length} of ${photos.length} picked', style: PhloxText.mono(11, color: picked == null ? c.muted : c.accent)),
                     ],
                   ),
                 ),
@@ -129,15 +204,63 @@ class PhotoSetPage extends StatelessWidget {
                   hasScrollBody: false,
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 80),
-                    child: Center(child: Text(empty, style: PhloxText.mono(12, color: c.muted))),
+                    child: Center(child: Text(widget.empty, style: PhloxText.mono(12, color: c.muted))),
                   ),
                 )
               else
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-                  sliver: SliverToBoxAdapter(child: PhotoMosaic(photos: photos, inTrash: inTrash)),
+                  sliver: SliverToBoxAdapter(
+                    child: PhotoMosaic(
+                      photos: photos,
+                      inTrash: widget.inTrash,
+                      picked: picked,
+                      onPick: _pick,
+                      onStartPicking: canPick ? (p) => setState(() => _picked = {p.id}) : null,
+                    ),
+                  ),
                 ),
             ],
+          ),
+        ),
+      ),
+      ),
+    );
+  }
+}
+
+/// "move 3 to trash" along the bottom while picking.
+class _TrashBar extends StatelessWidget {
+  const _TrashBar({required this.count, required this.onTrash});
+
+  final int count;
+  final VoidCallback onTrash;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PhloxColors.of(context);
+    final on = count > 0;
+    return DecoratedBox(
+      decoration: BoxDecoration(color: c.background, border: Border(top: BorderSide(color: c.line))),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          child: Semantics(
+            button: true,
+            enabled: on,
+            child: Pressable(
+              onTap: on ? onTrash : null,
+              child: AnimatedOpacity(
+                duration: const Duration(milliseconds: 140),
+                opacity: on ? 1 : 0.4,
+                child: Container(
+                  height: 48,
+                  decoration: BoxDecoration(color: c.danger, borderRadius: BorderRadius.circular(14)),
+                  child: Center(child: Text(on ? 'move $count to trash' : 'pick photos to move to trash', style: PhloxText.sans(16, weight: FontWeight.w500, color: Colors.white))),
+                ),
+              ),
+            ),
           ),
         ),
       ),

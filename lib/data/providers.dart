@@ -207,6 +207,7 @@ class TrashNotifier extends Notifier<Set<String>> {
   Future<void> restore(Set<String> ids) async {
     await ref.read(collectionsSourceProvider).restore(ids);
     state = {...state, ...ids};
+    ref.read(removedNowProvider.notifier).undo(ids);
   }
 
   Future<void> deleteForGood(Set<String> ids) async {
@@ -216,6 +217,21 @@ class TrashNotifier extends Notifier<Set<String>> {
 }
 
 final trashGoneProvider = NotifierProvider<TrashNotifier, Set<String>>(TrashNotifier.new);
+
+/// Photos moved to the trash or deleted from the phone this session, so
+/// open albums and clusters drop them at once instead of on reopening.
+class RemovedNotifier extends Notifier<Set<String>> {
+  @override
+  Set<String> build() => const {};
+
+  void add(Set<String> ids) {
+    if (ids.isNotEmpty) state = {...state, ...ids};
+  }
+
+  void undo(Set<String> ids) => state = state.difference(ids);
+}
+
+final removedNowProvider = NotifierProvider<RemovedNotifier, Set<String>>(RemovedNotifier.new);
 
 /// What's in the trash now, newest first.
 final trashPhotosProvider = Provider<List<Photo>>((ref) {

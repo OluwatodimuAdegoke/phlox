@@ -1,5 +1,5 @@
+import 'package:flutter/services.dart';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:permission_handler/permission_handler.dart' as ph;
 import 'package:photo_manager/photo_manager.dart';
@@ -138,4 +138,16 @@ class DevicePhoneMedia implements PhoneMedia {
 
   @override
   Future<List<String>> delete(List<String> ids) => PhotoManager.editor.deleteWithIds(ids);
+
+  @override
+  Future<List<String>> trash(List<String> ids) async {
+    final found = [for (final id in ids) ?await AssetEntity.fromId(id)];
+    if (found.isEmpty) return const [];
+    try {
+      return await PhotoManager.editor.android.moveToTrash(found);
+    } on PlatformException {
+      // No recycle bin before Android 11: Android's own delete, which asks.
+      return delete([for (final a in found) a.id]);
+    }
+  }
 }

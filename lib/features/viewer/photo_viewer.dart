@@ -20,6 +20,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../data/library/share_copy.dart';
 import '../library/album_sheets.dart';
+import '../library/trash_flow.dart';
 import '../graph/cluster_page.dart';
 import '../../core/widgets/pressable.dart';
 
@@ -182,19 +183,14 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
         }
       case 'trash':
         final nav = Navigator.of(context);
-        try {
-          await source.trash({photo.id});
-          if (!mounted) return;
-          showNote(context, 'moved to trash · restore it from library › trash');
-          nav.pop();
-        } on Object {
-          if (mounted) showFailed(context, 'move it to trash');
-        }
+        final gone = await trashPhotos(context, ref, [photo]);
+        if (gone.isNotEmpty && mounted) nav.pop();
       case 'delete':
         final nav = Navigator.of(context);
         final gone = await source.deleteFromPhone(photo);
         if (!mounted) return;
         if (gone) {
+          ref.read(removedNowProvider.notifier).add({photo.id});
           showNote(context, 'deleted from the phone');
           nav.pop();
         }

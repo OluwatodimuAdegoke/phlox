@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/phlox_colors.dart';
 import '../../core/theme/phlox_theme.dart';
 import '../../core/widgets/phlox_widgets.dart';
+import '../../core/icons/tabler_glyph.dart';
+import '../../core/icons/tabler_icons.dart';
 import '../../core/widgets/retry_image.dart';
 import '../../core/widgets/shown_thumbs.dart';
 import '../../data/models.dart';
@@ -233,9 +235,13 @@ class _MonthSection extends StatelessWidget {
 }
 
 class PhotoTile extends StatelessWidget {
-  const PhotoTile({super.key, required this.photo, this.more = 0, this.hero = true, required this.onTap});
+  const PhotoTile({super.key, required this.photo, this.more = 0, this.hero = true, required this.onTap, this.onLongPress, this.selected});
 
   final Photo photo;
+
+  /// While picking photos: whether this one is picked. Null otherwise.
+  final bool? selected;
+  final VoidCallback? onLongPress;
 
   /// Off where the same photo may be in another tab's grid at once.
   final bool hero;
@@ -254,10 +260,16 @@ class PhotoTile extends StatelessWidget {
       return Semantics(
         button: true,
         label: more > 0 ? '$more more photos' : '${photo.isVideo ? 'video' : 'photo'}${photo.backedUp ? '' : ', not backed up yet'}',
+        selected: selected,
         child: Pressable(
           dim: 0.3,
           onTap: onTap,
-          child: ClipRRect(
+          onLongPress: onLongPress,
+          child: AnimatedPadding(
+            duration: const Duration(milliseconds: 140),
+            curve: Curves.easeOut,
+            padding: EdgeInsets.all(selected == true ? 6 : 0),
+            child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: Stack(
               fit: StackFit.expand,
@@ -287,12 +299,33 @@ class PhotoTile extends StatelessWidget {
                   ColoredBox(color: c.accent.withValues(alpha: 0.88)),
                   Center(child: Text('+$more', style: PhloxText.sans(17, weight: FontWeight.w500, color: c.onAccent))),
                 ],
+                if (selected != null) Positioned(left: 6, top: 6, child: _PickMark(on: selected!)),
               ],
             ),
+          ),
           ),
         ),
       );
     });
+  }
+}
+
+/// The round mark on a tile while picking: filled and ticked when picked.
+class _PickMark extends StatelessWidget {
+  const _PickMark({required this.on});
+
+  final bool on;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PhloxColors.of(context);
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 140),
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(shape: BoxShape.circle, color: on ? c.accent : Colors.black26, border: Border.all(color: Colors.white, width: 1.5)),
+      child: on ? Center(child: TablerGlyph(tablerIcons['check']!, size: 14, color: c.onAccent)) : null,
+    );
   }
 }
 

@@ -62,5 +62,11 @@ class SampleCollections implements CollectionsSource {
   Future<bool> deleteFromPhone(Photo photo) async => false;
 
   @override
+  Future<int> trashPhoneCopies(List<Photo> photos) async => 0;
+
+  @override
+  Future<Set<String>> withPhoneCopy(List<Photo> photos) async => {for (final p in photos) if (!p.backedUp) p.id};
+
+  @override
   Future<void> deleteForGood(Set<String> ids) async {}
 }

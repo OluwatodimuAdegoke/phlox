@@ -306,6 +306,22 @@ class LiveCollections implements CollectionsSource {
   }
 
   @override
+  Future<Set<String>> withPhoneCopy(List<Photo> photos) async {
+    final onPhone = await db.onPhone();
+    return {for (final p in photos) if (!p.backedUp || onPhone.containsKey(p.id)) p.id};
+  }
+
+  @override
+  Future<int> trashPhoneCopies(List<Photo> photos) async {
+    final onPhone = await db.onPhone();
+    final ids = {for (final p in photos) ?(p.backedUp ? onPhone[p.id] : p.id)}.toList();
+    if (ids.isEmpty) return 0;
+    final gone = await media.trash(ids);
+    if (gone.isNotEmpty) await db.dropPhone(gone);
+    return gone.length;
+  }
+
+  @override
   Future<bool> deleteFromPhone(Photo photo) async {
     if (photo.backedUp) return false;
     final gone = await media.delete([photo.id]);
