@@ -92,7 +92,13 @@ class LiveBackupNotifier extends BackupNotifier {
     _engine.waitingFor.addListener(_emit);
     final networkChanges = ref.read(networkChangesProvider).listen((_) => _kick());
     final every = Timer.periodic(const Duration(minutes: 10), (_) => _kick());
-    final life = AppLifecycleListener(onResume: _kick);
+    final life = AppLifecycleListener(
+      onResume: () {
+        _engine.handingOff = false;
+        _kick();
+      },
+      onHide: _handOff,
+    );
     ref.listen(connectionProvider.select((c) => c.connected), (_, now) {
       if (now) _kick();
       _emit();
@@ -131,6 +137,17 @@ class LiveBackupNotifier extends BackupNotifier {
 
   void _kick() {
     if (ref.mounted) unawaited(_turns.kick());
+  }
+
+  /// Phlox left with files still waiting: this side stops after the file
+  /// it's sending, and Android's background worker starts now and carries
+  /// on (with its notification), instead of at its next check.
+  void _handOff() {
+    if (!ref.mounted) return;
+    final s = ref.read(settingsProvider);
+    if (!s.setupDone || s.backupPaused || _counts.nextPhotos + _counts.nextVideos == 0) return;
+    _engine.handingOff = true;
+    unawaited(ref.read(backgroundScheduleProvider).handOff().catchError((Object _) {}));
   }
 
   void _emit() {

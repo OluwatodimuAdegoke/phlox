@@ -27,6 +27,10 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "charging" -> result.success(isCharging())
+                "handOff" -> {
+                    Schedule.handOff(applicationContext)
+                    result.success(null)
+                }
                 "claim" -> result.success(BackupWorker.claim("app"))
                 "release" -> {
                     BackupWorker.release("app")

@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 
 import '../../core/theme/phlox_theme.dart';
 import '../../data/graph_models.dart';
+import 'cluster_icons.dart';
 import 'graph_sim.dart';
 
 /// Colors of the graph. It's always dark, whatever the phone's setting.
@@ -48,6 +49,7 @@ class GraphPainter extends CustomPainter {
     this.lit = const {},
     required this.showThread,
     required this.thumbs,
+    this.icons = const {},
     required super.repaint,
   });
 
@@ -68,6 +70,12 @@ class GraphPainter extends CustomPainter {
 
   /// Loaded thumbnails by photo id.
   final Map<String, ui.Image> thumbs;
+
+  /// What each cluster's dot shows in the middle, by cluster id.
+  final Map<String, ClusterIcon> icons;
+
+  /// Cluster icons show once the dot is this big on screen.
+  static const iconFrom = 6.0;
 
   /// Photo nodes turn into thumbnails once they are this big on screen.
   static const thumbFrom = 9.0;
@@ -140,27 +148,19 @@ class GraphPainter extends CustomPainter {
       final base = n.hub ? GraphColors.hub : GraphColors.dot;
       canvas.drawCircle(n.position, r, Paint()..color = base.withValues(alpha: faded ? 0.18 : 1));
 
-      if (!n.hub && img != null && t > 0) {
-        // The photo, center-cropped into the circle (a shader, not a clip,
-        // which is much cheaper per frame).
-        final side = min(img.width, img.height).toDouble();
-        final k = 2 * r / side;
-        final tx = n.position.dx - r - (img.width - side) / 2 * k;
-        final ty = n.position.dy - r - (img.height - side) / 2 * k;
-        final m = Float64List(16)
-          ..[0] = k
-          ..[5] = k
-          ..[10] = 1
-          ..[12] = tx
-          ..[13] = ty
-          ..[15] = 1;
-        canvas.drawCircle(
-          n.position,
-          r,
-          Paint()
-            ..shader = ImageShader(img, TileMode.clamp, TileMode.clamp, m, filterQuality: FilterQuality.medium)
-            ..color = Color.fromRGBO(255, 255, 255, faded ? t * 0.25 : t),
-        );
+      if (!n.hub && img != null && t > 0) _photo(canvas, img, n.position, r, faded ? t * 0.25 : t);
+
+      // The cluster's icon in its dot: a Tabler icon, or your photo.
+      if (n.hub && screenR >= iconFrom) {
+        switch (icons[n.clusterId]) {
+          case GlyphIcon(:final code):
+            final tp = _glyph(code, r, faded);
+            tp.paint(canvas, n.position - Offset(tp.width / 2, tp.height / 2));
+          case PhotoIcon(:final photoId):
+            final pic = thumbs[photoId];
+            if (pic != null) _photo(canvas, pic, n.position, r, faded ? 0.25 : 1);
+          case null:
+        }
       }
 
       if (i == selected) {
@@ -198,6 +198,51 @@ class GraphPainter extends CustomPainter {
       halo.paint(canvas, Offset(x, p.dy + n.radius * s + 6));
       tp.paint(canvas, Offset(x, p.dy + n.radius * s + 6));
     }
+  }
+
+  /// A photo, center-cropped into a circle (a shader, not a clip, which
+  /// is much cheaper per frame).
+  void _photo(Canvas canvas, ui.Image img, Offset at, double r, double opacity) {
+    final side = min(img.width, img.height).toDouble();
+    final k = 2 * r / side;
+    final tx = at.dx - r - (img.width - side) / 2 * k;
+    final ty = at.dy - r - (img.height - side) / 2 * k;
+    final m = Float64List(16)
+      ..[0] = k
+      ..[5] = k
+      ..[10] = 1
+      ..[12] = tx
+      ..[13] = ty
+      ..[15] = 1;
+    canvas.drawCircle(
+      at,
+      r,
+      Paint()
+        ..shader = ImageShader(img, TileMode.clamp, TileMode.clamp, m, filterQuality: FilterQuality.medium)
+        ..color = Color.fromRGBO(255, 255, 255, opacity),
+    );
+  }
+
+  /// Laid-out icons, in world units (the canvas is scaled, so one layout
+  /// serves every zoom).
+  static final _glyphs = <(int, double, bool), TextPainter>{};
+
+  static TextPainter _glyph(int code, double r, bool faded) {
+    if (_glyphs.length > 400) {
+      for (final tp in _glyphs.values) {
+        tp.dispose();
+      }
+      _glyphs.clear();
+    }
+    return _glyphs.putIfAbsent((code, r, faded), () {
+      return TextPainter(
+        text: TextSpan(
+          text: String.fromCharCode(code),
+          style: TextStyle(fontFamily: tablerFont, fontSize: r * 1.25, height: 1, color: GraphColors.background.withValues(alpha: faded ? 0.25 : 0.9)),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+    });
   }
 
   /// Dashes along straight lines through [pts], all in one path.

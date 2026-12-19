@@ -345,3 +345,26 @@ String normalizeAddress(String typed) {
   if (a.isEmpty) return a;
   return RegExp(r'^https?://', caseSensitive: false).hasMatch(a) ? a : 'http://$a';
 }
+
+/// How full the server's disk is, and your Immich quota if you have one.
+class ServerSpace {
+  const ServerSpace({required this.used, required this.total, this.quota, this.quotaUsed});
+
+  /// Bytes on the disk Immich keeps photos on.
+  final int used;
+  final int total;
+
+  /// Your account's limit, if the admin set one.
+  final int? quota;
+  final int? quotaUsed;
+
+  int get free => (total - used).clamp(0, total);
+  double get fraction => total == 0 ? 0 : (used / total).clamp(0, 1);
+}
+
+/// "412 gb", "1.2 tb", "820 mb".
+String bytesText(int bytes) {
+  if (bytes >= 1e12) return '${(bytes / 1e12).toStringAsFixed(1)}\u00A0tb';
+  if (bytes >= 1e9) return '${(bytes / 1e9).round()}\u00A0gb';
+  return '${(bytes / 1e6).round()}\u00A0mb';
+}

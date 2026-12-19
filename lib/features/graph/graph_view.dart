@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/icons/tabler_icons.dart';
 import '../../core/theme/phlox_theme.dart';
 import '../../data/graph_models.dart';
 import '../../data/models.dart';
@@ -14,7 +15,9 @@ import '../../data/library/helper_graph.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 import '../viewer/photo_viewer.dart';
+import 'cluster_icons.dart';
 import 'cluster_page.dart';
+import 'cluster_sheets.dart';
 import 'rename_sheet.dart';
 import 'graph_painter.dart';
 import 'graph_sim.dart';
@@ -50,6 +53,11 @@ class GraphView extends ConsumerStatefulWidget {
 /// Laid-out graphs, kept while their graph data is.
 final _sims = Expando<GraphSim>('graph layout');
 
+/// Each graph's cluster icons, by cluster id.
+final _icons = Expando<Map<String, ClusterIcon>>('cluster icons');
+
+Map<String, ClusterIcon> iconsOf(PhotoGraph g) => _icons[g] ??= {for (final c in g.clusters) c.id: ClusterIcon.of(c)};
+
 class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMixin {
   // Made in initState, not lazily: a lazy one would first be created in
   // dispose() when the graph was never shown, which Flutter rejects.
@@ -78,6 +86,48 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     } on Object {
       if (mounted) showNote(context, "couldn't rename it");
     }
+  }
+
+  /// Rename, change icon or remove.
+  Future<void> _edit(GraphCluster cluster, List<Photo> photos) async {
+    final what = await askClusterEdit(context, cluster);
+    if (what == null || !mounted) return;
+    switch (what) {
+      case ClusterEdit.rename:
+        return _rename(cluster);
+      case ClusterEdit.icon:
+        final icon = await pickClusterIcon(context, cluster, photos);
+        if (icon == null || !mounted) return;
+        await _change(() => ref.read(graphSourceProvider).setIcon(cluster, icon), "couldn't change the icon");
+      case ClusterEdit.remove:
+        final ok = await _change(() => ref.read(graphSourceProvider).remove(cluster), "couldn't remove it");
+        if (!ok || !mounted) return;
+        setState(() {
+          _selected = null;
+          _highlight = const {};
+          _lit = const {};
+        });
+        showNote(context, 'cluster removed', action: 'undo', onAction: () {
+          _change(() => ref.read(graphSourceProvider).remove(cluster, removed: false), "couldn't bring it back");
+        });
+    }
+  }
+
+  /// Sends a change to the helper, then loads the graph again. Returns
+  /// whether it worked.
+  Future<bool> _change(Future<void> Function() send, String failed) async {
+    try {
+      await send();
+      if (!mounted) return false;
+      ref.invalidate(graphProvider);
+      await ref.read(graphProvider.future);
+      return true;
+    } on GraphProblem catch (e) {
+      if (mounted) showNote(context, e.message);
+    } on Object {
+      if (mounted) showNote(context, failed);
+    }
+    return false;
   }
 
   /// Asks the helper to rebuild the graph now, waits for it, then loads
@@ -129,7 +179,11 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   /// "zoom in" and "center", ease out for springing back from the edge.
   Curve _camCurve = Curves.easeInOutCubic;
   Duration? _lastTick;
+  int _ticks = 0;
   final _streams = <String, (ImageStream, ImageStreamListener)>{};
+
+  /// Failed tries per photo dot, for waiting longer each time.
+  final _thumbTries = <String, int>{};
 
   @override
   void initState() {
@@ -185,6 +239,8 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     }
     if (moved) {
       _repaint();
+      // Photos load while it's still settling, not only once it stops.
+      if (++_ticks % 30 == 0) _loadVisibleThumbs();
     } else if (_dragging == null) {
       _ticker.stop();
       _lastTick = null;
@@ -197,8 +253,9 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   }
 
   void _setup(PhotoGraph g, Size viewport) {
-    // Only names changed (a rename): keep the layout, view and selection.
+    // Only names or icons changed: keep the layout, view and selection.
     final old = _graph, oldSim = _sim;
+    if (!identical(g, old)) WidgetsBinding.instance.addPostFrameCallback((_) => mounted ? _loadVisibleThumbs() : null);
     if (old != null && oldSim != null && !identical(g, old) && g.sameShape(old)) {
       _graph = g;
       _sims[g] = oldSim;
@@ -208,24 +265,66 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       _graph = g;
       // Reuse the layout from last time this graph was shown (switching to
       // the grid and back), so it doesn't redo the physics or jump around.
-      _sim = _sims[g] ??= GraphSim(g)..warmUp();
-      _selected = null;
-      _highlight = const {};
-      _lit = const {};
-      _viewport = null;
+      var sim = _sims[g];
+      var carried = false;
+      if (sim == null) {
+        sim = GraphSim(g);
+        // A few photos more or less (a backup running): carry on from the
+        // layout on screen and keep the view, instead of starting over.
+        carried = oldSim != null && sim.adopt(oldSim);
+        if (!carried) sim.warmUp();
+        _sims[g] = sim;
+      }
+      final selectedId = _selected == null || oldSim == null ? null : oldSim.nodes[_selected!].id;
+      _sim = sim;
+      _selected = carried && selectedId != null ? sim.index[selectedId] : null;
+      if (_selected != null) {
+        final f = sim.focus(_selected!);
+        _lit = f.lit;
+        _highlight = {_selected!, ...f.lit, ...f.tinted};
+      } else {
+        _highlight = const {};
+        _lit = const {};
+      }
+      if (carried && _viewport == viewport) {
+        _fit(viewport, move: false);
+      } else {
+        _viewport = null;
+      }
       _wake();
     }
     if (_viewport != viewport) {
       _viewport = viewport;
-      final b = _sim!.bounds().inflate(28);
-      final fit = min(viewport.width / b.width, viewport.height / b.height);
-      _minScale = fit * 0.5;
-      _maxScale = fit * 14;
-      _home = Camera(fit, Offset(viewport.width / 2, viewport.height / 2) - b.center * fit);
-      _cam = _home;
-      _raw = _home;
-      _awayFromHome.value = false;
+      _fit(viewport, move: true);
     }
+  }
+
+  /// How far it opens zoomed in, compared with fitting everything.
+  static const openZoom = 2.2;
+
+  /// Works out the starting view: zoomed in on the newest cluster (the
+  /// end of the time thread), or the middle when there are no clusters.
+  /// [move] puts the camera there.
+  void _fit(Size viewport, {required bool move}) {
+    final sim = _sim!, g = _graph!;
+    final b = sim.bounds().inflate(28);
+    final fit = min(viewport.width / b.width, viewport.height / b.height);
+    _minScale = fit * 0.5;
+    _maxScale = fit * 14;
+    var focus = b.center;
+    if (g.clusters.isNotEmpty) {
+      final i = sim.index[PhotoGraph.hubId(g.clusters.last.id)];
+      if (i != null) focus = sim.nodes[i].position;
+    }
+    final scale = min(fit * openZoom, _maxScale);
+    _home = _clamp(Camera(scale, Offset(viewport.width / 2, viewport.height * 0.42) - focus * scale));
+    if (!move) {
+      _repaint();
+      return;
+    }
+    _cam = _home;
+    _raw = _home;
+    _awayFromHome.value = false;
   }
 
   /// Keeps the graph on screen: the middle of the view can't leave the
@@ -323,13 +422,18 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   // Thumbnails: load the photos once their dots are big enough to show them.
 
   void _loadVisibleThumbs() {
-    final sim = _sim, v = _viewport;
-    if (sim == null || v == null) return;
+    final sim = _sim, v = _viewport, g = _graph;
+    if (sim == null || v == null || g == null) return;
+    final photos = _photos;
+    // Photos picked as cluster icons, whatever the zoom.
+    for (final icon in iconsOf(g).values) {
+      if (icon case PhotoIcon(:final photoId) when !_streams.containsKey(photoId)) {
+        if (photos[photoId] case final photo?) _loadThumb(photoId, photo);
+      }
+    }
     // Cheap way out while zoomed out: no photo dot is big enough yet.
     if (_cam.scale * 7.5 < GraphPainter.thumbFrom * 0.7) return;
-    final photos = _photos;
     final view = Offset.zero & v;
-    final dpr = MediaQuery.devicePixelRatioOf(context);
     for (final n in sim.nodes) {
       final id = n.photoId;
       if (id == null || _streams.containsKey(id)) continue;
@@ -337,17 +441,39 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       if (!view.inflate(60).contains(_cam.toScreen(n.position))) continue;
       final photo = photos[id];
       if (photo == null) continue;
-      final stream = ResizeImage(photo.image, width: (40 * dpr).round(), policy: ResizeImagePolicy.fit).resolve(createLocalImageConfiguration(context));
-      final listener = ImageStreamListener((info, _) {
+      _loadThumb(id, photo);
+    }
+    _forgetFarThumbs(view);
+  }
+
+  void _loadThumb(String id, Photo photo) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final provider = ResizeImage(photo.image, width: (40 * dpr).round(), policy: ResizeImagePolicy.fit);
+    final stream = provider.resolve(createLocalImageConfiguration(context));
+    final listener = ImageStreamListener(
+      (info, _) {
         // Each listener gets its own handle on the image and must let go of it.
         _thumbs.remove(id)?.dispose();
         _thumbs[id] = info.image;
+        _thumbTries.remove(id);
         _repaint();
-      });
-      stream.addListener(listener);
-      _streams[id] = (stream, listener);
-    }
-    _forgetFarThumbs(view);
+      },
+      // The Pi was busy or away: try again a bit later (3 s, 12 s, 27 s,
+      // then every minute), like the photo grid does.
+      onError: (_, _) {
+        final tries = (_thumbTries[id] ?? 0) + 1;
+        _thumbTries[id] = tries;
+        Future<void>.delayed(Duration(seconds: min(60, 3 * tries * tries)), () async {
+          if (!mounted) return;
+          final s = _streams.remove(id);
+          s?.$1.removeListener(s.$2);
+          await provider.evict();
+          if (mounted) _loadVisibleThumbs();
+        });
+      },
+    );
+    stream.addListener(listener);
+    _streams[id] = (stream, listener);
   }
 
   /// With a big library, zooming around would keep loading thumbnails
@@ -359,7 +485,9 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     final sim = _sim;
     if (sim == null) return;
     final keep = view.inflate(view.shortestSide);
+    final icons = {for (final i in iconsOf(_graph!).values) if (i is PhotoIcon) i.photoId};
     for (final id in _streams.keys.toList()) {
+      if (icons.contains(id)) continue;
       final i = sim.index[id];
       if (i != null && keep.contains(_cam.toScreen(sim.nodes[i].position))) continue;
       final (stream, listener) = _streams.remove(id)!;
@@ -477,8 +605,13 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     final graph = ref.watch(graphProvider);
     final photos = ref.watch(photosProvider).value ?? const <Photo>[];
     final showThread = ref.watch(showThreadProvider);
+    // While it reloads (new photos, a rename), the graph on screen stays.
     return graph.when(
-      loading: () => const SizedBox.shrink(),
+      skipLoadingOnReload: true,
+      skipError: true,
+      loading: () => Center(
+        child: Text('loading the graph…', style: PhloxText.mono(12, color: GraphColors.label)),
+      ),
       error: (e, _) => Center(
         child: Pressable(
           behavior: HitTestBehavior.opaque,
@@ -530,6 +663,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
                             lit: _lit,
                             showThread: showThread,
                             thumbs: _thumbs,
+                            icons: iconsOf(g),
                             repaint: _frame,
                           ),
                         ),
@@ -591,8 +725,10 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
                               cluster: cluster,
                               photos: [for (final id in cluster.photoIds.reversed) ?byId[id]],
                               onOpen: () => openCluster(context, cluster, [for (final id in cluster.photoIds.reversed) ?byId[id]]),
+                              icon: iconsOf(g)[cluster.id],
                               onZoom: () => _zoomInOn(cluster),
                               onRename: () => _rename(cluster),
+                              onEdit: () => _edit(cluster, [for (final id in cluster.photoIds.reversed) ?byId[id]]),
                             ),
                     ),
                   ),
@@ -639,9 +775,11 @@ class _RoundButton extends StatelessWidget {
 }
 
 class _ClusterCard extends StatelessWidget {
-  const _ClusterCard({super.key, required this.cluster, required this.photos, required this.onOpen, required this.onZoom, required this.onRename});
+  const _ClusterCard({super.key, required this.cluster, required this.photos, required this.icon, required this.onOpen, required this.onZoom, required this.onRename, required this.onEdit});
 
   final GraphCluster cluster;
+  final ClusterIcon? icon;
+  final VoidCallback onEdit;
 
   /// Newest first.
   final List<Photo> photos;
@@ -666,6 +804,10 @@ class _ClusterCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
+              if (icon case final icon?) ...[
+                Pressable(onTap: onEdit, child: _CardIcon(icon: icon, photos: photos)),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Pressable(
                   onTap: onRename,
@@ -713,12 +855,39 @@ class _ClusterCard extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: _CardButton(label: 'Rename', onTap: onRename),
+                child: _CardButton(label: 'Edit', onTap: onEdit),
               ),
             ],
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The cluster's icon beside its name on the card.
+class _CardIcon extends StatelessWidget {
+  const _CardIcon({required this.icon, required this.photos});
+
+  final ClusterIcon icon;
+  final List<Photo> photos;
+
+  @override
+  Widget build(BuildContext context) {
+    const size = 30.0;
+    final Widget inside = switch (icon) {
+      GlyphIcon(:final code) => TablerGlyph(code, size: 18, color: GraphColors.background),
+      PhotoIcon(:final photoId) => switch (photos.where((p) => p.id == photoId).firstOrNull) {
+          final p? => ClipOval(child: RetryImage(image: ResizeImage(p.image, width: 120, policy: ResizeImagePolicy.fit))),
+          null => TablerGlyph(tablerIcons['photo']!, size: 18, color: GraphColors.background),
+        },
+    };
+    return Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: const BoxDecoration(color: GraphColors.hub, shape: BoxShape.circle),
+      child: SizedBox.square(dimension: icon is PhotoIcon ? size : null, child: Center(child: inside)),
     );
   }
 }

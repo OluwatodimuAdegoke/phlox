@@ -47,10 +47,18 @@ class PhotoGraph {
 }
 
 class GraphCluster {
-  const GraphCluster({required this.id, required this.label, required this.photoIds, required this.hub, required this.start, required this.end, this.autoLabel});
+  const GraphCluster({required this.id, required this.label, required this.photoIds, required this.hub, required this.start, required this.end, this.autoLabel, this.word, this.icon});
 
   final String id;
   final String label;
+
+  /// The word it was named with ("beach"), which picks its icon; null
+  /// for clusters named by place or month.
+  final String? word;
+
+  /// Your own icon: `ti:NAME` (a Tabler icon) or `photo:ID`; null for
+  /// the automatic one.
+  final String? icon;
 
   /// The automatic name, when you've renamed it; null otherwise.
   final String? autoLabel;
@@ -104,4 +112,15 @@ abstract interface class GraphSource {
   /// Gives a cluster your own name; an empty one goes back to the
   /// automatic name. Load again to see it.
   Future<void> rename(GraphCluster cluster, String name);
+
+  /// Gives a cluster your own icon (`ti:NAME` or `photo:ID`); an
+  /// empty one goes back to the automatic icon. Load again to see it.
+  Future<void> setIcon(GraphCluster cluster, String icon);
+
+  /// Removes a cluster: its photos stay, on their own. [removed] false
+  /// brings it back. Load again to see it.
+  Future<void> remove(GraphCluster cluster, {bool removed = true});
+
+  /// Fires when a newer graph arrived after [load] returned; load again.
+  Stream<void> get updated;
 }

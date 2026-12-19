@@ -16,6 +16,11 @@ abstract interface class BackgroundSchedule {
 
   /// Whether the phone is charging.
   Future<bool> charging();
+
+  /// Phlox was left with files still waiting: start the background worker
+  /// now, instead of at its next check. It waits for the screens' backup
+  /// to let go of the lock.
+  Future<void> handOff();
 }
 
 /// Tests and previews: nothing to schedule.
@@ -28,6 +33,8 @@ class NoSchedule implements BackgroundSchedule {
   Future<void> release() async {}
   @override
   Future<bool> charging() async => true;
+  @override
+  Future<void> handOff() async {}
 }
 
 /// The real phone (MainActivity.kt, Schedule.kt).
@@ -51,6 +58,9 @@ class AndroidSchedule implements BackgroundSchedule {
 
   @override
   Future<bool> charging() async => await _channel.invokeMethod<bool>('charging') ?? false;
+
+  @override
+  Future<void> handOff() => _channel.invokeMethod('handOff');
 }
 
 final backgroundScheduleProvider = Provider<BackgroundSchedule>((ref) => NoSchedule());

@@ -151,6 +151,7 @@ class BackupScreen extends ConsumerWidget {
                   ],
                 ),
               ),
+              const _Space(),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
@@ -165,6 +166,44 @@ class BackupScreen extends ConsumerWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// How full the server is: a bar, used and free, and your quota.
+class _Space extends ConsumerWidget {
+  const _Space();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = PhloxColors.of(context);
+    final space = ref.watch(serverSpaceProvider).value;
+    if (space == null) return const SizedBox.shrink();
+    final quota = space.quota;
+    final nearlyFull = space.fraction > 0.9 || (quota != null && (space.quotaUsed ?? 0) > quota * 0.9);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+      child: Semantics(
+        label: 'server storage: ${bytesText(space.used)} used of ${bytesText(space.total)}',
+        excludeSemantics: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text('server storage', style: PhloxText.mono(11, color: c.muted))),
+                Text('${bytesText(space.free)} free of ${bytesText(space.total)}', style: PhloxText.mono(11, color: nearlyFull ? c.danger : c.muted)),
+              ],
+            ),
+            const SizedBox(height: 8),
+            _Bar(progress: space.fraction, height: 4, color: nearlyFull ? c.danger : c.ink),
+            if (quota != null) ...[
+              const SizedBox(height: 6),
+              Text('your quota · ${bytesText(space.quotaUsed ?? 0)} of ${bytesText(quota)}', style: PhloxText.mono(11, color: c.muted)),
+            ],
+          ],
         ),
       ),
     );

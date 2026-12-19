@@ -24,7 +24,7 @@ class GraphProblem implements Exception {
 /// kept on the phone, so it opens at once and works when the helper
 /// can't be reached; the helper only sends it again when it changed.
 class HelperGraph implements GraphSource {
-  HelperGraph({required this.sessions, required this.address, required this.cacheFile, http.Client? client, int Function()? port, this.allowed = checkAllowed, this.wait = const Duration(seconds: 10)})
+  HelperGraph({required this.sessions, required this.address, required this.cacheFile, http.Client? client, int Function()? port, this.allowed = checkAllowed, this.wait = const Duration(seconds: 10), this.quickWait = const Duration(seconds: 2)})
       : _client = client ?? http.Client(),
         port = port ?? (() => defaultPort);
 
@@ -39,6 +39,10 @@ class HelperGraph implements GraphSource {
   final int Function() port;
   final Future<String?> Function(Uri uri) allowed;
   final Duration wait;
+
+  /// How long to wait for the helper before showing the graph kept on
+  /// the phone.
+  final Duration quickWait;
   final http.Client _client;
 
   /// The helper's address next to an Immich address.
@@ -115,20 +119,36 @@ class HelperGraph implements GraphSource {
   }
 
   @override
-  Future<void> rename(GraphCluster cluster, String name) async {
-    final (uri, headers) = await _authed('/api/clusters/name');
+  Future<void> rename(GraphCluster cluster, String name) =>
+      _change('/api/clusters/name', {'photos': cluster.photoIds, 'name': name.trim()}, 'rename clusters');
+
+  @override
+  Future<void> setIcon(GraphCluster cluster, String icon) =>
+      _change('/api/clusters/icon', {'photos': cluster.photoIds, 'icon': icon}, 'change icons');
+
+  @override
+  Future<void> remove(GraphCluster cluster, {bool removed = true}) =>
+      _change('/api/clusters/remove', {'photos': cluster.photoIds, 'removed': removed}, 'remove clusters');
+
+  /// Sends a change to a cluster. [what] finishes "update the graph helper
+  /// on the pi to …" for a helper too old to know it.
+  Future<void> _change(String path, Map<String, Object> body, String what) async {
+    final (uri, headers) = await _authed(path);
     final http.Response r;
     try {
-      r = await _client
-          .post(uri, headers: {...headers, 'content-type': 'application/json'}, body: jsonEncode({'photos': cluster.photoIds, 'name': name.trim()}))
-          .timeout(const Duration(seconds: 10));
+      r = await _client.post(uri, headers: {...headers, 'content-type': 'application/json'}, body: jsonEncode(body)).timeout(const Duration(seconds: 10));
     } on Object {
       throw const GraphProblem("the graph helper isn't answering");
     }
     if (r.statusCode == 401) throw const GraphProblem('sign in again');
-    if (r.statusCode == 404) throw const GraphProblem('update the graph helper on the pi to rename clusters');
+    if (r.statusCode == 404) throw GraphProblem('update the graph helper on the pi to $what');
     if (r.statusCode >= 300) throw GraphProblem('the graph helper said ${r.statusCode}');
   }
+
+  final _updated = StreamController<void>.broadcast();
+
+  @override
+  Stream<void> get updated => _updated.stream;
 
   @override
   Future<PhotoGraph> load(List<Photo> photos) async {
@@ -139,17 +159,36 @@ class HelperGraph implements GraphSource {
     } on Object {
       cached = null;
     }
-    Map<String, Object?>? fresh;
-    try {
-      fresh = await _fetch(cached?['version'] as String?);
-    } on GraphProblem {
-      if (cached == null) rethrow;
+    final version = cached?['version'] as String?;
+    Future<void> keep(Map<String, Object?> fresh) async {
+      if (fresh['version'] != version) await file.writeAsString(jsonEncode(fresh));
     }
-    final doc = fresh ?? cached;
-    if (doc == null) throw const GraphProblem("can't reach the graph helper");
-    // Saved only when it's a new version.
-    if (fresh != null && fresh['version'] != cached?['version']) await file.writeAsString(jsonEncode(fresh));
-    return fromJson(doc, photos);
+
+    if (cached == null) {
+      final fresh = await _fetch(null);
+      if (fresh == null) throw const GraphProblem("can't reach the graph helper");
+      await keep(fresh);
+      return fromJson(fresh, photos);
+    }
+    // With a graph kept on the phone, it opens at once: if the helper
+    // doesn't answer quickly, show the kept one and swap in the new one
+    // when it comes ([updated]).
+    final asking = _fetch(version).then<Map<String, Object?>?>((f) => f, onError: (Object _) => null);
+    final quick = await Future.any([
+      asking.then((f) => (done: true, fresh: f)),
+      Future.delayed(quickWait, () => (done: false, fresh: null as Map<String, Object?>?)),
+    ]);
+    if (quick.done) {
+      final fresh = quick.fresh;
+      if (fresh != null) await keep(fresh);
+      return fromJson(fresh ?? cached, photos);
+    }
+    unawaited(asking.then((fresh) async {
+      if (fresh == null || fresh['version'] == version) return;
+      await keep(fresh);
+      _updated.add(null);
+    }));
+    return fromJson(cached, photos);
   }
 
   /// The new graph, or null when the one kept is still current.
@@ -199,6 +238,8 @@ class HelperGraph implements GraphSource {
     final placed = <String>{};
 
     for (final c in (j['clusters'] as List? ?? const []).cast<Map>()) {
+      // Removed: its photos float on their own.
+      if (c['removed'] == true) continue;
       final ids = [for (final id in (c['photos'] as List? ?? const [])) if (id is String && shown.contains(id)) id];
       if (ids.isEmpty) continue;
       final hub = c['hub'] is Map ? Offset(((c['hub'] as Map)['x'] as num).toDouble(), ((c['hub'] as Map)['y'] as num).toDouble()) : Offset.zero;
@@ -207,6 +248,8 @@ class HelperGraph implements GraphSource {
         id: id,
         label: (c['label'] as String?) ?? '',
         autoLabel: c['named'] == true ? c['autoLabel'] as String? : null,
+        word: c['word'] as String?,
+        icon: c['icon'] as String?,
         photoIds: ids,
         hub: hub,
         start: DateTime.tryParse(c['start'] as String? ?? '') ?? DateTime(1970),

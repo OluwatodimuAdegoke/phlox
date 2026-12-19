@@ -71,6 +71,12 @@ class BackupEngine {
   var _busy = false;
   var _again = false;
 
+  /// Phlox was left mid-backup: finish the file being sent, then stop, so
+  /// Android's background worker can carry on (it waits for the lock).
+  var handingOff = false;
+
+  bool get _stopping => handingOff || settings().backupPaused;
+
   bool get busy => _busy;
 
   /// Runs a pass. If one is running, another follows it.
@@ -87,7 +93,7 @@ class BackupEngine {
         await _pass();
         final after = await db.watchCounts().first;
         log?.call('pass: ${after.done} of ${after.total} backed up, sent ${after.done - before.done}${waitingFor.value == null ? '' : ', waiting for ${waitingFor.value}'}');
-      } while (_again && !settings().backupPaused);
+      } while (_again && !_stopping);
     } on Object catch (e) {
       log?.call('pass failed: ${e.runtimeType}');
       rethrow;
@@ -183,10 +189,11 @@ class BackupEngine {
     }
     waitingFor.value = null;
 
-    while (!settings().backupPaused) {
+    while (!_stopping) {
       // Fingerprint a few, then send what's ready.
       final unhashed = await db.needingChecksum(20, smallFirst: settings().smallFirst);
       for (final a in unhashed) {
+        if (_stopping) return;
         final path = await media.pathOf(a.id);
         if (path == null) {
           await db.mark(a.id, BackupState.failed, error: "the file isn't on the phone any more", giveUp: true);
@@ -215,7 +222,7 @@ class BackupEngine {
       if (verdicts == null) return _signedOut();
 
       for (final a in batch) {
-        if (settings().backupPaused) return;
+        if (_stopping) return;
         // Its folder was unticked (or videos switched off) mid-batch.
         if (await db.byId(a.id) == null) continue;
         final (verdict, remoteId) = verdicts[a.id] ?? (Verdict.send, null);

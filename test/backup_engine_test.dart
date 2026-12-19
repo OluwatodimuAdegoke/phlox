@@ -36,6 +36,7 @@ class FakePhone extends SampleMedia {
 class FakeServer implements UploadServer {
   final sent = <String>[];
   final asked = <String>[];
+  void Function()? onSent;
   var down = false;
   var signedOut = false;
 
@@ -52,6 +53,7 @@ class FakeServer implements UploadServer {
     progress(0.5);
     progress(1);
     sent.add(item.id);
+    onSent?.call();
     return Sent('remote-${item.id}');
   }
 }
@@ -231,5 +233,16 @@ void main() {
     settings = settings.copyWith(smallFirst: true);
     await engine().run();
     expect(server.sent.last, 'v0');
+  });
+
+  test('leaving phlox mid-backup: the file being sent finishes, then it stops for the worker', () async {
+    final e = engine();
+    server.onSent = () => e.handingOff = true;
+    await e.run();
+    expect(server.sent, hasLength(1));
+    e.handingOff = false;
+    server.onSent = null;
+    await e.run();
+    expect(server.sent, hasLength(5), reason: 'back in phlox, it carries on');
   });
 }

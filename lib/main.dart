@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -29,6 +30,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Draw behind the status and navigation bars (Android's edge-to-edge).
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+  // The cluster icons' font is Tabler's, under the MIT licence.
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(['Tabler Icons'], await rootBundle.loadString('assets/fonts/TablerIcons-LICENSE.txt'));
+  });
   // Settings live on the phone; read them once before the first frame.
   final prefs = await SharedPreferences.getInstance();
   final sessions = SecureSessionStore();
@@ -50,6 +55,10 @@ Future<void> main() async {
       // The real server, with the login session in Android's secure storage.
       serverSourceProvider.overrideWithValue(server),
       uploadServerProvider.overrideWithValue(server),
+      serverSpaceProvider.overrideWith((ref) async {
+        final at = await container.read(connectionProvider.notifier).address();
+        return at == null ? null : server.space(at);
+      }),
       // The real backup, with its record of phone photos.
       phoneDbProvider.overrideWithValue(db),
       backupStatusProvider.overrideWith(LiveBackupNotifier.new),

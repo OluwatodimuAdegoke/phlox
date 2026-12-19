@@ -159,6 +159,31 @@ class GraphSim {
     }
   }
 
+  /// Starts from where [old] had things, so a graph that only gained or
+  /// lost a few photos doesn't jump: known dots keep their place, new
+  /// photos start next to their cluster, and it settles gently. Returns
+  /// whether most of it was known (otherwise lay it out afresh).
+  bool adopt(GraphSim old) {
+    var known = 0;
+    final rng = Random(3);
+    Offset jitter() => Offset(rng.nextDouble() - 0.5, rng.nextDouble() - 0.5) * 30;
+    for (final n in nodes) {
+      final i = old.index[n.id];
+      if (i != null) {
+        n.position = old.nodes[i].position;
+        known++;
+      }
+    }
+    for (final n in nodes) {
+      if (old.index.containsKey(n.id) || n.clusterId == null) continue;
+      final hub = index[PhotoGraph.hubId(n.clusterId!)];
+      if (hub != null && old.index.containsKey(nodes[hub].id)) n.position = nodes[hub].position + jitter();
+    }
+    if (known < nodes.length * 0.6) return false;
+    alpha = 0.25;
+    return true;
+  }
+
   /// Run the first, wild part of the settling up front so the graph opens
   /// nearly in place and only drifts the last bit on screen.
   void warmUp([int steps = 220]) {

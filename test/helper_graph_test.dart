@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -135,5 +136,57 @@ void main() {
     expect(before.clusters.first.autoLabel, isNull);
     expect(after.sameShape(before), isTrue);
     expect(HelperGraph.fromJson(doc, [photo('a')]).sameShape(before), isFalse);
+  });
+
+  test('icons and removing go to the helper; a removed cluster is left out, its photos stay', () async {
+    final store = MemorySessionStore();
+    await store.write(const Session(token: 't', email: 'me@x'));
+    final sent = <String, Object?>{};
+    final client = MockClient((req) async {
+      sent[req.url.path] = jsonDecode(req.body);
+      return http.Response('{"version":"v2"}', 200);
+    });
+    final h = HelperGraph(sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => File('x'), client: client);
+    final c = HelperGraph.fromJson(doc, [photo('a'), photo('b')]).clusters.first;
+    await h.setIcon(c, 'ti:sun');
+    await h.remove(c);
+    await h.remove(c, removed: false);
+    expect(sent['/api/clusters/icon'], {'photos': ['a', 'b'], 'icon': 'ti:sun'});
+    expect(sent['/api/clusters/remove'], {'photos': ['a', 'b'], 'removed': false});
+
+    final changed = jsonDecode(jsonEncode(doc)) as Map<String, Object?>;
+    final c0 = (changed['clusters'] as List).first as Map;
+    c0['word'] = 'beach';
+    c0['icon'] = 'photo:a';
+    final g = HelperGraph.fromJson(changed, [photo('a'), photo('b')]);
+    expect((g.clusters.first.word, g.clusters.first.icon), ('beach', 'photo:a'));
+    c0['removed'] = true;
+    final gone = HelperGraph.fromJson(changed, [photo('a'), photo('b')]);
+    expect(gone.clusters, isEmpty);
+    expect(gone.nodes.map((n) => (n.photoId, n.clusterId)), [('a', null), ('b', null)]);
+    expect(gone.links.map((l) => '${l.a}-${l.b}'), ['a-b']);
+  });
+
+  test("with a graph on the phone it opens at once; the helper's newer one follows", () async {
+    final dir = await Directory.systemTemp.createTemp('graph');
+    final file = File('${dir.path}/graph.json');
+    await file.writeAsString(jsonEncode(doc));
+    final store = MemorySessionStore();
+    await store.write(const Session(token: 't', email: 'me@x'));
+    final newer = jsonDecode(jsonEncode(doc)) as Map<String, Object?>;
+    newer['version'] = 'v2';
+    ((newer['clusters'] as List).first as Map)['label'] = 'lisbon';
+    final slow = Completer<void>();
+    final client = MockClient((req) async {
+      await slow.future;
+      return http.Response(jsonEncode(newer), 200);
+    });
+    final h = HelperGraph(sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => file, client: client, quickWait: const Duration(milliseconds: 20));
+    final updated = h.updated.first;
+    expect((await h.load([photo('a'), photo('b')])).clusters.single.label, 'austin', reason: 'the kept one, without waiting');
+    slow.complete();
+    await updated;
+    expect((jsonDecode(await file.readAsString()) as Map)['version'], 'v2');
+    await dir.delete(recursive: true);
   });
 }

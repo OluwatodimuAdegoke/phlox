@@ -41,6 +41,30 @@ class SampleGraph implements GraphSource {
     }
   }
 
+  final _icons = <String, String>{};
+  final _removed = <String>{};
+
+  @override
+  Future<void> setIcon(GraphCluster cluster, String icon) async {
+    if (icon.isEmpty) {
+      _icons.remove(cluster.id);
+    } else {
+      _icons[cluster.id] = icon;
+    }
+  }
+
+  @override
+  Future<void> remove(GraphCluster cluster, {bool removed = true}) async {
+    if (removed) {
+      _removed.add(cluster.id);
+    } else {
+      _removed.remove(cluster.id);
+    }
+  }
+
+  @override
+  Stream<void> get updated => const Stream.empty();
+
   @override
   Future<PhotoGraph> load(List<Photo> photos) async {
     final byId = {for (final p in photos) p.id: p};
@@ -48,7 +72,7 @@ class SampleGraph implements GraphSource {
 
     final specs = [
       for (final e in groups.entries)
-        (e.key, e.value.map((f) => byId[f]).whereType<Photo>().toList()..sort((a, b) => a.takenAt.compareTo(b.takenAt))),
+        if (!_removed.contains(e.key)) (e.key, e.value.map((f) => byId[f]).whereType<Photo>().toList()..sort((a, b) => a.takenAt.compareTo(b.takenAt))),
     ].where((s) => s.$2.isNotEmpty).toList();
     DateTime middle(List<Photo> ps) => ps[ps.length ~/ 2].takenAt;
     specs.sort((a, b) => middle(a.$2).compareTo(middle(b.$2)));
@@ -77,7 +101,7 @@ class SampleGraph implements GraphSource {
         if (ps.length > 4 && j.isEven) links.add(GraphLink(ps[j].id, ps[(j + 3) % ps.length].id));
       }
       final named = _names[label];
-      clusters.add(GraphCluster(id: label, label: named ?? label, autoLabel: named == null ? null : label, photoIds: ids, hub: hub, start: ps.first.takenAt, end: ps.last.takenAt));
+      clusters.add(GraphCluster(id: label, label: named ?? label, autoLabel: named == null ? null : label, word: label, icon: _icons[label], photoIds: ids, hub: hub, start: ps.first.takenAt, end: ps.last.takenAt));
     }
 
     for (final (x, y) in _related) {

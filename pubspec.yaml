@@ -71,6 +71,7 @@ flutter:
 
   assets:
     - assets/sample/
+    - assets/fonts/TablerIcons-LICENSE.txt
 
   fonts:
     - family: Geist
@@ -79,6 +80,10 @@ flutter:
     - family: GeistMono
       fonts:
         - asset: assets/fonts/GeistMono.ttf
+    # Tabler's outline icons, for the graph's clusters (tools/make_tabler.py).
+    - family: TablerIcons
+      fonts:
+        - asset: assets/fonts/TablerIcons.ttf
 
   # To add assets to your application, add an assets section, like this:
   # assets:

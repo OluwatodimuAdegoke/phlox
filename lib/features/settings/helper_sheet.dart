@@ -184,7 +184,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
           ),
         ),
         const SizedBox(height: 6),
-        Text("it also rebuilds by itself a few minutes after new photos. the port is the helper's HELPER_PORT, on the same address as immich.", textAlign: TextAlign.center, style: PhloxText.mono(11, color: c.muted)),
+        Text("the port is the helper's HELPER_PORT, on the same address as immich.", textAlign: TextAlign.center, style: PhloxText.mono(11, color: c.muted)),
       ],
     );
   }

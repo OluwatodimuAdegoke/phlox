@@ -66,11 +66,18 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             Log.i(TAG, "skipped: phlox is on screen")
             return Result.success()
         }
+        val handOff = inputData.getBoolean("handOff", false)
         if (!claim("worker")) {
+            // Handed over by Phlox, which is finishing its file: wait for it
+            // (waits grow by 30 s each time: about 15 minutes in all).
+            if (handOff && runAttemptCount < 7) {
+                Log.i(TAG, "hand-off: waiting for phlox to finish its file")
+                return Result.retry()
+            }
             Log.i(TAG, "skipped: a backup is already going")
             return Result.success()
         }
-        Log.i(TAG, "started (${if (newPhotos) "new photos" else "safety check"})")
+        Log.i(TAG, "started (${if (handOff) "handed over by phlox" else if (newPhotos) "new photos" else "safety check"})")
         try {
             try {
                 setForeground(foregroundInfo(note("looking for new photos", null, 0, 0)))

@@ -123,16 +123,19 @@ void main() {
     await tester.pumpAndSettle();
     expect((state.hubOnScreen(sea.id)! - home).distance, lessThan(2));
 
-    final hub = state.hubOnScreen(sea.id)!;
+    // It opens zoomed in on the newest cluster, in view.
+    final newest = g.clusters.last;
+    final hub = state.hubOnScreen(newest.id)!;
+    expect(view.deflate(20).contains(hub), isTrue);
     await tester.tapAt(tester.getTopLeft(graphView) + hub);
     await tester.pumpAndSettle();
     expect(find.text('Open cluster'), findsOneWidget);
-    expect(find.textContaining('${sea.size} photos'), findsOneWidget);
+    expect(find.textContaining('${newest.size} photos'), findsOneWidget);
 
     await tester.tap(find.text('Open cluster'));
     await tester.pumpAndSettle();
-    expect(find.text('the sea'), findsWidgets);
-    expect(find.bySemanticsLabel('photo'), findsNWidgets(sea.size));
+    expect(find.text(newest.label), findsWidgets);
+    expect(find.bySemanticsLabel('photo'), findsNWidgets(newest.size));
     expect(tester.takeException(), isNull);
   });
 }

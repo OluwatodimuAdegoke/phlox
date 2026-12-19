@@ -180,6 +180,25 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
   @override
   Future<String?> get signedInAs async => (await sessions.read())?.email;
 
+  /// How full the server is, and your quota; null when it can't be told.
+  Future<ServerSpace?> space(String address) async {
+    try {
+      final disk = _json(await _authed('GET', address, '/server/storage', timeout: _quick));
+      final me = _json(await _authed('GET', address, '/users/me', timeout: _quick));
+      if (disk is! Map || disk['diskSizeRaw'] is! num || disk['diskUseRaw'] is! num) return null;
+      final quota = me is Map ? me['quotaSizeInBytes'] : null;
+      final quotaUsed = me is Map ? me['quotaUsageInBytes'] : null;
+      return ServerSpace(
+        used: (disk['diskUseRaw'] as num).toInt(),
+        total: (disk['diskSizeRaw'] as num).toInt(),
+        quota: quota is num && quota > 0 ? quota.toInt() : null,
+        quotaUsed: quotaUsed is num ? quotaUsed.toInt() : null,
+      );
+    } on Object {
+      return null;
+    }
+  }
+
   @override
   Future<Map<String, (Verdict, String?)>?> whichToSend(String address, Map<String, String> checksums) async {
     final s = await sessions.read();

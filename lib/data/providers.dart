@@ -38,6 +38,9 @@ typedef PictureStorage = ({Future<int> Function() usage, Future<void> Function()
 final pictureStorageProvider = Provider<PictureStorage?>((ref) => null);
 final pictureUsageProvider = FutureProvider.autoDispose<int?>((ref) async => ref.watch(pictureStorageProvider)?.usage());
 
+/// How full the server is; sample numbers with the sample library.
+final serverSpaceProvider = FutureProvider.autoDispose<ServerSpace?>((ref) async => const ServerSpace(used: 412000000000, total: 931000000000));
+
 /// Where a video plays from: a file on the phone or a stream from the Pi.
 typedef VideoSource = ({Uri uri, Map<String, String> headers, bool isFile});
 
@@ -75,8 +78,11 @@ final helperRunningProvider = FutureProvider.autoDispose<bool?>((ref) async => t
 final forgetAccountProvider = Provider<Future<void> Function()>((ref) => () async {});
 
 final graphProvider = FutureProvider<PhotoGraph>((ref) async {
+  final source = ref.watch(graphSourceProvider);
+  final sub = source.updated.listen((_) => ref.invalidateSelf());
+  ref.onDispose(sub.cancel);
   final photos = await ref.watch(photosProvider.future);
-  return ref.watch(graphSourceProvider).load(photos);
+  return source.load(photos);
 });
 
 /// The backup: progress, queue and folders. Pause, resume and retry

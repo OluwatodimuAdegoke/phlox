@@ -2,6 +2,7 @@ package io.github.oluwatodimuadegoke.phlox
 
 import android.content.Context
 import android.provider.MediaStore
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
@@ -21,6 +22,7 @@ import java.util.concurrent.TimeUnit
 object Schedule {
     private const val PERIODIC = "phlox-backup-periodic"
     private const val NEW_PHOTOS = "phlox-backup-new-photos"
+    private const val HAND_OFF = "phlox-backup-hand-off"
     private const val PREFS = "phlox_schedule"
 
     fun apply(context: Context, everyMinutes: Long, wifiOnly: Boolean, charging: Boolean) {
@@ -60,6 +62,22 @@ object Schedule {
             .setInputData(workDataOf("newPhotos" to true))
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(NEW_PHOTOS, policy, request)
+    }
+
+    /**
+     * Phlox was left with files still waiting: run the worker now. It
+     * waits (tries again after 30 s, 60 s, …) while Phlox finishes the
+     * file it's sending. One at a time: a hand-off already queued or running is kept.
+     */
+    fun handOff(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("on", false)) return
+        val request = OneTimeWorkRequestBuilder<BackupWorker>()
+            .setConstraints(constraints(prefs.getBoolean("wifiOnly", true), prefs.getBoolean("charging", false), newPhotos = false))
+            .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
+            .setInputData(workDataOf("handOff" to true))
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(HAND_OFF, ExistingWorkPolicy.KEEP, request)
     }
 
     private fun constraints(wifiOnly: Boolean, charging: Boolean, newPhotos: Boolean): Constraints {
