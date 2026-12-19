@@ -155,13 +155,12 @@ class SettingsScreen extends ConsumerWidget {
       title: home ? 'home address' : 'away address',
       builder: (context) => _AddressEditor(controller: text, home: home),
     );
-    text.dispose();
+    disposeAfterSheet(text);
     if (saved == null) return;
     ref.read(settingsProvider.notifier).update((s) => home ? s.copyWith(homeAddress: saved) : s.copyWith(awayAddress: saved));
   }
 
   Future<void> _pickGrouping(BuildContext context, WidgetRef ref) async {
-    final c = ThreadColors.of(context);
     final current = ref.read(showThreadProvider);
     final picked = await showThreadSheet<bool>(
       context,
@@ -173,32 +172,7 @@ class SettingsScreen extends ConsumerWidget {
             (false, 'content', 'what\'s in the photos'),
             (true, 'content · time', 'plus the dotted thread in date order'),
           ])
-            Semantics(
-              button: true,
-              selected: on == current,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(on),
-                child: SizedBox(
-                  height: 58,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(name, style: ThreadText.sans(17, color: c.ink)),
-                            Text(note, style: ThreadText.mono(11, color: c.muted)),
-                          ],
-                        ),
-                      ),
-                      if (on == current) Knot(size: 8, color: c.accent),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            SheetOption(text: name, note: note, selected: on == current, onTap: () => Navigator.of(context).pop(on)),
         ],
       ),
     );
@@ -206,7 +180,6 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _pickEvery(BuildContext context, WidgetRef ref) async {
-    final c = ThreadColors.of(context);
     final current = ref.read(settingsProvider).checkEveryMinutes;
     final picked = await showThreadSheet<int>(
       context,
@@ -219,32 +192,7 @@ class SettingsScreen extends ConsumerWidget {
             (60, 'the default · light on the battery'),
             (360, 'lightest · a missed photo can wait a while'),
           ])
-            Semantics(
-              button: true,
-              selected: minutes == current,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(minutes),
-                child: SizedBox(
-                  height: 58,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(everyLabel(minutes), style: ThreadText.sans(17, color: c.ink)),
-                            Text(note, style: ThreadText.mono(11, color: c.muted)),
-                          ],
-                        ),
-                      ),
-                      if (minutes == current) Knot(size: 8, color: c.accent),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+            SheetOption(text: everyLabel(minutes), note: note, selected: minutes == current, onTap: () => Navigator.of(context).pop(minutes)),
         ],
       ),
     );
@@ -255,7 +203,7 @@ class SettingsScreen extends ConsumerWidget {
     final sure = await confirmDanger(
       context,
       title: 'sign out',
-      text: 'Backup stops and this phone forgets its login. Your photos stay on the Pi.',
+      text: 'Backup stops and this phone forgets its login and its copy of your library. Your photos stay on the Pi.',
       button: 'sign out',
     );
     if (!sure || !context.mounted) return;
@@ -263,7 +211,11 @@ class SettingsScreen extends ConsumerWidget {
     final settings = ref.read(settingsProvider.notifier);
     final connection = ref.read(connectionProvider.notifier);
     final address = ref.read(connectionProvider).address;
+    final forget = ref.read(forgetAccountProvider);
     await ref.read(serverSourceProvider).signOut(address);
+    // Nothing of this account stays on the phone.
+    await forget();
+    settings.update((s) => s.copyWith(account: ''));
     ref.invalidate(signedInAsProvider);
     if (!context.mounted) return;
     Navigator.of(context).popUntil((r) => r.isFirst);

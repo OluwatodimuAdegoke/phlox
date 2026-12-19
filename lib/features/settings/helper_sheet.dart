@@ -79,12 +79,14 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
     final n = int.tryParse(_port?.text.trim() ?? '');
     if (n == null || n <= 0 || n >= 65536) return;
     ref.read(settingsProvider.notifier).update((s) => s.copyWith(helperPort: n));
-    _port?.dispose();
+    final old = _port;
     setState(() {
       _port = null;
       _status = null;
       _problem = null;
     });
+    // After this frame: its field is still on screen until then.
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
     ref.invalidate(graphProvider);
     _load();
   }

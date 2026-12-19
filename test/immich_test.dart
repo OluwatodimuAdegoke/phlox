@@ -26,7 +26,7 @@ class FakeImmich {
       '/api/server/ping' => http.Response('{"res":"pong"}', 200),
       '/api/server/version' => http.Response('{"major":3,"minor":4,"patch":2}', 200),
       '/api/auth/login' => (jsonDecode(req.body) as Map)['password'] == password
-          ? http.Response('{"accessToken":"tok-123","userEmail":"me@home.lan"}', 201)
+          ? http.Response('{"accessToken":"tok-123","userEmail":"me@home.lan","userId":"u-1"}', 201)
           : http.Response('{"message":"Incorrect email or password"}', 401),
       '/api/auth/validateToken' => tokenValid && req.headers['authorization'] == 'Bearer tok-123'
           ? http.Response('{"authStatus":true}', 200)
@@ -39,7 +39,7 @@ class FakeImmich {
 
 void main() {
   group('plain http only on private addresses', () {
-    Future<String?> rule(String a) => checkAllowed(Uri.parse(a), lookup: (host) async => switch (host) {
+    Future<String?> rule(String a, {Links? links}) => checkAllowed(Uri.parse(a), links: () async => links, lookup: (host) async => switch (host) {
           'byte.local' => [InternetAddress('10.96.86.194')],
           'example.com' => [InternetAddress('93.184.216.34')],
           _ => throw const SocketException('no such host'),
@@ -56,6 +56,19 @@ void main() {
       ]) {
         expect(await rule(a), isNull, reason: a);
       }
+    });
+
+    test('tailscale needs the vpn on; home addresses need wi-fi', () async {
+      const mobile = (wifi: false, vpn: false), mobileVpn = (wifi: false, vpn: true), wifi = (wifi: true, vpn: false);
+      // Without Tailscale, 100.64/10 on mobile data is the carrier's network.
+      expect(await rule('http://100.101.237.30:2283', links: mobile), contains('tailscale is off'));
+      expect(await rule('http://100.101.237.30:2283', links: wifi), contains('tailscale is off'));
+      expect(await rule('http://100.101.237.30:2283', links: mobileVpn), isNull);
+      expect(await rule('http://10.96.86.194:2283', links: mobile), contains('wi-fi'));
+      expect(await rule('http://byte.local:2283', links: wifi), isNull);
+      expect(await rule('http://10.96.86.194:2283', links: mobileVpn), isNull);
+      expect(await rule('http://127.0.0.1:2283', links: mobile), isNull);
+      expect(await rule('https://photos.example.com', links: mobile), isNull);
     });
 
     test('the public internet needs https', () async {
@@ -92,10 +105,11 @@ void main() {
 
     test('sign in keeps the session, never the password', () async {
       expect(await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'wrong'), 'wrong email or password');
-      expect(await server.hasSession, isFalse);
+      expect(await store.read(), isNull);
       expect(await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right'), isNull);
       final s = (await store.read())!;
       expect(s.token, 'tok-123');
+      expect(await server.account, '10.96.86.194|u-1', reason: 'which account, on which server');
       expect(s.email, 'me@home.lan');
       expect(jsonEncode(s.toJson()), isNot(contains('right')));
       expect(s.toString(), isNot(contains('tok-123')), reason: 'never print the token');
@@ -108,20 +122,20 @@ void main() {
       expect(await server.stillSignedIn('http://10.96.86.194:2283'), isTrue);
       fake.tokenValid = false;
       expect(await server.stillSignedIn('http://10.96.86.194:2283'), isFalse);
-      expect(await server.hasSession, isFalse);
+      expect(await store.read(), isNull);
     });
 
     test('no answer does not sign you out', () async {
       await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right');
       final offline = ImmichServer(sessions: store, client: MockClient((_) async => throw const SocketException('down')));
       expect(await offline.stillSignedIn('http://10.96.86.194:2283'), isNull);
-      expect(await offline.hasSession, isTrue);
+      expect(await store.read(), isNotNull);
     });
 
     test('sign out ends the session on the server too', () async {
       await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right');
       await server.signOut('http://10.96.86.194:2283');
-      expect(await server.hasSession, isFalse);
+      expect(await store.read(), isNull);
       expect(fake.sent.last.url.path, '/api/auth/logout');
       expect(fake.sent.last.headers['authorization'], 'Bearer tok-123');
     });
@@ -228,9 +242,7 @@ class _Answers implements ServerSource {
   @override
   Future<void> signOut(String? address) async {}
   @override
-  Future<bool> get hasSession async => true;
+  Future<String?> get account async => 'test|me';
   @override
   Future<String?> get signedInAs async => null;
-  @override
-  bool? get helperRunning => null;
 }

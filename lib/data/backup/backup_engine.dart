@@ -25,7 +25,7 @@ Future<String> sha1OfFile(String path) => Isolate.run(() async => (await sha1.bi
 
 /// The backup, one pass at a time: find photos in the chosen folders,
 /// fingerprint them, ask the server which it already has, send the rest.
-/// The same code will run in the background (part 2b).
+/// The same code runs in the background (lib/background.dart).
 class BackupEngine {
   BackupEngine({
     required this.db,
@@ -113,6 +113,7 @@ class BackupEngine {
     }
     for (final f in chosen) {
       final files = await media.files(f.id);
+      await db.dropMissing(f.id, {for (final x in files) x.id});
       await db.addNew([
         for (final x in files)
           PhoneAssetsCompanion.insert(
@@ -176,7 +177,8 @@ class BackupEngine {
           continue;
         }
         try {
-          await db.setChecksum(a.id, await hash(path));
+          final checksum = await hash(path);
+          await db.setChecksum(a.id, checksum, sizeBytes: await _length(path));
         } on Object {
           await db.mark(a.id, BackupState.failed, error: "couldn't read the file", tried: true);
         }
@@ -233,6 +235,15 @@ class BackupEngine {
             }
         }
       }
+    }
+  }
+
+  /// The file's size, for the backup screen; null if it can't be read.
+  static Future<int?> _length(String path) async {
+    try {
+      return await File(path).length();
+    } on FileSystemException {
+      return null;
     }
   }
 

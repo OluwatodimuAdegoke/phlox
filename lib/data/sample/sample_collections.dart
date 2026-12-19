@@ -4,8 +4,8 @@ import '../models.dart';
 import '../repositories.dart';
 import 'sample_graph.dart';
 
-/// Phase 1 only: a few albums made from the sample photos, and the
-/// Library's lists. Removed in phase 2.
+/// For tests and previews: a few albums made from the sample photos, and the
+/// Library's lists.
 class SampleCollections implements CollectionsSource {
   static const _albums = [
     ('trails', 'summer trails', 'hills & trails'),
@@ -14,7 +14,7 @@ class SampleCollections implements CollectionsSource {
   ];
 
   @override
-  Future<Collections> load(List<Photo> photos, BackupStatus backup) async {
+  Future<Collections> load(List<Photo> photos, {int waiting = 0}) async {
     final byId = {for (final p in photos) p.id: p};
     List<Photo> newestFirst(Iterable<String> ids) => ids.map((id) => byId[id]).whereType<Photo>().toList()..sort((a, b) => b.takenAt.compareTo(a.takenAt));
     final newest = [...photos]..sort((a, b) => b.takenAt.compareTo(a.takenAt));
@@ -24,7 +24,7 @@ class SampleCollections implements CollectionsSource {
       ],
       videos: const [],
       // The ones still waiting in the sample backup: the newest few.
-      phoneOnly: newest.take(backup.total - backup.done).toList(),
+      phoneOnly: newest.take(waiting).toList(),
       archive: const [],
       trash: newestFirst(['p56.jpg', 'p149.jpg', 'p321.jpg']),
     );
@@ -33,7 +33,7 @@ class SampleCollections implements CollectionsSource {
   @override
   Set<String> initialFavorites() => const {'p166.jpg', 'p198.jpg', 'p225.jpg', 'p269.jpg', 'p295.jpg', 'p356.jpg', 'p131.jpg'};
 
-  // Phase 1: nothing to tell; the app keeps track in memory.
+  // Nothing to tell: the sample keeps track in memory.
   @override
   Future<void> setFavorite(Set<String> ids, bool on) async {}
 

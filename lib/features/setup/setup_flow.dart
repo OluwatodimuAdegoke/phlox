@@ -422,6 +422,8 @@ class _SignInStepState extends ConsumerState<_SignInStep> {
     if (error == null) {
       // The password is only needed once.
       widget.password.clear();
+      await switchAccount(ref.read);
+      if (!mounted) return;
       connection.signedIn();
       ref.invalidate(signedInAsProvider);
     }

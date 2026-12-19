@@ -56,6 +56,7 @@ android {
             signingConfig = if (keystorePropertiesFile.exists()) {
                 signingConfigs.getByName("release")
             } else {
+                logger.warn("android/key.properties not found: this release build is signed with the DEBUG key. Don't share it; see the README to set up a release key.")
                 signingConfigs.getByName("debug")
             }
         }

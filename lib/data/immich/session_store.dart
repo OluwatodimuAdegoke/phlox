@@ -5,20 +5,29 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// The Immich login session: the token the server handed back at sign-in.
 /// The password is never kept.
 class Session {
-  const Session({required this.token, required this.email});
+  const Session({required this.token, required this.email, this.userId = '', this.server = ''});
 
   final String token;
   final String email;
 
-  Map<String, Object?> toJson() => {'token': token, 'email': email};
+  /// The Immich account's id: tells one account from another.
+  final String userId;
+
+  /// The server signed in to (its home address, as typed).
+  final String server;
+
+  /// Which account's photos these are: the same id on the same server.
+  String get account => userId.isEmpty ? '' : '$server|$userId';
+
+  Map<String, Object?> toJson() => {'token': token, 'email': email, 'userId': userId, 'server': server};
 
   static Session? fromJson(String? text) {
     if (text == null) return null;
     try {
       final j = jsonDecode(text) as Map<String, Object?>;
-      final token = j['token'], email = j['email'];
+      final token = j['token'], email = j['email'], user = j['userId'], server = j['server'];
       if (token is! String || token.isEmpty) return null;
-      return Session(token: token, email: email is String ? email : '');
+      return Session(token: token, email: email is String ? email : '', userId: user is String ? user : '', server: server is String ? server : '');
     } on Object {
       return null;
     }

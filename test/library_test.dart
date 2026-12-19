@@ -18,6 +18,7 @@ import 'package:thread/data/repositories.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:thread/data/providers.dart';
 import 'package:thread/data/sample/sample_library.dart';
+import 'package:thread/data/connection.dart';
 import 'package:thread/data/settings/settings.dart';
 
 const _a = '11111111-1111-4111-8111-111111111111';
@@ -103,8 +104,6 @@ class FakeLibrary implements LibraryServer {
   @override
   Future<void> original(String address, String id, File to) => to.writeAsString('original of $id');
 
-  @override
-  Future<String> myId(String address) async => 'me';
 }
 
 SyncLine line(String type, Map<String, Object?> data, String ack) => (type: type, data: data, ack: ack);
@@ -189,7 +188,7 @@ void main() {
 
     final server = FakeLibrary(const []);
     final collections = LiveCollections(db: db, library: library, server: server, address: () async => 'x');
-    final c = await collections.load(photos, const BackupStatus(done: 0, total: 0, network: 'wi-fi', running: false));
+    final c = await collections.load(photos);
     expect(c.trash.map((p) => p.id), [_b]);
     expect(c.phoneOnly.map((p) => p.id).toSet(), {'1', '5'});
 
@@ -263,7 +262,7 @@ void main() {
     expect(photos.map((p) => p.id), [_a], reason: "others' photos stay out of your timeline");
     final dir = await Directory.systemTemp.createTemp('originals');
     final collections = LiveCollections(db: db, library: library, server: server, address: () async => 'x', downloads: () async => dir);
-    final c = await collections.load(photos, const BackupStatus(done: 0, total: 0, network: 'wi-fi', running: false));
+    final c = await collections.load(photos);
     expect(c.albums.single.photos.map((p) => p.id), [_b], reason: 'but show in the shared album');
 
     final file = await collections.originalFile(photos.single);
@@ -291,4 +290,70 @@ void main() {
     expect((await search.search('', austin, photos)).map((p) => p.id), ['p3', 'p1']);
     expect(await search.search('', const SearchFilters(), photos), isEmpty);
   });
+
+  PhoneAssetsCompanion row(String id, BackupState state, {String folder = 'cam'}) => PhoneAssetsCompanion.insert(
+        id: id,
+        folderId: folder,
+        name: '$id.jpg',
+        createdAt: DateTime(2026, 12, 5),
+        modifiedAt: DateTime(2026, 12, 5),
+        state: state,
+        checksum: const Value('ab'),
+      );
+
+  test('another account: the library copy is forgotten and every photo is checked again', () async {
+    await LibrarySync(db: db, server: FakeLibrary([line('AssetV2', asset(_a), 'a1')]), findServer: () async => 'x').run();
+    await db.addNew([row('1', BackupState.uploaded), row('2', BackupState.onServer), row('3', BackupState.skipped), row('4', BackupState.waiting)]);
+    await db.mark('1', BackupState.uploaded, remoteId: _a);
+    await db.forgetAccount();
+    expect(await db.allRemote(), isEmpty);
+    final states = {for (final p in await (db.select(db.phoneAssets)).get()) p.id: (p.state, p.remoteId, p.checksum)};
+    expect(states, {
+      '1': (BackupState.waiting, null, 'ab'),
+      '2': (BackupState.waiting, null, 'ab'),
+      '3': (BackupState.skipped, null, 'ab'),
+      '4': (BackupState.waiting, null, 'ab'),
+    });
+  });
+
+  test('switching account forgets only when the account changes', () async {
+    var forgot = 0;
+    var account = 'pi|u-1';
+    final container = ProviderContainer(overrides: [
+      storeProvider.overrideWithValue(MemoryStore()),
+      serverSourceProvider.overrideWithValue(_Accounts(() => account)),
+      forgetAccountProvider.overrideWithValue(() async => forgot++),
+    ]);
+    addTearDown(container.dispose);
+    Future<void> signIn() => switchAccount(container.read);
+    await signIn();
+    expect((forgot, container.read(settingsProvider).account), (0, 'pi|u-1'), reason: 'first sign-in: nothing to forget');
+    await signIn();
+    expect(forgot, 0, reason: 'same account again');
+    account = 'pi|u-2';
+    await signIn();
+    expect((forgot, container.read(settingsProvider).account), (1, 'pi|u-2'));
+  });
+
+  test('photos deleted on the phone leave; backed-up ones stay', () async {
+    await db.addNew([row('1', BackupState.waiting), row('2', BackupState.failed), row('3', BackupState.uploaded), row('4', BackupState.waiting, folder: 'other')]);
+    await db.dropMissing('cam', {'2'});
+    expect({for (final p in await db.select(db.phoneAssets).get()) p.id}, {'2', '3', '4'});
+  });
+
+  test('a new empty album shows', () async {
+    final library = LiveLibrary(db: db, pictures: PictureCache(server: FakeLibrary(const []), findServer: () async => 'x', dir: () async => throw UnimplementedError()), media: SampleMedia());
+    final collections = LiveCollections(db: db, library: library, server: FakeLibrary(const []), address: () async => 'x');
+    await collections.createAlbum('dogs', const {});
+    final c = await collections.load(await library.loadAll());
+    expect(c.albums.map((a) => (a.name, a.photos.length)), [('dogs', 0)]);
+  });
+}
+
+/// A server whose signed-in account can change.
+class _Accounts extends SampleServer {
+  _Accounts(this.now);
+  final String Function() now;
+  @override
+  Future<String?> get account async => now();
 }

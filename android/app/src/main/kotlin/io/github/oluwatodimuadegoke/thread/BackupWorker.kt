@@ -34,7 +34,22 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private const val TAG = "ThreadBackup"
 
         @Volatile var appVisible = false
-        @Volatile var running = false
+
+        // One backup at a time: the app's ("app") or this worker's
+        // ("worker"). Both claim it before a pass and release it after.
+        private val lock = Any()
+        private var holder: String? = null
+
+        fun claim(who: String): Boolean = synchronized(lock) {
+            if (holder == null || holder == who) {
+                holder = who
+                true
+            } else false
+        }
+
+        fun release(who: String) = synchronized(lock) { if (holder == who) holder = null }
+
+        val running: Boolean get() = synchronized(lock) { holder == "worker" }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -45,12 +60,15 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         // Thread on a lit screen backs up by itself; behind the lock screen
         // it may be held back, so the worker goes ahead then.
         val screenOn = (applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager).isInteractive
-        if ((appVisible && screenOn) || running) {
-            Log.i(TAG, "skipped: ${if (running) "already running" else "thread is on screen"}")
+        if (appVisible && screenOn) {
+            Log.i(TAG, "skipped: thread is on screen")
+            return Result.success()
+        }
+        if (!claim("worker")) {
+            Log.i(TAG, "skipped: a backup is already going")
             return Result.success()
         }
         Log.i(TAG, "started (${if (newPhotos) "new photos" else "safety check"})")
-        running = true
         try {
             try {
                 setForeground(foregroundInfo(note("looking for new photos", null, 0, 0)))
@@ -62,7 +80,10 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             Log.i(TAG, "finished: ${when (ok) { true -> "ok"; false -> "with an error"; null -> "out of time" }}")
             return Result.success()
         } finally {
-            running = false
+            release("worker")
+            // A progress notification posted without the foreground service
+            // would otherwise stay.
+            (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTE_ID)
         }
     }
 

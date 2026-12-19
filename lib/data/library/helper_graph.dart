@@ -98,6 +98,22 @@ class HelperGraph implements GraphSource {
     if (r.statusCode >= 300) throw GraphProblem('the graph helper said ${r.statusCode}');
   }
 
+  /// Asks for a rebuild and waits until it's done (usually under a second;
+  /// the first after a helper update can take ~15 s, so up to 90 s).
+  Future<void> rebuildAndWait({Duration every = const Duration(seconds: 2), int tries = 45}) async {
+    await rebuild();
+    for (var i = 0; i < tries; i++) {
+      await Future<void>.delayed(every);
+      if (!(await status()).building) return;
+    }
+  }
+
+  /// Drops the graph kept on the phone (signing out, another account).
+  Future<void> forget() async {
+    final f = await cacheFile();
+    if (await f.exists()) await f.delete();
+  }
+
   @override
   Future<void> rename(GraphCluster cluster, String name) async {
     final (uri, headers) = await _authed('/api/clusters/name');
@@ -131,7 +147,8 @@ class HelperGraph implements GraphSource {
     }
     final doc = fresh ?? cached;
     if (doc == null) throw const GraphProblem("can't reach the graph helper");
-    if (fresh != null && fresh != cached) await file.writeAsString(jsonEncode(fresh));
+    // Saved only when it's a new version.
+    if (fresh != null && fresh['version'] != cached?['version']) await file.writeAsString(jsonEncode(fresh));
     return fromJson(doc, photos);
   }
 

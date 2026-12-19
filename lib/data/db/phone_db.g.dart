@@ -2770,6 +2770,10 @@ abstract class _$PhoneDb extends GeneratedDatabase {
   late final $RemoteExifsTable remoteExifs = $RemoteExifsTable(this);
   late final $RemoteAlbumsTable remoteAlbums = $RemoteAlbumsTable(this);
   late final $AlbumItemsTable albumItems = $AlbumItemsTable(this);
+  late final Index remoteChecksum = Index(
+    'remote_checksum',
+    'CREATE INDEX remote_checksum ON remote_assets (checksum)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2780,6 +2784,7 @@ abstract class _$PhoneDb extends GeneratedDatabase {
     remoteExifs,
     remoteAlbums,
     albumItems,
+    remoteChecksum,
   ];
 }
 

@@ -4,9 +4,9 @@ import 'dart:ui';
 import '../graph_models.dart';
 import '../models.dart';
 
-/// Phase 1 only: a hand-made graph of the sample photos, grouped by what's
+/// For tests and previews: a hand-made graph of the sample photos, grouped by what's
 /// in them (looked at by eye, standing in for CLIP). Links stand in for
-/// "these two photos are similar". Removed in phase 2.
+/// "these two photos are similar".
 class SampleGraph implements GraphSource {
   static const groups = {
     'desk': ['p0.jpg', 'p8.jpg', 'p48.jpg', 'p24.jpg', 'p252.jpg', 'p373.jpg'],

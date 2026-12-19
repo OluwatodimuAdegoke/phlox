@@ -33,7 +33,7 @@ Future<String?> askClusterName(BuildContext context, GraphCluster cluster) async
       );
     },
   );
-  text.dispose();
+  disposeAfterSheet(text);
   if (name == null) return null;
   // Saving an unchanged name does nothing.
   if (name.isNotEmpty && name == cluster.label) return null;

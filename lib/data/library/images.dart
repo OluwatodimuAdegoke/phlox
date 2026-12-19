@@ -30,9 +30,12 @@ class PictureCache {
   int? _bytes;
   bool _trimming = false;
 
+  File _file(Directory folder, String id, ImageSize size) => File('${folder.path}/${id}_${size.name}');
+
   Future<Uint8List?> load(String id, ImageSize size) async {
+    if (!isServerId(id)) return null;
     final folder = await dir();
-    final file = File('${folder.path}/${id}_${size.name}');
+    final file = _file(folder, id, size);
     if (await file.exists()) {
       try {
         return await file.readAsBytes();
@@ -47,8 +50,12 @@ class PictureCache {
       final bytes = await server.image(address, id, size);
       if (bytes == null) return null;
       final data = Uint8List.fromList(bytes);
-      await file.writeAsBytes(data, flush: false);
-      _bytes = (_bytes ?? await _size(folder)) + data.length;
+      // Written next to it, then renamed: if Thread is stopped halfway, no
+      // cut-off picture is kept.
+      final part = File('${file.path}.part');
+      await part.writeAsBytes(data, flush: true);
+      await part.rename(file.path);
+      _bytes = (_bytes ?? await folderSize(folder)) + data.length;
       if (_bytes! > maxBytes) unawaited(_trim(folder));
       return data;
     } finally {
@@ -74,45 +81,26 @@ class PictureCache {
     }
   }
 
-  static Future<int> _size(Directory d) async {
-    var n = 0;
-    await for (final f in d.list()) {
-      if (f is File) n += await f.length();
-    }
-    return n;
-  }
-
   /// Drops the oldest fetched until under 80% of the limit.
   Future<void> _trim(Directory d) async {
     if (_trimming) return;
     _trimming = true;
     try {
-      final files = <(File, DateTime, int)>[];
-      await for (final f in d.list()) {
-        if (f is File) {
-          final st = await f.stat();
-          files.add((f, st.modified, st.size));
-        }
-      }
-      files.sort((a, b) => a.$2.compareTo(b.$2));
-      var total = files.fold<int>(0, (n, f) => n + f.$3);
-      for (final (f, _, size) in files) {
-        if (total <= maxBytes * 0.8) break;
-        try {
-          await f.delete();
-          total -= size;
-        } on FileSystemException {
-          // In use; next time.
-        }
-      }
-      _bytes = total;
+      _bytes = await trimFolder(d, maxBytes: (maxBytes * 0.8).round());
     } finally {
       _trimming = false;
     }
   }
 
+  /// Drops one picture (it didn't decode), so it's fetched again.
+  Future<void> forget(String id, ImageSize size) async {
+    if (!isServerId(id)) return;
+    final f = _file(await dir(), id, size);
+    if (await f.exists()) await f.delete();
+  }
+
   /// Everything kept, in bytes.
-  Future<int> usage() async => _bytes = await _size(await dir());
+  Future<int> usage() async => _bytes = await folderSize(await dir());
 
   Future<void> clear() async {
     final d = await dir();
@@ -125,6 +113,49 @@ class PictureCache {
     }
     _bytes = 0;
   }
+}
+
+final _uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', caseSensitive: false);
+
+/// Whether [id] is a server photo's id (a UUID). Phone photos have
+/// Android's numbers. Only these ever become file names.
+bool isServerId(String id) => _uuid.hasMatch(id);
+
+/// Bytes of the files in [d] (0 when it doesn't exist).
+Future<int> folderSize(Directory d) async {
+  if (!await d.exists()) return 0;
+  var n = 0;
+  await for (final f in d.list()) {
+    if (f is File) n += await f.length();
+  }
+  return n;
+}
+
+/// Deletes files older than [maxAge], then the oldest until the folder is
+/// under [maxBytes]. Files in use are left for next time. Returns what's
+/// left, in bytes.
+Future<int> trimFolder(Directory d, {required int maxBytes, Duration? maxAge}) async {
+  if (!await d.exists()) return 0;
+  final files = <(File, DateTime, int)>[];
+  await for (final f in d.list()) {
+    if (f is File) {
+      final st = await f.stat();
+      files.add((f, st.modified, st.size));
+    }
+  }
+  files.sort((a, b) => a.$2.compareTo(b.$2));
+  var total = files.fold<int>(0, (n, f) => n + f.$3);
+  final tooOld = maxAge == null ? null : DateTime.now().subtract(maxAge);
+  for (final (f, modified, size) in files) {
+    if (total <= maxBytes && (tooOld == null || modified.isAfter(tooOld))) break;
+    try {
+      await f.delete();
+      total -= size;
+    } on FileSystemException {
+      // In use; next time.
+    }
+  }
+  return total;
 }
 
 /// A picture from the Pi, through [PictureCache].
@@ -149,7 +180,12 @@ class ServerImage extends ImageProvider<ServerImage> {
   Future<ui.Codec> _codec(ImageDecoderCallback decode) async {
     final bytes = await cache.load(id, size);
     if (bytes == null || bytes.isEmpty) throw StateError('no picture');
-    return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+    try {
+      return await decode(await ui.ImmutableBuffer.fromUint8List(bytes));
+    } on Object {
+      await cache.forget(id, size);
+      rethrow;
+    }
   }
 
   // The same picture whichever address it came from.

@@ -28,13 +28,7 @@ final libraryServerProvider = Provider<LibraryServer>((ref) => throw Unimplement
 /// Pictures fetched from the Pi, set up in main.dart.
 final pictureCacheProvider = Provider<PictureCache>((ref) => throw UnimplementedError('set in main.dart'));
 
-Future<String?> _address(Ref ref) async {
-  final c = ref.read(connectionProvider);
-  if (c.connected) return c.address;
-  return (await ref.read(connectionProvider.notifier).look()).address;
-}
-
-bool _isServerId(String id) => id.contains('-');
+Future<String?> _address(Ref ref) => ref.read(connectionProvider.notifier).address();
 
 /// Keeps the phone's copy of the library up to date while Thread is open:
 /// when it opens, when the Pi comes back, when Thread comes to the front,
@@ -161,7 +155,8 @@ class LiveLibrary implements PhotoLibrary {
     ];
   }
 
-  Map<String, RemoteExif> get exifs => _exifs ?? const {};
+  /// Camera details by photo: kept from the last [loadAll], or read now.
+  Future<Map<String, RemoteExif>> exifs() async => _exifs ?? (await _remote()).$2;
 }
 
 /// Albums, archive, trash and favorites from the database; changes go to
@@ -180,10 +175,12 @@ class LiveCollections implements CollectionsSource {
   /// Where downloaded originals go (the app's cache).
   final Future<Directory> Function() downloads;
 
+  static const originalsLimit = 1000 * 1000 * 1000;
+
   @override
-  Future<Collections> load(List<Photo> photos, BackupStatus backup) async {
+  Future<Collections> load(List<Photo> photos, {int waiting = 0}) async {
     final assets = await db.allRemote();
-    final exifs = library.exifs;
+    final exifs = await library.exifs();
     final byId = {for (final p in photos) p.id: p};
     // Others' photos in albums shared with you appear only in those albums.
     for (final a in assets) {
@@ -196,9 +193,8 @@ class LiveCollections implements CollectionsSource {
     }
     List<Photo> newest(Iterable<Photo> ps) => ps.toList()..sort((a, b) => b.takenAt.compareTo(a.takenAt));
     final albums = [
-      for (final a in await db.allAlbums())
-        if (items[a.id] case final ps?)
-          Album(id: a.id, name: a.name.toLowerCase(), photos: _coverFirst(newest(ps), a.coverId)),
+      // Empty ones too: a new album has nothing in it yet.
+      for (final a in await db.allAlbums()) Album(id: a.id, name: a.name.toLowerCase(), photos: _coverFirst(newest(items[a.id] ?? const []), a.coverId)),
     ];
     return Collections(
       albums: albums,
@@ -232,7 +228,7 @@ class LiveCollections implements CollectionsSource {
 
   @override
   Future<void> setFavorite(Set<String> ids, bool on) async {
-    final mine = ids.where(_isServerId).toSet();
+    final mine = ids.where(isServerId).toSet();
     if (mine.isEmpty) return;
     await server.setFavorite(await _at(), mine, on);
     await db.setFavorite(mine, on);
@@ -252,7 +248,7 @@ class LiveCollections implements CollectionsSource {
 
   @override
   Future<void> trash(Set<String> ids) async {
-    final mine = ids.where(_isServerId).toSet();
+    final mine = ids.where(isServerId).toSet();
     if (mine.isEmpty) return;
     await server.trash(await _at(), mine);
     await db.setTrashed(mine, DateTime.now());
@@ -260,7 +256,7 @@ class LiveCollections implements CollectionsSource {
 
   @override
   Future<void> addToAlbum(String albumId, Set<String> ids) async {
-    final mine = ids.where(_isServerId).toSet();
+    final mine = ids.where(isServerId).toSet();
     if (mine.isEmpty) return;
     await server.addToAlbum(await _at(), albumId, mine);
     await db.putAlbumItems([for (final id in mine) AlbumItemsCompanion.insert(albumId: albumId, assetId: id)]);
@@ -268,7 +264,7 @@ class LiveCollections implements CollectionsSource {
 
   @override
   Future<String> createAlbum(String name, Set<String> ids) async {
-    final mine = ids.where(_isServerId).toSet();
+    final mine = ids.where(isServerId).toSet();
     final id = await server.createAlbum(await _at(), name, mine);
     await db.putAlbums([RemoteAlbumsCompanion.insert(id: id, name: name, coverId: Value(mine.firstOrNull), updatedAt: Value(DateTime.now()))]);
     if (mine.isNotEmpty) await db.putAlbumItems([for (final a in mine) AlbumItemsCompanion.insert(albumId: id, assetId: a)]);
@@ -281,12 +277,15 @@ class LiveCollections implements CollectionsSource {
       final path = await media.pathOf(photo.id);
       return path == null ? null : File(path);
     }
-    final row = await db.remoteById(photo.id);
+    final row = isServerId(photo.id) ? await db.remoteById(photo.id) : null;
     if (row == null) return null;
     final dir = await downloads();
     final safe = row.name.replaceAll(RegExp(r'[^\w.\- ]'), '_');
     final file = File('${dir.path}/${photo.id}_$safe');
     if (await file.exists() && await file.length() > 0) return file;
+    // Kept only for a day, and at most 1 GB: long enough for the app it
+    // was shared to to read it.
+    await trimFolder(dir, maxBytes: originalsLimit, maxAge: const Duration(days: 1));
     await server.original(await _at(), photo.id, file);
     return file;
   }
@@ -342,6 +341,9 @@ class LiveSearch implements SearchSource {
   }
 }
 
+/// Originals downloaded to share or save, in the app's cache.
+Future<Directory> originalsFolder() async => Directory('${(await getApplicationCacheDirectory()).path}/originals').create(recursive: true);
+
 /// The live library's providers, for main.dart.
 List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer server, required PictureCache pictures, required PhoneMedia media, required HelperGraph Function(Future<String?> Function() address, int Function() port) graph}) {
   final library = LiveLibrary(db: db, pictures: pictures, media: media);
@@ -350,9 +352,24 @@ List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer
     graphSourceProvider.overrideWith((ref) => ref.watch(helperGraphProvider)!),
     helperRunningProvider.overrideWith((ref) => ref.watch(helperGraphProvider)!.running()),
     liveLibraryProvider.overrideWithValue(true),
+    forgetAccountProvider.overrideWith((ref) => () async {
+          await db.forgetAccount();
+          await pictures.clear();
+          await (await originalsFolder()).delete(recursive: true);
+          await ref.read(helperGraphProvider)?.forget();
+          ref.invalidate(graphProvider);
+        }),
     libraryServerProvider.overrideWithValue(server),
     pictureCacheProvider.overrideWithValue(pictures),
-    pictureStorageProvider.overrideWithValue((usage: pictures.usage, clear: pictures.clear, limit: pictures.maxBytes)),
+    // Pictures and downloaded originals together.
+    pictureStorageProvider.overrideWithValue((
+      usage: () async => await pictures.usage() + await folderSize(await originalsFolder()),
+      clear: () async {
+        await pictures.clear();
+        await (await originalsFolder()).delete(recursive: true);
+      },
+      limit: pictures.maxBytes + LiveCollections.originalsLimit,
+    )),
     photoLibraryProvider.overrideWithValue(library),
     libraryVersionProvider.overrideWith((ref) => libraryChanges(db)),
     collectionsSourceProvider.overrideWith((ref) => LiveCollections(
@@ -360,7 +377,7 @@ List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer
           library: library,
           server: server,
           address: () => _address(ref),
-          downloads: () async => Directory('${(await getApplicationCacheDirectory()).path}/originals').create(recursive: true),
+          downloads: originalsFolder,
         )),
     searchSourceProvider.overrideWith((ref) => LiveSearch(server: server, address: () => _address(ref))),
     videoSourceProvider.overrideWith((ref) => (video) async {

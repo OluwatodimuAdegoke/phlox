@@ -8,11 +8,11 @@ import 'package:flutter/widgets.dart';
 import '../models.dart';
 import '../repositories.dart';
 
-/// Phase 1 only: a fake library made from the stock photos in assets/sample
+/// For tests and previews: a fake library made from the stock photos in assets/sample
 /// (free photos from Unsplash via picsum.photos; credits in manifest.json).
 ///
 /// Photos are spread over the last five months with made-up times, so the
-/// grid has several month sections. Removed in phase 2.
+/// grid has several month sections.
 class SampleLibrary implements PhotoLibrary {
   SampleLibrary({DateTime? now}) : _now = now ?? DateTime.now();
 
@@ -57,7 +57,7 @@ class SampleLibrary implements PhotoLibrary {
   }
 }
 
-/// Phase 1 only: a backup that looks like it's partway through.
+/// For tests and previews: a backup that looks like it's partway through.
 class SampleBackup implements BackupSource {
   SampleBackup({this.uploading});
 
@@ -82,7 +82,7 @@ class SampleBackup implements BackupSource {
       );
 }
 
-/// Phase 1 only: a phone that says yes to everything it's asked.
+/// For tests and previews: a phone that says yes to everything it's asked.
 class SampleMedia implements PhoneMedia {
   var photos = MediaAccess.no;
   var notifications = false;
@@ -127,7 +127,7 @@ class SampleMedia implements PhoneMedia {
   Future<List<String>> delete(List<String> ids) async => const [];
 }
 
-/// Phase 1 only: a server that answers like the Pi does.
+/// For tests and previews: a server that answers like the Pi does.
 class SampleServer implements ServerSource {
   var _signedIn = true;
   String? _email = 'you@example.com';
@@ -168,11 +168,9 @@ class SampleServer implements ServerSource {
   }
 
   @override
-  Future<bool> get hasSession async => _signedIn;
+  Future<String?> get account async => _signedIn ? 'sample|$_email' : null;
 
   @override
   Future<String?> get signedInAs async => _signedIn ? _email : null;
 
-  @override
-  bool? get helperRunning => true;
 }

@@ -100,15 +100,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
       builder: (context) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final (id, text, color) in options)
-            Semantics(
-              button: true,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => Navigator.of(context).pop(id),
-                child: SizedBox(height: 52, child: Align(alignment: Alignment.centerLeft, child: Text(text, style: ThreadText.sans(17, color: color ?? c.ink)))),
-              ),
-            ),
+          for (final (id, text, color) in options) SheetOption(text: text, color: color, onTap: () => Navigator.of(context).pop(id)),
         ],
       ),
     );
@@ -153,7 +145,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
           showNote(context, 'moved to trash · restore it from library › trash');
           nav.pop();
         } on Object {
-          if (mounted) showNote(context, "couldn't move it to trash. is the pi reachable?");
+          if (mounted) showFailed(context, 'move it to trash');
         }
       case 'delete':
         final nav = Navigator.of(context);

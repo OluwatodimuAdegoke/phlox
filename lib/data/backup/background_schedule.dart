@@ -9,8 +9,10 @@ abstract interface class BackgroundSchedule {
   /// otherwise.
   Future<void> apply(AppSettings s);
 
-  /// Whether a background backup is running right now.
-  Future<bool> runningInBackground();
+  /// Takes the one-backup-at-a-time lock for the screens' backup; false
+  /// while the background backup has it. Give it back with [release].
+  Future<bool> claim();
+  Future<void> release();
 
   /// Whether the phone is charging.
   Future<bool> charging();
@@ -21,7 +23,9 @@ class NoSchedule implements BackgroundSchedule {
   @override
   Future<void> apply(AppSettings s) async {}
   @override
-  Future<bool> runningInBackground() async => false;
+  Future<bool> claim() async => true;
+  @override
+  Future<void> release() async {}
   @override
   Future<bool> charging() async => true;
 }
@@ -40,7 +44,10 @@ class AndroidSchedule implements BackgroundSchedule {
   }
 
   @override
-  Future<bool> runningInBackground() async => await _channel.invokeMethod<bool>('backgroundRunning') ?? false;
+  Future<bool> claim() async => await _channel.invokeMethod<bool>('claim') ?? true;
+
+  @override
+  Future<void> release() => _channel.invokeMethod('release');
 
   @override
   Future<bool> charging() async => await _channel.invokeMethod<bool>('charging') ?? false;

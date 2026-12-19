@@ -84,16 +84,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     if (_refreshing.value) return;
     _refreshing.value = true;
     try {
-      final helper = ref.read(helperGraphProvider);
-      if (helper != null) {
-        await helper.rebuild();
-        // Usually under a second; the first build after an update can take ~15 s.
-        for (var i = 0; i < 45; i++) {
-          await Future<void>.delayed(const Duration(seconds: 2));
-          if (!mounted) return;
-          if (!(await helper.status()).building) break;
-        }
-      }
+      await ref.read(helperGraphProvider)?.rebuildAndWait();
       if (!mounted) return;
       ref.invalidate(graphProvider);
       await ref.read(graphProvider.future);
@@ -547,32 +538,14 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
                   Positioned(
                     top: 4,
                     left: 8,
-                    child: Semantics(
-                      button: true,
-                      label: 'refresh the graph',
-                      excludeSemantics: true,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _refreshing,
+                      builder: (context, busy, _) => _RoundButton(
+                        label: 'refresh the graph',
                         onTap: _refresh,
-                        child: SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: Center(
-                            child: Container(
-                              width: 34,
-                              height: 34,
-                              decoration: BoxDecoration(color: GraphColors.card, shape: BoxShape.circle, border: Border.all(color: GraphColors.cardEdge)),
-                              child: ValueListenableBuilder<bool>(
-                                valueListenable: _refreshing,
-                                builder: (context, busy, _) => Center(
-                                  child: busy
-                                      ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.6, color: GraphColors.hub))
-                                      : const ThreadIcon(ThreadIconKind.refresh, size: 18, color: GraphColors.hub),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
+                        child: busy
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.6, color: GraphColors.hub))
+                            : const ThreadIcon(ThreadIconKind.refresh, size: 18, color: GraphColors.hub),
                       ),
                     ),
                   ),
@@ -587,26 +560,10 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
                         child: AnimatedOpacity(
                           opacity: away ? 1 : 0,
                           duration: const Duration(milliseconds: 180),
-                          child: Semantics(
-                            button: true,
+                          child: _RoundButton(
                             label: 'center the graph',
-                            excludeSemantics: true,
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: _recenter,
-                              child: SizedBox(
-                                width: 44,
-                                height: 44,
-                                child: Center(
-                                  child: Container(
-                                    width: 34,
-                                    height: 34,
-                                    decoration: BoxDecoration(color: GraphColors.card, shape: BoxShape.circle, border: Border.all(color: GraphColors.cardEdge)),
-                                    child: const Center(child: ThreadIcon(ThreadIconKind.center, size: 18, color: GraphColors.hub)),
-                                  ),
-                                ),
-                              ),
-                            ),
+                            onTap: _recenter,
+                            child: const ThreadIcon(ThreadIconKind.center, size: 18, color: GraphColors.hub),
                           ),
                         ),
                       ),
@@ -645,6 +602,38 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       },
     );
   }
+}
+
+/// A small round button over the graph (refresh, center).
+class _RoundButton extends StatelessWidget {
+  const _RoundButton({required this.label, required this.onTap, required this.child});
+
+  final String label;
+  final VoidCallback onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: label,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(color: GraphColors.card, shape: BoxShape.circle, border: Border.all(color: GraphColors.cardEdge)),
+                child: Center(child: child),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class _ClusterCard extends StatelessWidget {

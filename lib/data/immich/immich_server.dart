@@ -29,21 +29,50 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
 
   Uri _api(String address, String path) => Uri.parse('${normalizeAddress(address)}/api$path');
 
-  /// Sends one request. Redirects are not followed: one could carry the
-  /// session to an address the private-address rule never saw.
-  Future<http.Response> _send(String method, Uri uri, {String? token, Object? json, Map<String, String> extra = const {}, Duration timeout = _quick}) async {
+  /// Headers every request carries.
+  static Map<String, String> _headers({String? token, String accept = 'application/json'}) => {
+        'accept': accept,
+        'user-agent': 'Thread (Android)',
+        if (token != null) 'authorization': 'Bearer $token',
+      };
+
+  /// A request to [uri], after the private-address rule. Every request is
+  /// made here, so none can skip the rule. Redirects are not followed: one
+  /// could carry the session to an address the rule never saw.
+  Future<http.Request> _request(String method, Uri uri, {String? token, Object? json, String accept = 'application/json', Map<String, String> extra = const {}}) async {
+    final refused = await allowed(uri);
+    if (refused != null) throw NotAllowed(refused);
     final req = http.Request(method, uri)
       ..followRedirects = false
-      ..headers['accept'] = 'application/json'
-      ..headers['user-agent'] = 'Thread (Android)';
-    req.headers.addAll(extra);
-    if (token != null) req.headers['authorization'] = 'Bearer $token';
+      ..headers.addAll(_headers(token: token, accept: accept))
+      ..headers.addAll(extra);
     if (json != null) {
       req.headers['content-type'] = 'application/json';
       req.body = jsonEncode(json);
     }
+    return req;
+  }
+
+  /// Sends one request and reads the whole answer.
+  Future<http.Response> _send(String method, Uri uri, {String? token, Object? json, Map<String, String> extra = const {}, Duration timeout = _quick}) async {
+    final req = await _request(method, uri, token: token, json: json, extra: extra);
     final streamed = await _client.send(req).timeout(timeout);
     return http.Response.fromStream(streamed).timeout(timeout);
+  }
+
+  /// Sends one request and hands back the answer as it arrives.
+  Future<http.StreamedResponse> _open(String method, Uri uri, {Object? json, String accept = 'application/json'}) async {
+    final req = await _request(method, uri, token: await _token(), json: json, accept: accept);
+    final r = await _client.send(req).timeout(_slow);
+    if (r.statusCode == 401) {
+      await r.stream.drain<void>();
+      throw const SignedOutException();
+    }
+    if (r.statusCode != 200) {
+      await r.stream.drain<void>();
+      throw StateError('server said ${r.statusCode}');
+    }
+    return r;
   }
 
   static Object? _json(http.Response r) {
@@ -95,7 +124,12 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
       if (r.statusCode == 200 || r.statusCode == 201) {
         final token = body is Map ? body['accessToken'] : null;
         if (token is! String || token.isEmpty) return 'the server answered oddly; try again';
-        await sessions.write(Session(token: token, email: body is Map && body['userEmail'] is String ? body['userEmail'] as String : email));
+        await sessions.write(Session(
+          token: token,
+          email: body is Map && body['userEmail'] is String ? body['userEmail'] as String : email,
+          userId: body is Map && body['userId'] is String ? body['userId'] as String : '',
+          server: _api(address, '').host,
+        ));
         return null;
       }
       if (r.statusCode == 401) return 'wrong email or password';
@@ -139,21 +173,19 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
   }
 
   @override
-  Future<bool> get hasSession async => await sessions.read() != null;
+  Future<String?> get account async {
+    final a = (await sessions.read())?.account;
+    return a == null || a.isEmpty ? null : a;
+  }
 
   @override
   Future<String?> get signedInAs async => (await sessions.read())?.email;
-
-  // The graph helper on the Pi comes in step 10.
-  @override
-  bool? get helperRunning => null;
 
   @override
   Future<Map<String, (Verdict, String?)>?> whichToSend(String address, Map<String, String> checksums) async {
     final s = await sessions.read();
     if (s == null) return null;
     final uri = _api(address, '/assets/bulk-upload-check');
-    if (await allowed(uri) != null) throw StateError('address not allowed');
     final r = await _send(
       'POST',
       uri,
@@ -194,20 +226,26 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
       return const NotSent("can't read the file on the phone", giveUp: true);
     }
     var sent = 0;
+    var moved = DateTime.now();
     final counted = file.openRead().map((chunk) {
       sent += chunk.length;
+      moved = DateTime.now();
       progress(length == 0 ? 1 : sent / length);
       return chunk;
     });
-    final req = http.MultipartRequest('POST', uri)
+    // No overall limit, so a big video on a slow link can take as long as
+    // it needs. It gives up only when nothing has moved for a while: 3
+    // minutes while sending, 10 once sent (Immich may still be reading it).
+    final stalled = Completer<void>();
+    final watch = Timer.periodic(const Duration(seconds: 15), (_) {
+      final quiet = DateTime.now().difference(moved);
+      if (quiet > (sent >= length ? const Duration(minutes: 10) : const Duration(minutes: 3)) && !stalled.isCompleted) stalled.complete();
+    });
+    final req = http.AbortableMultipartRequest('POST', uri, abortTrigger: stalled.future)
       ..followRedirects = false
-      ..headers.addAll({
-        'accept': 'application/json',
-        'user-agent': 'Thread (Android)',
-        'authorization': 'Bearer ${s.token}',
-        // Lets the server spot a duplicate before reading the whole file.
-        'x-immich-checksum': item.checksum,
-      })
+      ..headers.addAll(_headers(token: s.token))
+      // Lets the server spot a duplicate before reading the whole file.
+      ..headers['x-immich-checksum'] = item.checksum
       ..fields.addAll({
         'fileCreatedAt': item.createdAt.toUtc().toIso8601String(),
         'fileModifiedAt': item.modifiedAt.toUtc().toIso8601String(),
@@ -216,8 +254,7 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
       })
       ..files.add(http.MultipartFile('assetData', counted, length, filename: item.name));
     try {
-      // Big videos take a while; give up only when nothing moves for long.
-      final streamed = await _client.send(req).timeout(const Duration(minutes: 30));
+      final streamed = await _client.send(req);
       final r = await http.Response.fromStream(streamed).timeout(_slow);
       final body = _json(r);
       final id = body is Map ? body['id'] : null;
@@ -226,25 +263,28 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
       if (r.statusCode == 413) return const NotSent('too big for the server', giveUp: true);
       if (r.statusCode == 400) return const NotSent('the server refused this file', giveUp: true);
       return NotSent('the server said ${r.statusCode}');
+    } on http.RequestAbortedException {
+      return const NotSent('the server stopped answering');
     } on TimeoutException {
       return const NotSent('the server stopped answering');
     } on Object {
       return const NotSent('lost the connection');
+    } finally {
+      watch.cancel();
     }
   }
 
   // ── The library ──
 
-  Future<String> _token(Uri uri) async {
+  Future<String> _token() async {
     final s = await sessions.read();
     if (s == null) throw const SignedOutException();
-    if (await allowed(uri) != null) throw StateError('address not allowed');
     return s.token;
   }
 
   Future<http.Response> _authed(String method, String address, String path, {Object? json, Duration timeout = _slow}) async {
     final uri = _api(address, path);
-    final r = await _send(method, uri, token: await _token(uri), json: json, timeout: timeout);
+    final r = await _send(method, uri, token: await _token(), json: json, timeout: timeout);
     if (r.statusCode == 401) throw const SignedOutException();
     if (r.statusCode >= 300) throw StateError('server said ${r.statusCode}');
     return r;
@@ -252,20 +292,7 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
 
   @override
   Future<void> syncStream(String address, List<String> types, Future<void> Function(List<SyncLine> lines) onBatch, {bool reset = false}) async {
-    final uri = _api(address, '/sync/stream');
-    final req = http.Request('POST', uri)
-      ..followRedirects = false
-      ..headers['accept'] = 'application/jsonlines+json'
-      ..headers['content-type'] = 'application/json'
-      ..headers['user-agent'] = 'Thread (Android)'
-      ..headers['authorization'] = 'Bearer ${await _token(uri)}'
-      ..body = jsonEncode({'types': types, if (reset) 'reset': true});
-    final r = await _client.send(req).timeout(_slow);
-    if (r.statusCode == 401) throw const SignedOutException();
-    if (r.statusCode != 200) {
-      await r.stream.drain<void>();
-      throw StateError('server said ${r.statusCode}');
-    }
+    final r = await _open('POST', _api(address, '/sync/stream'), json: {'types': types, if (reset) 'reset': true}, accept: 'application/jsonlines+json');
     var rest = '';
     var lines = <SyncLine>[];
     SyncLine? parse(String l) {
@@ -306,7 +333,7 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
   @override
   Future<List<int>?> image(String address, String id, ImageSize size) async {
     final uri = _api(address, '/assets/$id/thumbnail').replace(queryParameters: {'size': size.name});
-    final r = await _send('GET', uri, token: await _token(uri), extra: const {'accept': 'image/*'}, timeout: _slow);
+    final r = await _send('GET', uri, token: await _token(), extra: const {'accept': 'image/*'}, timeout: _slow);
     if (r.statusCode == 401) throw const SignedOutException();
     if (r.statusCode == 404) return null;
     if (r.statusCode != 200) throw StateError('server said ${r.statusCode}');
@@ -316,7 +343,9 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
   @override
   Future<(Uri, Map<String, String>)> video(String address, String id) async {
     final uri = _api(address, '/assets/$id/video/playback');
-    return (uri, {'authorization': 'Bearer ${await _token(uri)}', 'user-agent': 'Thread (Android)'});
+    final refused = await allowed(uri);
+    if (refused != null) throw NotAllowed(refused);
+    return (uri, _headers(token: await _token(), accept: '*/*'));
   }
 
   @override
@@ -352,31 +381,18 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
 
   @override
   Future<void> original(String address, String id, File to) async {
-    final uri = _api(address, '/assets/$id/original');
-    final req = http.Request('GET', uri)
-      ..followRedirects = false
-      ..headers['authorization'] = 'Bearer ${await _token(uri)}'
-      ..headers['user-agent'] = 'Thread (Android)';
-    final r = await _client.send(req).timeout(_slow);
-    if (r.statusCode == 401) throw const SignedOutException();
-    if (r.statusCode != 200) {
-      await r.stream.drain<void>();
-      throw StateError('server said ${r.statusCode}');
-    }
-    final sink = to.openWrite();
+    final r = await _open('GET', _api(address, '/assets/$id/original'), accept: '*/*');
+    // Written next to it, then renamed: a cut-off download never looks done.
+    final part = File('${to.path}.part');
+    final sink = part.openWrite();
     try {
       await r.stream.timeout(const Duration(minutes: 2)).pipe(sink);
+      await part.rename(to.path);
     } on Object {
       await sink.close();
-      if (await to.exists()) await to.delete();
+      if (await part.exists()) await part.delete();
       rethrow;
     }
   }
 
-  @override
-  Future<String> myId(String address) async {
-    final j = _json(await _authed('GET', address, '/users/me'));
-    if (j is Map && j['id'] is String) return j['id'] as String;
-    throw StateError('no user id');
-  }
 }

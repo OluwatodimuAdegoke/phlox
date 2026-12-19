@@ -2,8 +2,8 @@ import '../models.dart';
 import '../repositories.dart';
 import 'sample_graph.dart';
 
-/// Phase 1 only: matches words in the description against the sample
-/// groups, standing in for Immich's smart search. Removed in phase 2.
+/// For tests and previews: matches words in the description against the sample
+/// groups, standing in for Immich's smart search.
 class SampleSearch implements SearchSource {
   SampleSearch({this.now});
 

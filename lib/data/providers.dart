@@ -12,7 +12,7 @@ import 'sample/sample_graph.dart';
 import 'sample/sample_library.dart';
 import 'sample/sample_search.dart';
 
-/// Swap these two for the real sources in phase 2. Screens only ever read
+/// The sources: samples here, the real ones set in main.dart. Screens only ever read
 /// the providers below them.
 final photoLibraryProvider = Provider<PhotoLibrary>((ref) => SampleLibrary());
 final backupSourceProvider = Provider<BackupSource>((ref) => SampleBackup());
@@ -65,8 +65,14 @@ final monthsProvider = FutureProvider<List<MonthGroup>>((ref) async {
 /// library.
 final helperGraphProvider = Provider<HelperGraph?>((ref) => null);
 
-/// Whether the graph helper on the Pi answers; null while there is none.
-final helperRunningProvider = FutureProvider.autoDispose<bool?>((ref) async => ref.watch(serverSourceProvider).helperRunning);
+/// Whether the graph helper on the Pi answers; null while there is none
+/// (the sample library pretends it runs).
+final helperRunningProvider = FutureProvider.autoDispose<bool?>((ref) async => true);
+
+/// Forgets everything kept on the phone about an account: the copy of its
+/// library, pictures, downloads, the graph, and which photos it has (so a
+/// new account backs them up again). Nothing with the sample library.
+final forgetAccountProvider = Provider<Future<void> Function()>((ref) => () async {});
 
 final graphProvider = FutureProvider<PhotoGraph>((ref) async {
   final photos = await ref.watch(photosProvider.future);
@@ -74,7 +80,7 @@ final graphProvider = FutureProvider<PhotoGraph>((ref) async {
 });
 
 /// The backup: progress, queue and folders. Pause, resume and retry
-/// only change it in memory in phase 1; phase 2 tells the uploader.
+/// only change it in memory here; the real one (LiveBackupNotifier) tells the engine.
 class BackupNotifier extends Notifier<BackupStatus> {
   @override
   BackupStatus build() {
@@ -114,11 +120,13 @@ final backupStatusProvider = NotifierProvider<BackupNotifier, BackupStatus>(Back
 /// Albums and the Library's lists.
 final collectionsProvider = FutureProvider<Collections>((ref) async {
   final photos = await ref.watch(photosProvider.future);
-  return ref.watch(collectionsSourceProvider).load(photos, ref.watch(backupStatusProvider));
+  // Only the count waiting, not the whole backup status: that changes with
+  // every percent uploaded, and the lists would reload each time.
+  return ref.watch(collectionsSourceProvider).load(photos, waiting: ref.watch(backupStatusProvider.select((b) => b.total - b.done)));
 });
 
-/// Favorite photo ids. Phase 1 keeps them in memory; phase 2 reads and
-/// writes Immich's favorite flag.
+/// Favorite photo ids: Immich's favorite flag, changed at once on screen
+/// and put back if the server refuses.
 class FavoritesNotifier extends Notifier<Set<String>> {
   @override
   Set<String> build() => ref.watch(collectionsProvider).value?.favorites ?? ref.watch(collectionsSourceProvider).initialFavorites();

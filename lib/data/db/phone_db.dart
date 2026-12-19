@@ -22,8 +22,8 @@ enum BackupState {
 }
 
 /// Every photo and video in the folders being backed up, and where each
-/// stands. The phone side of the backup; the copy of the server's library
-/// comes in step 9.
+/// stands. The phone side of the backup; the server's library is copied
+/// into the tables below.
 class PhoneAssets extends Table {
   /// Android's id for it (MediaStore).
   TextColumn get id => text()();
@@ -49,6 +49,8 @@ class PhoneAssets extends Table {
 
 /// The server's library, copied from Immich's sync stream: what the grid,
 /// viewer and library show. Text only; pictures are fetched when shown.
+/// Indexed by checksum: phone photos are matched to it on every reload.
+@TableIndex(name: 'remote_checksum', columns: {#checksum})
 class RemoteAssets extends Table {
   TextColumn get id => text()();
 
@@ -123,10 +125,8 @@ class PhoneDb extends _$PhoneDb {
   PhoneDb.open() : super(driftDatabase(name: 'thread'));
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
-  // The screens and the background backup can both have it open: wait for
-  // the other instead of failing with "database is locked".
   @override
   MigrationStrategy get migration => MigrationStrategy(
       onUpgrade: (m, from, to) async {
@@ -137,7 +137,10 @@ class PhoneDb extends _$PhoneDb {
           await m.createTable(albumItems);
         }
         if (from == 2) await m.addColumn(remoteAssets, remoteAssets.mine);
+        if (from < 4) await m.createIndex(remoteChecksum);
       },
+      // The screens and the background backup can both have it open: wait
+      // for the other instead of failing with "database is locked".
       beforeOpen: (_) async {
         await customStatement('PRAGMA busy_timeout = 5000');
         await customStatement('PRAGMA journal_mode = WAL');
@@ -158,7 +161,8 @@ class PhoneDb extends _$PhoneDb {
         ..limit(limit))
       .get();
 
-  Future<void> setChecksum(String id, String checksum) => (update(phoneAssets)..where((a) => a.id.equals(id))).write(PhoneAssetsCompanion(checksum: Value(checksum)));
+  Future<void> setChecksum(String id, String checksum, {int? sizeBytes}) =>
+      (update(phoneAssets)..where((a) => a.id.equals(id))).write(PhoneAssetsCompanion(checksum: Value(checksum), sizeBytes: Value(sizeBytes)));
 
   /// [giveUp]: no more automatic tries (retry still works).
   Future<void> mark(String id, BackupState state, {String? remoteId, String? error, bool tried = false, bool giveUp = false}) async {
@@ -204,6 +208,20 @@ class PhoneDb extends _$PhoneDb {
   /// Failed ones get a fresh start.
   Future<void> retryFailed() => (update(phoneAssets)..where((a) => a.state.equalsValue(BackupState.failed))).write(const PhoneAssetsCompanion(state: Value(BackupState.waiting), tries: Value(0), error: Value(null)));
 
+  /// Photos in a folder that weren't found there any more (deleted on the
+  /// phone) and aren't on the server: dropped, so they leave the grid.
+  Future<void> dropMissing(String folderId, Set<String> seen) async {
+    final rows = await (selectOnly(phoneAssets)
+          ..addColumns([phoneAssets.id])
+          ..where(phoneAssets.folderId.equals(folderId) & phoneAssets.state.isInValues([BackupState.waiting, BackupState.failed, BackupState.skipped])))
+        .map((r) => r.read(phoneAssets.id)!)
+        .get();
+    final gone = [for (final id in rows) if (!seen.contains(id)) id];
+    for (var i = 0; i < gone.length; i += 500) {
+      await dropPhone(gone.sublist(i, i + 500 > gone.length ? gone.length : i + 500));
+    }
+  }
+
   /// Photos in folders no longer backed up, and not sent yet, are dropped
   /// (they're added again if the folder is switched back on).
   Future<void> dropFolders(Set<String> keep) =>
@@ -211,8 +229,8 @@ class PhoneDb extends _$PhoneDb {
 
   /// Counts for the backup screen, kept up to date.
   Stream<BackupCounts> watchCounts() {
-    final today = DateTime.now();
-    final midnight = DateTime(today.year, today.month, today.day);
+    // "Today" is worked out by SQLite on each read (last midnight, local
+    // time), so it's right after midnight too.
     return customSelect(
       '''SELECT
            SUM(state IN (1, 2)) AS done,
@@ -220,10 +238,9 @@ class PhoneDb extends _$PhoneDb {
            SUM(state = 0 AND is_video = 0) AS next_photos,
            SUM(state = 0 AND is_video = 1) AS next_videos,
            SUM(state = 3) AS failed,
-           SUM(state IN (1, 2) AND done_at >= ?) AS today,
+           SUM(state IN (1, 2) AND done_at >= CAST(strftime('%s', 'now', 'localtime', 'start of day', 'utc') AS INTEGER)) AS today,
            MAX(done_at) AS last
          FROM phone_assets''',
-      variables: [Variable(midnight)],
       readsFrom: {phoneAssets},
     ).watchSingle().map((r) => BackupCounts(
           done: r.read<int?>('done') ?? 0,
@@ -236,9 +253,14 @@ class PhoneDb extends _$PhoneDb {
         ));
   }
 
-  /// The most recent failure reason, for the backup screen.
+  /// A failure reason, for the backup screen: the newest photo's.
   Future<String?> lastError() async =>
-      (await (select(phoneAssets)..where((a) => a.state.equalsValue(BackupState.failed) & a.error.isNotNull())..limit(1)).getSingleOrNull())?.error;
+      (await (select(phoneAssets)
+                ..where((a) => a.state.equalsValue(BackupState.failed) & a.error.isNotNull())
+                ..orderBy([(a) => OrderingTerm.desc(a.createdAt)])
+                ..limit(1))
+              .getSingleOrNull())
+          ?.error;
 
   // ── The server's library ──
 
@@ -267,6 +289,15 @@ class PhoneDb extends _$PhoneDb {
         for (final (album, asset) in pairs) {
           b.deleteWhere(albumItems, (a) => a.albumId.equals(album) & a.assetId.equals(asset));
         }
+      });
+
+  /// Another account (or none): forget the library copy, and which phone
+  /// photos are on the server, so they're checked again with the new one.
+  /// Fingerprints stay: the files haven't changed.
+  Future<void> forgetAccount() => transaction(() async {
+        await forgetRemote();
+        await (update(phoneAssets)..where((a) => a.state.isInValues([BackupState.uploaded, BackupState.onServer, BackupState.failed])))
+            .write(const PhoneAssetsCompanion(state: Value(BackupState.waiting), remoteId: Value(null), error: Value(null), tries: Value(0), doneAt: Value(null)));
       });
 
   /// The server told us to start over.

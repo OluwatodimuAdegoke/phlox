@@ -38,11 +38,7 @@ Future<void> main() async {
   // Pictures come from whichever address works now (home or away).
   final pictures = PictureCache(
     server: server,
-    findServer: () async {
-      final c = container.read(connectionProvider);
-      if (c.connected) return c.address;
-      return (await container.read(connectionProvider.notifier).look()).address;
-    },
+    findServer: () => container.read(connectionProvider.notifier).address(),
     dir: () async => Directory(
       '${(await getApplicationCacheDirectory()).path}/pictures',
     ).create(recursive: true),
@@ -80,6 +76,12 @@ Future<void> main() async {
       ),
     ],
   );
+  // The background backup may have saved a setting while Thread was
+  // away: read them again on return, before anything writes over them.
+  AppLifecycleListener(onResume: () async {
+    await prefs.reload();
+    container.invalidate(settingsProvider);
+  });
   runApp(
     UncontrolledProviderScope(container: container, child: const ThreadApp()),
   );

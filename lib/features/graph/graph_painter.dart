@@ -223,6 +223,15 @@ class GraphPainter extends CustomPainter {
   static final _labels = <(String, int), (TextPainter, TextPainter)>{};
 
   static (TextPainter, TextPainter) _label(String text, Color color) {
+    // Names change (renames, new photos): start over now and then, so the
+    // cache doesn't grow for good.
+    if (_labels.length > 400) {
+      for (final (a, b) in _labels.values) {
+        a.dispose();
+        b.dispose();
+      }
+      _labels.clear();
+    }
     return _labels.putIfAbsent((text, color.toARGB32()), () {
       final style = ThreadText.mono(11, color: color);
       final tp = TextPainter(text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr)..layout();

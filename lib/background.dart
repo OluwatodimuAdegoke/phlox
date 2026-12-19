@@ -42,7 +42,12 @@ Future<void> backgroundBackup() async {
         media: await DevicePhoneMedia.forBackground(),
         server: server,
         settings: () => container.read(settingsProvider),
-        updateSettings: (change) => container.read(settingsProvider.notifier).update(change),
+        // Read fresh first, so a change made on the screens meanwhile isn't
+        // written over with this run's older copy.
+        updateSettings: (change) => prefs.reload().then((_) {
+          container.invalidate(settingsProvider);
+          container.read(settingsProvider.notifier).update(change);
+        }),
         findServer: () async => (await container.read(connectionProvider.notifier).look()).address,
         network: () async => networkFrom(await Connectivity().checkConnectivity()),
       )

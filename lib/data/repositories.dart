@@ -3,22 +3,23 @@ import 'dart:typed_data';
 
 import 'models.dart';
 
-/// Where photos come from. Phase 1: [SampleLibrary]. Phase 2: Immich plus
-/// the phone database.
+/// Where photos come from: [LiveLibrary] (the server's library copied to
+/// the phone database, plus phone photos not backed up yet).
 abstract interface class PhotoLibrary {
   Future<List<Photo>> loadAll();
 }
 
-/// Where the backup status comes from. Phase 1: a fixed sample.
-/// Phase 2: the Kotlin uploader.
+/// Where the backup status comes from: [SampleBackup] in tests and
+/// previews (the real backup is LiveBackupNotifier).
 abstract interface class BackupSource {
   BackupStatus current();
 }
 
-/// Albums and the Library's lists. Phase 1: [SampleCollections].
-/// Phase 2: Immich albums, trash and archive, plus the phone database.
+/// Albums and the Library's lists: Immich's albums, trash and archive,
+/// plus the phone database ([LiveCollections]; [SampleCollections] in tests).
 abstract interface class CollectionsSource {
-  Future<Collections> load(List<Photo> photos, BackupStatus backup);
+  /// [waiting]: photos not backed up yet (only the sample needs it).
+  Future<Collections> load(List<Photo> photos, {int waiting = 0});
 
   /// Photo ids marked favorite when the app starts.
   Set<String> initialFavorites();
@@ -52,13 +53,13 @@ abstract interface class CollectionsSource {
 }
 
 /// Smart search: photos that match a description, closest first.
-/// Phase 1: [SampleSearch] (keywords). Phase 2: Immich's smart search.
+/// Immich's smart search ([LiveSearch]; [SampleSearch] in tests).
 abstract interface class SearchSource {
   Future<List<Photo>> search(String query, SearchFilters filters, List<Photo> photos);
 }
 
-/// Talks to the Immich server about the connection itself. Phase 1:
-/// [SampleServer]. Phase 2: [ImmichServer].
+/// Talks to the Immich server about the connection itself: [ImmichServer]
+/// ([SampleServer] in tests and previews).
 abstract interface class ServerSource {
   /// Tries an address: is Immich there, which version, how fast.
   Future<ServerCheck> check(String address);
@@ -74,17 +75,15 @@ abstract interface class ServerSource {
   /// Forgets the session, and ends it on the server when [address] answers.
   Future<void> signOut(String? address);
 
-  Future<bool> get hasSession;
+  /// Which account is signed in (server and user id), or null.
+  Future<String?> get account;
 
   /// The email of the account signed in, if any.
   Future<String?> get signedInAs;
-
-  /// Whether the graph helper on the Pi answers; null while there is none.
-  bool? get helperRunning;
 }
 
-/// The phone itself: permissions and the folders photos live in. Phase 1:
-/// [SampleMedia]. Phase 2: [DevicePhoneMedia].
+/// The phone itself: permissions and the folders photos live in:
+/// [DevicePhoneMedia] ([SampleMedia] in tests and previews).
 abstract interface class PhoneMedia {
   Future<MediaAccess> photoAccess();
 
@@ -176,7 +175,7 @@ final class SignedOut extends UploadResult {
   const SignedOut();
 }
 
-/// Sending photos to the server. Phase 2: [ImmichServer].
+/// Sending photos to the server: [ImmichServer].
 abstract interface class UploadServer {
   /// What the server says for each id's fingerprint. Throws when it can't
   /// be asked (no answer); a null result means the session ended.
@@ -191,6 +190,14 @@ abstract interface class UploadServer {
 typedef SyncLine = ({String type, Map<String, Object?> data, String ack});
 
 /// The session ended on the server: sign in again.
+/// The address isn't allowed for plain http right now (see net_rules.dart).
+class NotAllowed implements Exception {
+  const NotAllowed(this.reason);
+  final String reason;
+  @override
+  String toString() => 'NotAllowed($reason)';
+}
+
 class SignedOutException implements Exception {
   const SignedOutException();
 }
@@ -229,8 +236,6 @@ abstract interface class LibraryServer {
   /// Downloads the original file into [to].
   Future<void> original(String address, String id, File to);
 
-  /// Your own user id on the server.
-  Future<String> myId(String address);
 
   /// Immich's smart search: ids, best first.
   Future<List<String>> smartSearch(String address, String query, {bool videos = false});

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
 import 'models.dart';
 import 'providers.dart';
@@ -72,6 +73,9 @@ class ConnectionNotifier extends Notifier<Connection> {
     return state = Connection(place: place, address: address, check: check, sessionEnded: ended);
   }
 
+  /// The address that works now: the one in use, or a fresh look.
+  Future<String?> address() async => state.connected ? state.address : (await look()).address;
+
   /// After signing in again.
   void signedIn() => state = state.copyWith(sessionEnded: false);
 
@@ -80,3 +84,17 @@ class ConnectionNotifier extends Notifier<Connection> {
 }
 
 final connectionProvider = NotifierProvider<ConnectionNotifier, Connection>(ConnectionNotifier.new);
+
+/// After signing in: when it's a different account (or server) from the
+/// one the phone's records are about, they're forgotten first, so another
+/// account's photos never show as yours and every photo is checked again.
+Future<void> switchAccount(Reader read) async {
+  final now = await read(serverSourceProvider).account ?? '';
+  final before = read(settingsProvider).account;
+  if (now == before) return;
+  if (before.isNotEmpty) await read(forgetAccountProvider)();
+  read(settingsProvider.notifier).update((s) => s.copyWith(account: now));
+}
+
+/// `ref.read` (or a container's), to pass along.
+typedef Reader = T Function<T>(ProviderListenable<T> provider);

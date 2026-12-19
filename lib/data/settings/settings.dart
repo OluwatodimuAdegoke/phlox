@@ -57,6 +57,7 @@ class AppSettings {
     this.backupPaused = false,
     this.checkEveryMinutes = 60,
     this.helperPort = 2290,
+    this.account = '',
     this.photosView = 'graph',
     this.showTimeThread = true,
   });
@@ -91,6 +92,10 @@ class AppSettings {
   /// The graph helper's port, on the same host as Immich.
   final int helperPort;
 
+  /// Whose photos the phone's records are about (server and user id);
+  /// empty before the first sign-in. A different account clears them.
+  final String account;
+
   bool backsUp(BackupFolder f) => foldersOn?.contains(f.id) ?? f.camera;
 
   /// The choice after switching [f] on or off, out of [all] folders.
@@ -117,6 +122,7 @@ class AppSettings {
     bool? backupPaused,
     int? checkEveryMinutes,
     int? helperPort,
+    String? account,
     String? photosView,
     bool? showTimeThread,
   }) {
@@ -133,6 +139,7 @@ class AppSettings {
       backupPaused: backupPaused ?? this.backupPaused,
       checkEveryMinutes: checkEveryMinutes ?? this.checkEveryMinutes,
       helperPort: helperPort ?? this.helperPort,
+      account: account ?? this.account,
       photosView: photosView ?? this.photosView,
       showTimeThread: showTimeThread ?? this.showTimeThread,
     );
@@ -151,6 +158,7 @@ class AppSettings {
         'backupPaused': backupPaused,
         'checkEvery': checkEveryMinutes,
         'helperPort': helperPort,
+        'account': account,
         'photosView': photosView,
         'showTimeThread': showTimeThread,
       };
@@ -174,6 +182,7 @@ class AppSettings {
       // 'checkEveryMinutes' only ever held the old default, so it's ignored.
       checkEveryMinutes: j['checkEvery'] is int && (j['checkEvery'] as int) >= 15 ? j['checkEvery'] as int : d.checkEveryMinutes,
       helperPort: j['helperPort'] is int && (j['helperPort'] as int) > 0 && (j['helperPort'] as int) < 65536 ? j['helperPort'] as int : d.helperPort,
+      account: get('account', d.account),
       photosView: get('photosView', d.photosView),
       showTimeThread: get('showTimeThread', d.showTimeThread),
     );

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/theme/thread_colors.dart';
-import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/providers.dart';
 
@@ -22,7 +21,7 @@ Future<String?> askAlbumName(BuildContext context) async {
       ],
     ),
   );
-  text.dispose();
+  disposeAfterSheet(text);
   final t = name?.trim();
   return t == null || t.isEmpty ? null : t;
 }
@@ -35,7 +34,7 @@ Future<void> createAlbum(BuildContext context, WidgetRef ref, {Set<String> photo
     await ref.read(collectionsSourceProvider).createAlbum(name, photoIds);
     if (context.mounted) showNote(context, 'made $name');
   } on Object {
-    if (context.mounted) showNote(context, "couldn't make the album. is the pi reachable?");
+    if (context.mounted) showFailed(context, 'make the album');
   }
 }
 
@@ -51,8 +50,8 @@ Future<void> addToAlbum(BuildContext context, WidgetRef ref, Set<String> photoId
       child: ListView(
         shrinkWrap: true,
         children: [
-          _Row(text: '+ new album', color: c.accent, onTap: () => Navigator.of(context).pop('')),
-          for (final a in albums) _Row(text: a.name, note: '${a.photos.length}', color: c.ink, onTap: () => Navigator.of(context).pop(a.id)),
+          SheetOption(text: '+ new album', color: c.accent, onTap: () => Navigator.of(context).pop('')),
+          for (final a in albums) SheetOption(text: a.name, count: '${a.photos.length}', onTap: () => Navigator.of(context).pop(a.id)),
         ],
       ),
     ),
@@ -64,34 +63,6 @@ Future<void> addToAlbum(BuildContext context, WidgetRef ref, Set<String> photoId
     await ref.read(collectionsSourceProvider).addToAlbum(picked, photoIds);
     if (context.mounted) showNote(context, 'added to $name');
   } on Object {
-    if (context.mounted) showNote(context, "couldn't add it. is the pi reachable?");
-  }
-}
-
-class _Row extends StatelessWidget {
-  const _Row({required this.text, required this.color, required this.onTap, this.note});
-
-  final String text;
-  final String? note;
-  final Color color;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = ThreadColors.of(context);
-    return Semantics(
-      button: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: SizedBox(
-          height: 52,
-          child: Row(children: [
-            Expanded(child: Text(text, style: ThreadText.sans(17, color: color))),
-            if (note != null) Text(note!, style: ThreadText.mono(12, color: c.muted)),
-          ]),
-        ),
-      ),
-    );
+    if (context.mounted) showFailed(context, 'add it');
   }
 }

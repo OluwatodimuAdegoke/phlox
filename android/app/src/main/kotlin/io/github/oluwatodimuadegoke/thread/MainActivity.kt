@@ -27,10 +27,20 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "charging" -> result.success(isCharging())
-                "backgroundRunning" -> result.success(BackupWorker.running)
+                "claim" -> result.success(BackupWorker.claim("app"))
+                "release" -> {
+                    BackupWorker.release("app")
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        // The screens are gone: a pass of theirs can't be running.
+        BackupWorker.release("app")
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun isCharging(): Boolean {
@@ -39,8 +49,8 @@ class MainActivity : FlutterActivity() {
         return status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
     }
 
-    // While Thread is on screen it backs up by itself; the background
-    // worker steps aside so the two don't send the same photos.
+    // While Thread is on screen it backs up by itself, so the worker isn't
+    // even started then (the shared claim covers the rest).
     override fun onResume() {
         super.onResume()
         BackupWorker.appVisible = true

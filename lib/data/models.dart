@@ -2,9 +2,9 @@ import 'package:flutter/painting.dart';
 
 /// One photo in the library.
 ///
-/// In phase 1 [image] points at a bundled sample photo. In phase 2 it will
-/// come from Immich (a thumbnail URL with the API key), and nothing that
-/// shows photos needs to change.
+/// [image] is a thumbnail: from the Pi (through the picture cache), from
+/// the phone for photos not backed up yet, or a bundled sample photo in
+/// tests and previews. Screens don't need to know which.
 class Photo {
   const Photo({
     required this.id,

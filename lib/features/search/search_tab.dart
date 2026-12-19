@@ -234,25 +234,13 @@ class _SearchTabState extends ConsumerState<SearchTab> {
               Text(title, style: ThreadText.mono(11, color: c.muted)),
               const SizedBox(height: 6),
               for (final o in options)
-                Semantics(
-                  button: true,
+                SheetOption(
+                  text: label(o),
                   selected: o == current,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      onPick(o);
-                      Navigator.of(context).pop();
-                    },
-                    child: SizedBox(
-                      height: 48,
-                      child: Row(
-                        children: [
-                          Expanded(child: Text(label(o), style: ThreadText.sans(17, color: c.ink))),
-                          if (o == current) Knot(size: 8, color: c.accent),
-                        ],
-                      ),
-                    ),
-                  ),
+                  onTap: () {
+                    onPick(o);
+                    Navigator.of(context).pop();
+                  },
                 ),
             ],
           ),

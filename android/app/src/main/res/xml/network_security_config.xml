@@ -3,8 +3,9 @@
   Immich on the Pi only serves plain http (decided 2026-12-18). Android
   can't limit http to address ranges here, so it is allowed in general and
   Thread's own code refuses plain http to anything outside the home network
-  and Tailscale (lib/data/immich/net_rules.dart). The Kotlin uploader must
-  apply the same rule. Only the phone's built-in certificates are trusted.
+  and Tailscale (lib/data/immich/net_rules.dart). Every request, uploads
+  included, is made in Dart and goes through that rule. Only the phone's
+  built-in certificates are trusted.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">

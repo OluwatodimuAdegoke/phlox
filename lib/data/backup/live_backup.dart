@@ -27,7 +27,7 @@ Network networkFrom(List<ConnectivityResult> r) => r.contains(ConnectivityResult
 
 /// The real backup, while Thread is open: runs the engine when it opens,
 /// when the network or the server comes back, when backup settings
-/// change, and every 10 minutes. (Part 2b adds the background.)
+/// change, and every 10 minutes. With Thread closed, BackupWorker runs it.
 class LiveBackupNotifier extends BackupNotifier {
   late BackupEngine _engine;
   var _counts = const BackupCounts();
@@ -48,11 +48,7 @@ class LiveBackupNotifier extends BackupNotifier {
       server: ref.read(uploadServerProvider),
       settings: () => ref.read(settingsProvider),
       updateSettings: (change) => ref.read(settingsProvider.notifier).update(change),
-      findServer: () async {
-        final c = ref.read(connectionProvider);
-        if (c.connected) return c.address;
-        return (await ref.read(connectionProvider.notifier).look()).address;
-      },
+      findServer: () => ref.read(connectionProvider.notifier).address(),
       network: () async {
         final n = networkFrom(await Connectivity().checkConnectivity());
         _net = switch (n) { Network.wifi => 'wi-fi', Network.mobile => 'mobile data', Network.none => 'no connection' };
@@ -80,7 +76,7 @@ class LiveBackupNotifier extends BackupNotifier {
         _photo = null;
         media.thumbnail(now.asset.id).then((bytes) {
           if (bytes == null || _photoFor != now.asset.id || !ref.mounted) return;
-          _photo = Photo(id: now.asset.id, image: MemoryImage(bytes), width: 1, height: 1, takenAt: now.asset.createdAt);
+          _photo = Photo(id: now.asset.id, image: MemoryImage(bytes), width: 1, height: 1, takenAt: now.asset.createdAt, sizeBytes: now.asset.sizeBytes);
           _emit();
         });
         _shownProgress = 0;
@@ -119,15 +115,31 @@ class LiveBackupNotifier extends BackupNotifier {
     return _status();
   }
 
+  /// Whether this side holds the one-backup-at-a-time lock.
+  var _claimed = false;
+
   void _kick() async {
     if (!ref.mounted) return;
+    // Already going: the engine runs another pass after this one.
+    if (_claimed) return unawaited(_engine.run().catchError((Object _) {}));
+    final schedule = ref.read(backgroundScheduleProvider);
+    // Set before asking, so a second kick meanwhile waits on this one.
+    _claimed = true;
     // A background backup that's already going finishes on its own.
-    if (await ref.read(backgroundScheduleProvider).runningInBackground()) {
+    if (!await schedule.claim()) {
+      _claimed = false;
       // ignore: avoid_print
       print('ThreadBackup app: background run going, skipped');
       return;
     }
-    if (ref.mounted) _engine.run().catchError((Object _) {});
+    try {
+      if (ref.mounted) await _engine.run();
+    } on Object {
+      // Shown through the engine's state.
+    } finally {
+      _claimed = false;
+      await schedule.release();
+    }
   }
 
   void _emit() {

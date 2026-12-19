@@ -387,19 +387,57 @@ class _IconPainter extends CustomPainter {
   bool shouldRepaint(_IconPainter old) => old.kind != kind || old.color != color;
 }
 
-/// "x works once Thread is connected to immich": for buttons whose real
-/// action arrives in phase 2.
-void showComingLater(BuildContext context, String what) {
-  final c = ThreadColors.of(context);
-  ScaffoldMessenger.of(context)
-    ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: c.ink,
-      duration: const Duration(seconds: 2),
-      content: Text('$what works once Thread is connected to immich', style: ThreadText.mono(12, color: c.background)),
-    ));
+/// "couldn't [what]. is the pi reachable?": when a change to the server fails.
+void showFailed(BuildContext context, String what) => showNote(context, "couldn't $what. is the pi reachable?");
+
+/// One choice in a sheet: its name, an optional line under it or count
+/// beside it, and a dot when it's the current one.
+class SheetOption extends StatelessWidget {
+  const SheetOption({super.key, required this.text, required this.onTap, this.note, this.count, this.color, this.selected = false});
+
+  final String text;
+  final String? note;
+  final String? count;
+  final Color? color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ThreadColors.of(context);
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox(
+          height: note == null ? 52 : 58,
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(text, style: ThreadText.sans(17, color: color ?? c.ink), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    if (note != null) Text(note!, style: ThreadText.mono(11, color: c.muted)),
+                  ],
+                ),
+              ),
+              if (count != null) Text(count!, style: ThreadText.mono(12, color: c.muted)),
+              if (selected) Knot(size: 8, color: c.accent),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
+
+/// Disposes a sheet's text controller once the sheet has finished
+/// closing: its field is still drawn during the closing animation.
+void disposeAfterSheet(ChangeNotifier controller) => Future<void>.delayed(const Duration(seconds: 1), controller.dispose);
 
 /// Top of a pushed screen: back arrow and a smaller title ("backup").
 class SubpageHeader extends StatelessWidget {
