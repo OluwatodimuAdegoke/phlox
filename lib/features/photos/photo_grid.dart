@@ -1,4 +1,3 @@
-import '../../core/widgets/shown_thumbs.dart';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -8,6 +7,7 @@ import '../../core/theme/phlox_colors.dart';
 import '../../core/theme/phlox_theme.dart';
 import '../../core/widgets/phlox_widgets.dart';
 import '../../core/widgets/retry_image.dart';
+import '../../core/widgets/shown_thumbs.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../viewer/photo_viewer.dart';

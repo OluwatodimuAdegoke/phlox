@@ -53,6 +53,9 @@ class SampleCollections implements CollectionsSource {
   Future<File?> originalFile(Photo photo) async => null;
 
   @override
+  Future<String?> phoneCopy(Photo photo) async => null;
+
+  @override
   Future<void> saveToPhone(Photo photo) async {}
 
   @override

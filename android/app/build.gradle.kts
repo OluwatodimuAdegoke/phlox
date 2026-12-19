@@ -77,4 +77,5 @@ dependencies {
     // Background backup: Android's job scheduler.
     implementation("androidx.work:work-runtime-ktx:2.10.5")
     implementation("androidx.exifinterface:exifinterface:1.4.2")
+    implementation("androidx.core:core-ktx:1.13.1")
 }

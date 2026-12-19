@@ -1,4 +1,3 @@
-import '../../core/widgets/shown_thumbs.dart';
 import 'dart:io';
 import 'dart:math';
 
@@ -10,7 +9,9 @@ import '../../core/theme/phlox_colors.dart';
 import '../../core/theme/phlox_theme.dart';
 import '../../core/widgets/phlox_widgets.dart';
 import '../../core/widgets/retry_image.dart';
+import '../../core/widgets/shown_thumbs.dart';
 import '../../data/models.dart';
+import '../../data/repositories.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 import 'video_view.dart';
@@ -94,6 +95,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
     final photo = _photo;
     final c = PhloxColors.of(context);
     final options = <(String, String, Color?)>[
+      if (!widget.inTrash) ('edit', 'edit', null),
       ('share', 'share', null),
       if (photo.backedUp && !widget.inTrash) ...[
         ('album', 'add to album', null),
@@ -116,7 +118,27 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
     await _act(picked);
   }
 
-  /// One action on this photo: share, album, save, trash or delete.
+  /// Opens the photo in the editor picked on the phone. The phone's own
+  /// copy when there is one, so the edit saves beside it and backs up;
+  /// otherwise the original from the Pi.
+  Future<void> _edit(Photo photo, CollectionsSource source) async {
+    const edit = MethodChannel('phlox/edit');
+    try {
+      final mediaId = await source.phoneCopy(photo);
+      String? path;
+      if (mediaId == null) {
+        if (mounted) showNote(context, 'getting the original from the pi…');
+        path = (await source.originalFile(photo))?.path;
+        if (path == null) throw StateError('no file');
+      }
+      final opened = await edit.invokeMethod<bool>('edit', {'mediaId': mediaId, 'path': path, 'isVideo': photo.isVideo});
+      if (opened != true && mounted) showNote(context, 'no app on this phone can edit ${photo.isVideo ? 'videos' : 'photos'}');
+    } on Object {
+      if (mounted) showNote(context, "couldn't open it for editing");
+    }
+  }
+
+  /// One action on this photo: edit, share, album, save, trash or delete.
   Future<void> _act(String action) async {
     final photo = _photo;
     final source = ref.read(collectionsSourceProvider);
@@ -126,6 +148,8 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
       return;
     }
     switch (action) {
+      case 'edit':
+        await _edit(photo, source);
       case 'share':
         showNote(context, photo.backedUp ? 'getting the original from the pi…' : 'opening share…');
         try {

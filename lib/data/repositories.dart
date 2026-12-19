@@ -41,6 +41,9 @@ abstract interface class CollectionsSource {
   /// photo), for sharing or saving. Null when it can't be had.
   Future<File?> originalFile(Photo photo);
 
+  /// The phone's own copy of the photo (its media id), when it has one.
+  Future<String?> phoneCopy(Photo photo);
+
   /// Saves a server photo's original into the phone's gallery.
   Future<void> saveToPhone(Photo photo);
 

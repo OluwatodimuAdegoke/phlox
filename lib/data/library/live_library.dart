@@ -295,6 +295,9 @@ class LiveCollections implements CollectionsSource {
   }
 
   @override
+  Future<String?> phoneCopy(Photo photo) async => photo.backedUp ? (await db.onPhone())[photo.id] : photo.id;
+
+  @override
   Future<void> saveToPhone(Photo photo) async {
     final file = await originalFile(photo);
     if (file == null) throw StateError('no file');

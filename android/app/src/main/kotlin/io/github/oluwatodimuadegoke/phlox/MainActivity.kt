@@ -39,6 +39,21 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // A photo to the editor the person picks.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phlox/edit").setMethodCallHandler { call, result ->
+            if (call.method != "edit") return@setMethodCallHandler result.notImplemented()
+            val isVideo = call.argument<Boolean>("isVideo") ?: false
+            val mediaId = call.argument<String>("mediaId")?.toLongOrNull()
+            val path = call.argument<String>("path")
+            val answer = runCatching {
+                when {
+                    mediaId != null -> EditHandOff.phoneCopy(this, mediaId, isVideo)
+                    path != null -> EditHandOff.file(this, path, isVideo)
+                    else -> false
+                }
+            }
+            answer.fold({ result.success(it) }, { result.error("edit", it.message, null) })
+        }
         // Copies of photos to share, without their location: off the main thread.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phlox/share").setMethodCallHandler { call, result ->
             if (call.method != "stripLocation") return@setMethodCallHandler result.notImplemented()
