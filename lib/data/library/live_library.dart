@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import '../backup/live_backup.dart';
 import '../connection.dart';
 import '../db/phone_db.dart';
+import '../settings/settings.dart';
 import '../models.dart';
 import '../providers.dart';
 import '../repositories.dart';
@@ -265,10 +266,10 @@ class LiveSearch implements SearchSource {
 }
 
 /// The live library's providers, for main.dart.
-List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer server, required PictureCache pictures, required PhoneMedia media, required HelperGraph Function(Future<String?> Function() address) graph}) {
+List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer server, required PictureCache pictures, required PhoneMedia media, required HelperGraph Function(Future<String?> Function() address, int Function() port) graph}) {
   final library = LiveLibrary(db: db, pictures: pictures, media: media);
   return [
-    helperGraphProvider.overrideWith((ref) => graph(() => _address(ref))),
+    helperGraphProvider.overrideWith((ref) => graph(() => _address(ref), () => ref.read(settingsProvider).helperPort)),
     graphSourceProvider.overrideWith((ref) => ref.watch(helperGraphProvider)!),
     helperRunningProvider.overrideWith((ref) => ref.watch(helperGraphProvider)!.running()),
     liveLibraryProvider.overrideWithValue(true),

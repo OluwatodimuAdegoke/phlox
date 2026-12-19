@@ -7,6 +7,7 @@ import '../../core/theme/thread_colors.dart';
 import '../../core/theme/thread_theme.dart';
 import '../../data/library/helper_graph.dart';
 import '../../data/providers.dart';
+import '../../data/settings/settings.dart';
 
 /// The graph helper's status, with "rebuild graph now": what a web page
 /// would show, without one.
@@ -22,6 +23,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
   String? _problem;
   bool _asked = false;
   Timer? _poll;
+  TextEditingController? _port;
 
   @override
   void initState() {
@@ -32,6 +34,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
   @override
   void dispose() {
     _poll?.cancel();
+    _port?.dispose();
     super.dispose();
   }
 
@@ -72,6 +75,62 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
     }
   }
 
+  void _savePort() {
+    final n = int.tryParse(_port?.text.trim() ?? '');
+    if (n == null || n <= 0 || n >= 65536) return;
+    ref.read(settingsProvider.notifier).update((s) => s.copyWith(helperPort: n));
+    _port?.dispose();
+    setState(() {
+      _port = null;
+      _status = null;
+      _problem = null;
+    });
+    ref.invalidate(graphProvider);
+    _load();
+  }
+
+  Widget _portRow(ThreadColors c) {
+    final port = ref.watch(settingsProvider.select((s) => s.helperPort));
+    final edit = _port;
+    if (edit == null) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() => _port = TextEditingController(text: '$port')),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(children: [
+            Expanded(child: Text('port', style: ThreadText.mono(12, color: c.muted))),
+            Text('$port ›', style: ThreadText.mono(12, color: c.ink)),
+          ]),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(children: [
+        Expanded(child: Text('port', style: ThreadText.mono(12, color: c.muted))),
+        SizedBox(
+          width: 90,
+          child: TextField(
+            controller: edit,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            textAlign: TextAlign.end,
+            onSubmitted: (_) => _savePort(),
+            style: ThreadText.mono(14, color: c.ink),
+            cursorColor: c.accent,
+            decoration: const InputDecoration(isDense: true, border: InputBorder.none),
+          ),
+        ),
+        GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _savePort,
+          child: Padding(padding: const EdgeInsets.only(left: 12), child: Text('save', style: ThreadText.mono(12, color: c.accent))),
+        ),
+      ]),
+    );
+  }
+
   static String _ago(DateTime t) {
     final d = DateTime.now().difference(t);
     if (d.inSeconds < 90) return 'just now';
@@ -98,6 +157,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
       children: [
         if (_problem != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_problem!, style: ThreadText.mono(12, color: c.danger))),
         if (s == null && _problem == null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('asking the helper…', style: ThreadText.mono(12, color: c.muted))),
+        _portRow(c),
         if (s != null) ...[
           row("immich's database", s.ok ? 'ok' : 'problem', color: s.ok ? c.accent : c.danger),
           if (s.problem != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(s.problem!, style: ThreadText.mono(11, color: c.danger))),
@@ -121,7 +181,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
           ),
         ),
         const SizedBox(height: 6),
-        Text('it also rebuilds by itself a few minutes after new photos.', textAlign: TextAlign.center, style: ThreadText.mono(11, color: c.muted)),
+        Text("it also rebuilds by itself a few minutes after new photos. the port is the helper's HELPER_PORT, on the same address as immich.", textAlign: TextAlign.center, style: ThreadText.mono(11, color: c.muted)),
       ],
     );
   }

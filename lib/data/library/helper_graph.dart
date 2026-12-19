@@ -24,8 +24,9 @@ class GraphProblem implements Exception {
 /// kept on the phone, so it opens at once and works when the helper
 /// can't be reached; the helper only sends it again when it changed.
 class HelperGraph implements GraphSource {
-  HelperGraph({required this.sessions, required this.address, required this.cacheFile, http.Client? client, this.port = defaultPort, this.allowed = checkAllowed, this.wait = const Duration(seconds: 10)})
-      : _client = client ?? http.Client();
+  HelperGraph({required this.sessions, required this.address, required this.cacheFile, http.Client? client, int Function()? port, this.allowed = checkAllowed, this.wait = const Duration(seconds: 10)})
+      : _client = client ?? http.Client(),
+        port = port ?? (() => defaultPort);
 
   static const defaultPort = 2290;
 
@@ -34,7 +35,8 @@ class HelperGraph implements GraphSource {
   /// Immich's address now, or null when the Pi can't be reached.
   final Future<String?> Function() address;
   final Future<File> Function() cacheFile;
-  final int port;
+  /// From Settings; read each time, so a change applies at once.
+  final int Function() port;
   final Future<String?> Function(Uri uri) allowed;
   final Duration wait;
   final http.Client _client;
@@ -42,7 +44,7 @@ class HelperGraph implements GraphSource {
   /// The helper's address next to an Immich address.
   Uri helperUri(String immich, String path) {
     final u = Uri.parse(normalizeAddress(immich));
-    return u.replace(port: port, path: path);
+    return u.replace(port: port(), path: path);
   }
 
   /// Whether the helper answers; null when the Pi itself can't be reached.

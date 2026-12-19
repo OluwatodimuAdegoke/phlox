@@ -71,9 +71,10 @@ Future<void> main() async {
         server: server,
         pictures: pictures,
         media: media,
-        graph: (address) => HelperGraph(
+        graph: (address, port) => HelperGraph(
           sessions: sessions,
           address: address,
+          port: port,
           cacheFile: () async => File('${(await getApplicationSupportDirectory()).path}/graph.json'),
         ),
       ),

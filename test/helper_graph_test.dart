@@ -102,4 +102,12 @@ void main() {
     await h.rebuild();
     expect(seen, ['GET /api/status Bearer t', 'POST /api/graph/rebuild Bearer t']);
   });
+
+  test('the helper port comes from Settings, at the address Immich uses now', () {
+    var port = 2290;
+    final h = HelperGraph(sessions: MemorySessionStore(), address: () async => null, cacheFile: () async => File('x'), port: () => port);
+    expect(h.helperUri('http://byte:2283', '/api/graph').toString(), 'http://byte:2290/api/graph');
+    port = 3000;
+    expect(h.helperUri('100.101.237.30:2283', '/api/graph').toString(), 'http://100.101.237.30:3000/api/graph');
+  });
 }

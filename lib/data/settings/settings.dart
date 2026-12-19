@@ -56,6 +56,7 @@ class AppSettings {
     this.backupFrom,
     this.backupPaused = false,
     this.checkEveryMinutes = 60,
+    this.helperPort = 2290,
     this.photosView = 'graph',
     this.showTimeThread = true,
   });
@@ -87,6 +88,9 @@ class AppSettings {
   /// hour unless chosen otherwise (15 is Android's minimum).
   final int checkEveryMinutes;
 
+  /// The graph helper's port, on the same host as Immich.
+  final int helperPort;
+
   bool backsUp(BackupFolder f) => foldersOn?.contains(f.id) ?? f.camera;
 
   /// The choice after switching [f] on or off, out of [all] folders.
@@ -112,6 +116,7 @@ class AppSettings {
     DateTime? backupFrom,
     bool? backupPaused,
     int? checkEveryMinutes,
+    int? helperPort,
     String? photosView,
     bool? showTimeThread,
   }) {
@@ -127,6 +132,7 @@ class AppSettings {
       backupFrom: backupFrom ?? this.backupFrom,
       backupPaused: backupPaused ?? this.backupPaused,
       checkEveryMinutes: checkEveryMinutes ?? this.checkEveryMinutes,
+      helperPort: helperPort ?? this.helperPort,
       photosView: photosView ?? this.photosView,
       showTimeThread: showTimeThread ?? this.showTimeThread,
     );
@@ -144,6 +150,7 @@ class AppSettings {
         if (backupFrom != null) 'backupFrom': backupFrom!.toIso8601String(),
         'backupPaused': backupPaused,
         'checkEvery': checkEveryMinutes,
+        'helperPort': helperPort,
         'photosView': photosView,
         'showTimeThread': showTimeThread,
       };
@@ -166,6 +173,7 @@ class AppSettings {
       // Saved as 'checkEvery' since the default became an hour; the old
       // 'checkEveryMinutes' only ever held the old default, so it's ignored.
       checkEveryMinutes: j['checkEvery'] is int && (j['checkEvery'] as int) >= 15 ? j['checkEvery'] as int : d.checkEveryMinutes,
+      helperPort: j['helperPort'] is int && (j['helperPort'] as int) > 0 && (j['helperPort'] as int) < 65536 ? j['helperPort'] as int : d.helperPort,
       photosView: get('photosView', d.photosView),
       showTimeThread: get('showTimeThread', d.showTimeThread),
     );
