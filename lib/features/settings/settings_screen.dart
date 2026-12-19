@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/icons/tabler_icons.dart';
 import '../../core/theme/phlox_colors.dart';
+import '../../core/icons/tabler_glyph.dart';
 import '../../core/theme/phlox_theme.dart';
 import '../../core/widgets/phlox_widgets.dart';
 import '../../data/models.dart';
@@ -32,8 +34,9 @@ class SettingsScreen extends ConsumerWidget {
     final showThread = ref.watch(showThreadProvider);
     void set(AppSettings Function(AppSettings s) change) => ref.read(settingsProvider.notifier).update(change);
 
-    Widget toggle(String name, bool value, AppSettings Function(AppSettings s, bool on) change) => SettingRow(
+    Widget toggle(String name, bool value, AppSettings Function(AppSettings s, bool on) change, {bool last = false}) => SettingRow(
           title: name,
+          divider: !last,
           trailing: PhloxSwitch(label: name, value: value, onChanged: (on) => set((s) => change(s, on))),
         );
 
@@ -47,12 +50,13 @@ class SettingsScreen extends ConsumerWidget {
             children: [
               const SubpageHeader('settings'),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SettingsSection(
                       title: 'server',
+                      icon: 'server',
                       summary: !conn.connected ? 'not connected' : (conn.place == Place.away ? 'away' : 'home'),
                       children: [
                         // Tap to look for the server again.
@@ -71,12 +75,14 @@ class SettingsScreen extends ConsumerWidget {
                           title: 'away address',
                           value: s.awayAddress.isEmpty ? 'not set' : 'tailscale · ${shortAddress(s.awayAddress)}',
                           chevron: true,
+                          divider: false,
                           onTap: () => _editAddress(context, ref, home: false),
                         ),
                       ],
                     ),
                     SettingsSection(
                       title: 'backup',
+                      icon: 'cloud-upload',
                       summary: [s.wifiOnly ? 'wi-fi only' : 'any network', if (!s.backupVideos) 'no videos'].join(' · '),
                       children: [
                         toggle('wi-fi only', s.wifiOnly, (s, on) => s.copyWith(wifiOnly: on)),
@@ -90,21 +96,24 @@ class SettingsScreen extends ConsumerWidget {
                           title: 'check for new photos',
                           value: everyLabel(s.checkEveryMinutes),
                           chevron: true,
+                          divider: false,
                           onTap: () => _pickEvery(context, ref),
                         ),
                       ],
                     ),
                     SettingsSection(
                       title: 'sharing',
+                      icon: 'share',
                       summary: s.shareWithoutLocation ? 'no location' : 'with location',
                       children: [
-                        toggle('share without location', s.shareWithoutLocation, (s, on) => s.copyWith(shareWithoutLocation: on)),
+                        toggle('share without location', s.shareWithoutLocation, (s, on) => s.copyWith(shareWithoutLocation: on), last: true),
                       ],
                     ),
                     if (ref.watch(pictureStorageProvider) case final store?)
                       SettingsSection(
                         title: 'storage',
-                        summary: _mb(ref.watch(pictureUsageProvider).value ?? 0),
+                        icon: 'database',
+                        summary: '${_mb(ref.watch(pictureUsageProvider).value ?? 0)} saved',
                         children: [
                           SettingRow(
                             title: 'saved pictures',
@@ -113,6 +122,7 @@ class SettingsScreen extends ConsumerWidget {
                           SettingRow(
                             title: 'clear saved pictures',
                             titleColor: c.danger,
+                            divider: false,
                             onTap: () async {
                               await store.clear();
                               ref.invalidate(pictureUsageProvider);
@@ -123,6 +133,7 @@ class SettingsScreen extends ConsumerWidget {
                       ),
                     SettingsSection(
                       title: 'graph',
+                      icon: 'chart-dots-3',
                       summary: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => 'helper running', AsyncData(value: false) => 'helper not answering', AsyncData() => "can't reach the pi", _ => 'checking…' },
                       summaryColor: switch (ref.watch(helperRunningProvider)) { AsyncData(value: false) => c.danger, _ => null },
                       children: [
@@ -150,6 +161,7 @@ class SettingsScreen extends ConsumerWidget {
                           return SettingRow(
                             title: 'location',
                             titleColor: placed == 0 ? c.muted : null,
+                            divider: false,
                             value: placed == 0 ? 'none yet' : '$placed of ${photos.length} photos',
                           );
                         }),
@@ -157,10 +169,11 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                     SettingsSection(
                       title: 'account',
-                      summary: email ?? '—',
+                      icon: 'user-circle',
+                      summary: email?.split('@').first ?? '—',
                       children: [
                         SettingRow(title: 'signed in as', value: email ?? '—'),
-                        SettingRow(title: 'sign out', titleColor: c.danger, onTap: () => _signOut(context, ref)),
+                        SettingRow(title: 'sign out', titleColor: c.danger, divider: false, onTap: () => _signOut(context, ref)),
                       ],
                     ),
                   ],
@@ -351,9 +364,12 @@ String _mb(int bytes) => '${(bytes / 1e6).round()}\u00A0mb';
 /// A settings group that opens and closes: its name and a short summary;
 /// tap to show its rows. Which are open is kept while Phlox runs.
 class SettingsSection extends StatefulWidget {
-  const SettingsSection({super.key, required this.title, required this.summary, required this.children, this.summaryColor});
+  const SettingsSection({super.key, required this.title, required this.icon, required this.summary, required this.children, this.summaryColor});
 
   final String title;
+
+  /// A Tabler icon's name.
+  final String icon;
   final String summary;
   final Color? summaryColor;
   final List<Widget> children;
@@ -379,53 +395,74 @@ class _SettingsSectionState extends State<SettingsSection> {
   @override
   Widget build(BuildContext context) {
     final c = PhloxColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            button: true,
-            expanded: _open,
-            child: Pressable(
-              behavior: HitTestBehavior.opaque,
-              scale: 0.98,
-              onTap: _toggle,
-              child: SizedBox(
-                height: 58,
-                child: Row(
-                  children: [
-                    Expanded(child: Text(widget.title, style: PhloxText.sans(17, weight: FontWeight.w500, color: c.ink))),
-                    Flexible(
-                      child: AnimatedOpacity(
-                        opacity: _open ? 0 : 1,
-                        duration: const Duration(milliseconds: 150),
-                        child: Text(widget.summary, overflow: TextOverflow.ellipsis, style: PhloxText.mono(12, color: widget.summaryColor ?? c.muted)),
-                      ),
+    // A card a shade off the page, in light and dark alike.
+    final card = Color.alphaBlend(c.ink.withValues(alpha: 0.035), c.background);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        decoration: BoxDecoration(color: card, borderRadius: BorderRadius.circular(16), border: Border.all(color: c.line.withValues(alpha: 0.6))),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              button: true,
+              expanded: _open,
+              child: Pressable(
+                behavior: HitTestBehavior.opaque,
+                scale: 0.98,
+                onTap: _toggle,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: SizedBox(
+                    height: 60,
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: _open ? c.accent.withValues(alpha: 0.14) : c.line.withValues(alpha: 0.5),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: TablerGlyph(tablerIcons[widget.icon] ?? tablerIcons['settings']!, size: 19, color: _open ? c.accent : c.ink),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(widget.title, style: PhloxText.sans(16, weight: FontWeight.w500, color: c.ink)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: AnimatedOpacity(
+                            opacity: _open ? 0 : 1,
+                            duration: const Duration(milliseconds: 150),
+                            child: Text(widget.summary, textAlign: TextAlign.right, maxLines: 1, overflow: TextOverflow.ellipsis, style: PhloxText.mono(12, color: widget.summaryColor ?? c.muted)),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        AnimatedRotation(
+                          turns: _open ? 0.25 : 0,
+                          duration: const Duration(milliseconds: 180),
+                          child: TablerGlyph(tablerIcons['chevron-right']!, size: 18, color: c.muted),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 10),
-                    AnimatedRotation(
-                      turns: _open ? 0.25 : 0,
-                      duration: const Duration(milliseconds: 180),
-                      child: Text('›', style: PhloxText.sans(20, color: c.muted)),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-            alignment: Alignment.topCenter,
-            child: _open
-                ? Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children),
-                  )
-                : const SizedBox(width: double.infinity),
-          ),
-        ],
+            AnimatedSize(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              alignment: Alignment.topCenter,
+              child: _open
+                  ? Padding(
+                      // Rows line up with the title, past the icon.
+                      padding: const EdgeInsets.fromLTRB(60, 0, 14, 6),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children),
+                    )
+                  : const SizedBox(width: double.infinity),
+            ),
+          ],
+        ),
       ),
     );
   }

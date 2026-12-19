@@ -490,7 +490,7 @@ class SectionLabel extends StatelessWidget {
 /// A settings row: a name on the left and a value, switch or button on
 /// the right, with a hairline under it. Tappable when [onTap] is given.
 class SettingRow extends StatelessWidget {
-  const SettingRow({super.key, required this.title, this.titleColor, this.subtitle, this.value, this.valueColor, this.trailing, this.onTap, this.chevron = false});
+  const SettingRow({super.key, required this.title, this.titleColor, this.subtitle, this.value, this.valueColor, this.trailing, this.onTap, this.chevron = false, this.divider = true});
 
   final String title;
   final Color? titleColor;
@@ -505,11 +505,14 @@ class SettingRow extends StatelessWidget {
   /// Adds " ›" after the value, for rows that open something.
   final bool chevron;
 
+  /// The hairline under it; off for the last row of a group.
+  final bool divider;
+
   @override
   Widget build(BuildContext context) {
     final c = PhloxColors.of(context);
     final row = DecoratedBox(
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.line))),
+      decoration: BoxDecoration(border: divider ? Border(bottom: BorderSide(color: c.line)) : null),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 48),
         child: Row(
