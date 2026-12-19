@@ -36,17 +36,6 @@ Phlox is an independent app. It isn't made by or affiliated with Immich. It talk
 
 Phlox picks the right address by itself: home on your Wi-Fi, away elsewhere.
 
-## Security and privacy
-
-- **Plain http only stays private.** Phlox sends plain http only to private addresses:
-  - your home network: only while on Wi-Fi (or a VPN),
-  - Tailscale: only while the VPN is on,
-  - the phone itself.
-
-  Anything on the public internet needs https, so a mistyped address can't send your login in the open. Redirects are never followed. On a public Wi-Fi that uses the same address range as your home, someone could still pretend to be your server: https is the full fix.
-- **Your login:** the session token is kept in Android's encrypted storage. Signing out ends the session on the server, then clears Phlox's copy of your library, thumbnails, downloads, graph and backup record from the phone. Signing in to a different account does the same first.
-- **No third parties:** Phlox talks only to your server (and the helper on it). No analytics, ads or crash reporting.
-
 ## Building
 
 You need Flutter 3.44 or newer and the Android SDK.
