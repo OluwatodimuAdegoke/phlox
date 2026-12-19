@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 import 'dart:math';
 
@@ -118,6 +119,12 @@ class SampleMedia implements PhoneMedia {
 
   @override
   Future<Uint8List?> preview(String id) async => null;
+
+  @override
+  Future<void> saveToGallery(File file, String name, {required bool isVideo}) async {}
+
+  @override
+  Future<List<String>> delete(List<String> ids) async => const [];
 }
 
 /// Phase 1 only: a server that answers like the Pi does.

@@ -1,4 +1,8 @@
 import 'dart:async';
+import 'dart:io';
+
+import 'package:drift/drift.dart' show Value;
+import 'package:path_provider/path_provider.dart';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -152,7 +156,7 @@ class LiveLibrary implements PhotoLibrary {
     final (assets, exifs) = await _remote();
     return [
       for (final a in assets)
-        if (a.deletedAt == null && a.visibility == 'timeline') remotePhoto(a, exifs[a.id]),
+        if (a.mine && a.deletedAt == null && a.visibility == 'timeline') remotePhoto(a, exifs[a.id]),
       for (final p in await db.phoneOnly()) phonePhoto(p),
     ];
   }
@@ -163,18 +167,28 @@ class LiveLibrary implements PhotoLibrary {
 /// Albums, archive, trash and favorites from the database; changes go to
 /// the server and then the database.
 class LiveCollections implements CollectionsSource {
-  LiveCollections({required this.db, required this.library, required this.server, required this.address});
+  LiveCollections({required this.db, required this.library, required this.server, required this.address, PhoneMedia? media, Future<Directory> Function()? downloads})
+      : media = media ?? library.media,
+        downloads = downloads ?? (() async => Directory.systemTemp.createTemp('originals'));
 
   final PhoneDb db;
   final LiveLibrary library;
   final LibraryServer server;
   final Future<String?> Function() address;
+  final PhoneMedia media;
+
+  /// Where downloaded originals go (the app's cache).
+  final Future<Directory> Function() downloads;
 
   @override
   Future<Collections> load(List<Photo> photos, BackupStatus backup) async {
     final assets = await db.allRemote();
     final exifs = library.exifs;
     final byId = {for (final p in photos) p.id: p};
+    // Others' photos in albums shared with you appear only in those albums.
+    for (final a in assets) {
+      if (!a.mine && a.deletedAt == null) byId.putIfAbsent(a.id, () => library.remotePhoto(a, exifs[a.id]));
+    }
     final items = <String, List<Photo>>{};
     for (final i in await db.allAlbumItems()) {
       final p = byId[i.assetId];
@@ -192,15 +206,15 @@ class LiveCollections implements CollectionsSource {
       phoneOnly: newest(photos.where((p) => !p.backedUp)),
       archive: newest([
         for (final a in assets)
-          if (a.deletedAt == null && a.visibility == 'archive') library.remotePhoto(a, exifs[a.id]),
+          if (a.mine && a.deletedAt == null && a.visibility == 'archive') library.remotePhoto(a, exifs[a.id]),
       ]),
       trash: newest([
         for (final a in assets)
-          if (a.deletedAt != null) library.remotePhoto(a, exifs[a.id]),
+          if (a.mine && a.deletedAt != null) library.remotePhoto(a, exifs[a.id]),
       ]),
       favorites: {
         for (final a in assets)
-          if (a.isFavorite) a.id,
+          if (a.mine && a.isFavorite) a.id,
       },
     );
   }
@@ -235,6 +249,64 @@ class LiveCollections implements CollectionsSource {
     await server.deleteForGood(await _at(), ids);
     await db.dropRemote(ids.toList());
   }
+
+  @override
+  Future<void> trash(Set<String> ids) async {
+    final mine = ids.where(_isServerId).toSet();
+    if (mine.isEmpty) return;
+    await server.trash(await _at(), mine);
+    await db.setTrashed(mine, DateTime.now());
+  }
+
+  @override
+  Future<void> addToAlbum(String albumId, Set<String> ids) async {
+    final mine = ids.where(_isServerId).toSet();
+    if (mine.isEmpty) return;
+    await server.addToAlbum(await _at(), albumId, mine);
+    await db.putAlbumItems([for (final id in mine) AlbumItemsCompanion.insert(albumId: albumId, assetId: id)]);
+  }
+
+  @override
+  Future<String> createAlbum(String name, Set<String> ids) async {
+    final mine = ids.where(_isServerId).toSet();
+    final id = await server.createAlbum(await _at(), name, mine);
+    await db.putAlbums([RemoteAlbumsCompanion.insert(id: id, name: name, coverId: Value(mine.firstOrNull), updatedAt: Value(DateTime.now()))]);
+    if (mine.isNotEmpty) await db.putAlbumItems([for (final a in mine) AlbumItemsCompanion.insert(albumId: id, assetId: a)]);
+    return id;
+  }
+
+  @override
+  Future<File?> originalFile(Photo photo) async {
+    if (!photo.backedUp) {
+      final path = await media.pathOf(photo.id);
+      return path == null ? null : File(path);
+    }
+    final row = await db.remoteById(photo.id);
+    if (row == null) return null;
+    final dir = await downloads();
+    final safe = row.name.replaceAll(RegExp(r'[^\w.\- ]'), '_');
+    final file = File('${dir.path}/${photo.id}_$safe');
+    if (await file.exists() && await file.length() > 0) return file;
+    await server.original(await _at(), photo.id, file);
+    return file;
+  }
+
+  @override
+  Future<void> saveToPhone(Photo photo) async {
+    final file = await originalFile(photo);
+    if (file == null) throw StateError('no file');
+    final name = file.path.split('/').last.replaceFirst(RegExp(r'^[0-9a-f-]{36}_'), '');
+    await media.saveToGallery(file, name, isVideo: photo.isVideo);
+  }
+
+  @override
+  Future<bool> deleteFromPhone(Photo photo) async {
+    if (photo.backedUp) return false;
+    final gone = await media.delete([photo.id]);
+    if (gone.isEmpty) return false;
+    await db.dropPhone(gone);
+    return true;
+  }
 }
 
 /// Immich's smart search, matched to the photos Thread shows.
@@ -247,7 +319,12 @@ class LiveSearch implements SearchSource {
   @override
   Future<List<Photo>> search(String query, SearchFilters filters, List<Photo> photos) async {
     final q = query.trim();
-    if (q.isEmpty) return const [];
+    // No words, a place picked: everything from there, newest first.
+    if (q.isEmpty) {
+      if (filters.place == null) return const [];
+      final now = DateTime.now();
+      return photos.where((p) => filters.keeps(p, now) && filters.keepsType(p)).toList()..sort((a, b) => b.takenAt.compareTo(a.takenAt));
+    }
     final at = await address();
     if (at == null) throw StateError("can't reach the server");
     final byId = {for (final p in photos) p.id: p};
@@ -278,7 +355,13 @@ List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer
     pictureStorageProvider.overrideWithValue((usage: pictures.usage, clear: pictures.clear, limit: pictures.maxBytes)),
     photoLibraryProvider.overrideWithValue(library),
     libraryVersionProvider.overrideWith((ref) => libraryChanges(db)),
-    collectionsSourceProvider.overrideWith((ref) => LiveCollections(db: db, library: library, server: server, address: () => _address(ref))),
+    collectionsSourceProvider.overrideWith((ref) => LiveCollections(
+          db: db,
+          library: library,
+          server: server,
+          address: () => _address(ref),
+          downloads: () async => Directory('${(await getApplicationCacheDirectory()).path}/originals').create(recursive: true),
+        )),
     searchSourceProvider.overrideWith((ref) => LiveSearch(server: server, address: () => _address(ref))),
     videoSourceProvider.overrideWith((ref) => (video) async {
           if (!video.backedUp) {

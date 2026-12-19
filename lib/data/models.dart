@@ -293,24 +293,36 @@ enum SearchWhen { any, thisMonth, last3Months, thisYear }
 enum SearchType { photos, videos, all }
 
 class SearchFilters {
-  const SearchFilters({this.when = SearchWhen.any, this.type = SearchType.photos});
+  const SearchFilters({this.when = SearchWhen.any, this.type = SearchType.photos, this.place});
 
   final SearchWhen when;
   final SearchType type;
 
-  @override
-  bool operator ==(Object other) => other is SearchFilters && other.when == when && other.type == type;
+  /// "austin, united states", or null for anywhere.
+  final String? place;
 
   @override
-  int get hashCode => Object.hash(when, type);
+  bool operator ==(Object other) => other is SearchFilters && other.when == when && other.type == type && other.place == place;
 
-  SearchFilters copyWith({SearchWhen? when, SearchType? type}) => SearchFilters(when: when ?? this.when, type: type ?? this.type);
+  @override
+  int get hashCode => Object.hash(when, type, place);
 
-  bool keeps(Photo p, DateTime now) => switch (when) {
+  SearchFilters copyWith({SearchWhen? when, SearchType? type, String? Function()? place}) =>
+      SearchFilters(when: when ?? this.when, type: type ?? this.type, place: place == null ? this.place : place());
+
+  bool keeps(Photo p, DateTime now) =>
+      (place == null || p.place == place) &&
+      switch (when) {
         SearchWhen.any => true,
         SearchWhen.thisMonth => p.takenAt.year == now.year && p.takenAt.month == now.month,
         SearchWhen.last3Months => !p.takenAt.isBefore(DateTime(now.year, now.month - 2)),
         SearchWhen.thisYear => p.takenAt.year == now.year,
+      };
+
+  bool keepsType(Photo p) => switch (type) {
+        SearchType.photos => !p.isVideo,
+        SearchType.videos => p.isVideo,
+        SearchType.all => true,
       };
 }
 

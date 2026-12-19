@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'models.dart';
@@ -27,6 +28,24 @@ abstract interface class CollectionsSource {
 
   /// Takes photos out of the trash, back into the library.
   Future<void> restore(Set<String> ids);
+
+  /// Moves photos to the trash (server photos only).
+  Future<void> trash(Set<String> ids);
+  Future<void> addToAlbum(String albumId, Set<String> ids);
+
+  /// Returns the new album's id.
+  Future<String> createAlbum(String name, Set<String> ids);
+
+  /// The photo's original file on the phone (downloaded for a server
+  /// photo), for sharing or saving. Null when it can't be had.
+  Future<File?> originalFile(Photo photo);
+
+  /// Saves a server photo's original into the phone's gallery.
+  Future<void> saveToPhone(Photo photo);
+
+  /// Deletes a phone-only photo from the phone (Android asks first).
+  /// True when it was deleted.
+  Future<bool> deleteFromPhone(Photo photo);
 
   /// Deletes photos in the trash for good, from the server too.
   Future<void> deleteForGood(Set<String> ids);
@@ -99,6 +118,13 @@ abstract interface class PhoneMedia {
 
   /// A screen-sized picture of it, kept to its shape.
   Future<Uint8List?> preview(String id);
+
+  /// Puts a file into the phone's gallery (Pictures/Thread).
+  Future<void> saveToGallery(File file, String name, {required bool isVideo});
+
+  /// Deletes photos from the phone; Android asks the person first.
+  /// Returns the ids deleted.
+  Future<List<String>> delete(List<String> ids);
 }
 
 /// A phone file to upload.
@@ -192,6 +218,19 @@ abstract interface class LibraryServer {
   Future<void> setFavorite(String address, Set<String> ids, bool on);
   Future<void> restore(String address, Set<String> ids);
   Future<void> deleteForGood(String address, Set<String> ids);
+
+  /// Moves photos to Immich's trash.
+  Future<void> trash(String address, Set<String> ids);
+  Future<void> addToAlbum(String address, String albumId, Set<String> ids);
+
+  /// Makes an album, with photos in it or empty. Returns its id.
+  Future<String> createAlbum(String address, String name, Set<String> ids);
+
+  /// Downloads the original file into [to].
+  Future<void> original(String address, String id, File to);
+
+  /// Your own user id on the server.
+  Future<String> myId(String address);
 
   /// Immich's smart search: ids, best first.
   Future<List<String>> smartSearch(String address, String query, {bool videos = false});

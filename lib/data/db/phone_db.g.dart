@@ -938,6 +938,19 @@ class $RemoteAssetsTable extends RemoteAssets
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _mineMeta = const VerificationMeta('mine');
+  @override
+  late final GeneratedColumn<bool> mine = GeneratedColumn<bool>(
+    'mine',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("mine" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -951,6 +964,7 @@ class $RemoteAssetsTable extends RemoteAssets
     isFavorite,
     visibility,
     deletedAt,
+    mine,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1035,6 +1049,12 @@ class $RemoteAssetsTable extends RemoteAssets
         deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
       );
     }
+    if (data.containsKey('mine')) {
+      context.handle(
+        _mineMeta,
+        mine.isAcceptableOrUnknown(data['mine']!, _mineMeta),
+      );
+    }
     return context;
   }
 
@@ -1088,6 +1108,10 @@ class $RemoteAssetsTable extends RemoteAssets
         DriftSqlType.dateTime,
         data['${effectivePrefix}deleted_at'],
       ),
+      mine: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}mine'],
+      )!,
     );
   }
 
@@ -1117,6 +1141,10 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
 
   /// Set while it's in the trash.
   final DateTime? deletedAt;
+
+  /// Yours; false for someone else's photo in an album shared with you
+  /// (shown in that album only).
+  final bool mine;
   const RemoteAsset({
     required this.id,
     required this.checksum,
@@ -1129,6 +1157,7 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
     required this.isFavorite,
     required this.visibility,
     this.deletedAt,
+    required this.mine,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1150,6 +1179,7 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
     if (!nullToAbsent || deletedAt != null) {
       map['deleted_at'] = Variable<DateTime>(deletedAt);
     }
+    map['mine'] = Variable<bool>(mine);
     return map;
   }
 
@@ -1172,6 +1202,7 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
       deletedAt: deletedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(deletedAt),
+      mine: Value(mine),
     );
   }
 
@@ -1192,6 +1223,7 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
       isFavorite: serializer.fromJson<bool>(json['isFavorite']),
       visibility: serializer.fromJson<String>(json['visibility']),
       deletedAt: serializer.fromJson<DateTime?>(json['deletedAt']),
+      mine: serializer.fromJson<bool>(json['mine']),
     );
   }
   @override
@@ -1209,6 +1241,7 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
       'isFavorite': serializer.toJson<bool>(isFavorite),
       'visibility': serializer.toJson<String>(visibility),
       'deletedAt': serializer.toJson<DateTime?>(deletedAt),
+      'mine': serializer.toJson<bool>(mine),
     };
   }
 
@@ -1224,6 +1257,7 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
     bool? isFavorite,
     String? visibility,
     Value<DateTime?> deletedAt = const Value.absent(),
+    bool? mine,
   }) => RemoteAsset(
     id: id ?? this.id,
     checksum: checksum ?? this.checksum,
@@ -1236,6 +1270,7 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
     isFavorite: isFavorite ?? this.isFavorite,
     visibility: visibility ?? this.visibility,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
+    mine: mine ?? this.mine,
   );
   RemoteAsset copyWithCompanion(RemoteAssetsCompanion data) {
     return RemoteAsset(
@@ -1256,6 +1291,7 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
           ? data.visibility.value
           : this.visibility,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+      mine: data.mine.present ? data.mine.value : this.mine,
     );
   }
 
@@ -1272,7 +1308,8 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
           ..write('durationMs: $durationMs, ')
           ..write('isFavorite: $isFavorite, ')
           ..write('visibility: $visibility, ')
-          ..write('deletedAt: $deletedAt')
+          ..write('deletedAt: $deletedAt, ')
+          ..write('mine: $mine')
           ..write(')'))
         .toString();
   }
@@ -1290,6 +1327,7 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
     isFavorite,
     visibility,
     deletedAt,
+    mine,
   );
   @override
   bool operator ==(Object other) =>
@@ -1305,7 +1343,8 @@ class RemoteAsset extends DataClass implements Insertable<RemoteAsset> {
           other.durationMs == this.durationMs &&
           other.isFavorite == this.isFavorite &&
           other.visibility == this.visibility &&
-          other.deletedAt == this.deletedAt);
+          other.deletedAt == this.deletedAt &&
+          other.mine == this.mine);
 }
 
 class RemoteAssetsCompanion extends UpdateCompanion<RemoteAsset> {
@@ -1320,6 +1359,7 @@ class RemoteAssetsCompanion extends UpdateCompanion<RemoteAsset> {
   final Value<bool> isFavorite;
   final Value<String> visibility;
   final Value<DateTime?> deletedAt;
+  final Value<bool> mine;
   final Value<int> rowid;
   const RemoteAssetsCompanion({
     this.id = const Value.absent(),
@@ -1333,6 +1373,7 @@ class RemoteAssetsCompanion extends UpdateCompanion<RemoteAsset> {
     this.isFavorite = const Value.absent(),
     this.visibility = const Value.absent(),
     this.deletedAt = const Value.absent(),
+    this.mine = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RemoteAssetsCompanion.insert({
@@ -1347,6 +1388,7 @@ class RemoteAssetsCompanion extends UpdateCompanion<RemoteAsset> {
     this.isFavorite = const Value.absent(),
     this.visibility = const Value.absent(),
     this.deletedAt = const Value.absent(),
+    this.mine = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        checksum = Value(checksum),
@@ -1364,6 +1406,7 @@ class RemoteAssetsCompanion extends UpdateCompanion<RemoteAsset> {
     Expression<bool>? isFavorite,
     Expression<String>? visibility,
     Expression<DateTime>? deletedAt,
+    Expression<bool>? mine,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1378,6 +1421,7 @@ class RemoteAssetsCompanion extends UpdateCompanion<RemoteAsset> {
       if (isFavorite != null) 'is_favorite': isFavorite,
       if (visibility != null) 'visibility': visibility,
       if (deletedAt != null) 'deleted_at': deletedAt,
+      if (mine != null) 'mine': mine,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1394,6 +1438,7 @@ class RemoteAssetsCompanion extends UpdateCompanion<RemoteAsset> {
     Value<bool>? isFavorite,
     Value<String>? visibility,
     Value<DateTime?>? deletedAt,
+    Value<bool>? mine,
     Value<int>? rowid,
   }) {
     return RemoteAssetsCompanion(
@@ -1408,6 +1453,7 @@ class RemoteAssetsCompanion extends UpdateCompanion<RemoteAsset> {
       isFavorite: isFavorite ?? this.isFavorite,
       visibility: visibility ?? this.visibility,
       deletedAt: deletedAt ?? this.deletedAt,
+      mine: mine ?? this.mine,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1448,6 +1494,9 @@ class RemoteAssetsCompanion extends UpdateCompanion<RemoteAsset> {
     if (deletedAt.present) {
       map['deleted_at'] = Variable<DateTime>(deletedAt.value);
     }
+    if (mine.present) {
+      map['mine'] = Variable<bool>(mine.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1468,6 +1517,7 @@ class RemoteAssetsCompanion extends UpdateCompanion<RemoteAsset> {
           ..write('isFavorite: $isFavorite, ')
           ..write('visibility: $visibility, ')
           ..write('deletedAt: $deletedAt, ')
+          ..write('mine: $mine, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3128,6 +3178,7 @@ typedef $$RemoteAssetsTableCreateCompanionBuilder =
       Value<bool> isFavorite,
       Value<String> visibility,
       Value<DateTime?> deletedAt,
+      Value<bool> mine,
       Value<int> rowid,
     });
 typedef $$RemoteAssetsTableUpdateCompanionBuilder =
@@ -3143,6 +3194,7 @@ typedef $$RemoteAssetsTableUpdateCompanionBuilder =
       Value<bool> isFavorite,
       Value<String> visibility,
       Value<DateTime?> deletedAt,
+      Value<bool> mine,
       Value<int> rowid,
     });
 
@@ -3207,6 +3259,11 @@ class $$RemoteAssetsTableFilterComposer
 
   ColumnFilters<DateTime> get deletedAt => $composableBuilder(
     column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get mine => $composableBuilder(
+    column: $table.mine,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3274,6 +3331,11 @@ class $$RemoteAssetsTableOrderingComposer
     column: $table.deletedAt,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get mine => $composableBuilder(
+    column: $table.mine,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RemoteAssetsTableAnnotationComposer
@@ -3323,6 +3385,9 @@ class $$RemoteAssetsTableAnnotationComposer
 
   GeneratedColumn<DateTime> get deletedAt =>
       $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+
+  GeneratedColumn<bool> get mine =>
+      $composableBuilder(column: $table.mine, builder: (column) => column);
 }
 
 class $$RemoteAssetsTableTableManager
@@ -3367,6 +3432,7 @@ class $$RemoteAssetsTableTableManager
                 Value<bool> isFavorite = const Value.absent(),
                 Value<String> visibility = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
+                Value<bool> mine = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemoteAssetsCompanion(
                 id: id,
@@ -3380,6 +3446,7 @@ class $$RemoteAssetsTableTableManager
                 isFavorite: isFavorite,
                 visibility: visibility,
                 deletedAt: deletedAt,
+                mine: mine,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3395,6 +3462,7 @@ class $$RemoteAssetsTableTableManager
                 Value<bool> isFavorite = const Value.absent(),
                 Value<String> visibility = const Value.absent(),
                 Value<DateTime?> deletedAt = const Value.absent(),
+                Value<bool> mine = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RemoteAssetsCompanion.insert(
                 id: id,
@@ -3408,6 +3476,7 @@ class $$RemoteAssetsTableTableManager
                 isFavorite: isFavorite,
                 visibility: visibility,
                 deletedAt: deletedAt,
+                mine: mine,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

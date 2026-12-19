@@ -70,6 +70,10 @@ class RemoteAssets extends Table {
   /// Set while it's in the trash.
   DateTimeColumn get deletedAt => dateTime().nullable()();
 
+  /// Yours; false for someone else's photo in an album shared with you
+  /// (shown in that album only).
+  BoolColumn get mine => boolean().withDefault(const Constant(true))();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -119,7 +123,7 @@ class PhoneDb extends _$PhoneDb {
   PhoneDb.open() : super(driftDatabase(name: 'thread'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   // The screens and the background backup can both have it open: wait for
   // the other instead of failing with "database is locked".
@@ -132,6 +136,7 @@ class PhoneDb extends _$PhoneDb {
           await m.createTable(remoteAlbums);
           await m.createTable(albumItems);
         }
+        if (from == 2) await m.addColumn(remoteAssets, remoteAssets.mine);
       },
       beforeOpen: (_) async {
         await customStatement('PRAGMA busy_timeout = 5000');
@@ -238,6 +243,13 @@ class PhoneDb extends _$PhoneDb {
   // ── The server's library ──
 
   Future<void> putRemote(List<RemoteAssetsCompanion> rows) => batch((b) => b.insertAllOnConflictUpdate(remoteAssets, rows));
+  /// Photos from albums shared with you: added, or updated without
+  /// changing whether they're yours.
+  Future<void> putShared(List<RemoteAssetsCompanion> rows) => batch((b) {
+        for (final r in rows) {
+          b.insert(remoteAssets, r.copyWith(mine: const Value(false)), onConflict: DoUpdate((_) => r.copyWith(mine: const Value.absent())));
+        }
+      });
   Future<void> putExifs(List<RemoteExifsCompanion> rows) => batch((b) => b.insertAllOnConflictUpdate(remoteExifs, rows));
   Future<void> putAlbums(List<RemoteAlbumsCompanion> rows) => batch((b) => b.insertAllOnConflictUpdate(remoteAlbums, rows));
   Future<void> putAlbumItems(List<AlbumItemsCompanion> rows) => batch((b) => b.insertAll(albumItems, rows, mode: InsertMode.insertOrIgnore));
@@ -277,6 +289,10 @@ class PhoneDb extends _$PhoneDb {
         variables: [Variable.withInt(BackupState.uploaded.index), Variable.withInt(BackupState.onServer.index), Variable.withInt(BackupState.skipped.index)],
         readsFrom: {phoneAssets, remoteAssets},
       ).asyncMap(phoneAssets.mapFromRow).get();
+
+  Future<void> dropPhone(List<String> ids) => (delete(phoneAssets)..where((a) => a.id.isIn(ids))).go();
+
+  Future<RemoteAsset?> remoteById(String id) => (select(remoteAssets)..where((a) => a.id.equals(id))).getSingleOrNull();
 
   Future<void> setFavorite(Set<String> ids, bool on) =>
       (update(remoteAssets)..where((a) => a.id.isIn(ids))).write(RemoteAssetsCompanion(isFavorite: Value(on)));

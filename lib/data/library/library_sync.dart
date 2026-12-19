@@ -22,7 +22,7 @@ class LibrarySync {
   /// A short line per sync for the phone's log (counts only).
   void Function(String line)? log;
 
-  static const types = ['AssetsV2', 'AssetExifsV1', 'AlbumsV2', 'AlbumToAssetsV1'];
+  static const types = ['AssetsV2', 'AssetExifsV1', 'AlbumsV2', 'AlbumToAssetsV1', 'AlbumAssetsV2', 'AlbumAssetExifsV1'];
 
   Future<bool>? _running;
 
@@ -57,6 +57,7 @@ class LibrarySync {
   /// Stores a batch of lines; returns how many changed something.
   Future<int> store(List<SyncLine> lines) async {
     final assets = <String, RemoteAssetsCompanion>{};
+    final shared = <String, RemoteAssetsCompanion>{};
     final exifs = <String, RemoteExifsCompanion>{};
     final albums = <String, RemoteAlbumsCompanion>{};
     final items = <AlbumItemsCompanion>[];
@@ -69,6 +70,7 @@ class LibrarySync {
     Future<void> flush() async {
       await db.transaction(() async {
         if (assets.isNotEmpty) await db.putRemote(assets.values.toList());
+        if (shared.isNotEmpty) await db.putShared(shared.values.toList());
         if (exifs.isNotEmpty) await db.putExifs(exifs.values.toList());
         if (albums.isNotEmpty) await db.putAlbums(albums.values.toList());
         if (items.isNotEmpty) await db.putAlbumItems(items.toList());
@@ -77,6 +79,7 @@ class LibrarySync {
         if (goneItems.isNotEmpty) await db.dropAlbumItems(goneItems.toList());
       });
       assets.clear();
+      shared.clear();
       exifs.clear();
       albums.clear();
       items.clear();
@@ -91,6 +94,8 @@ class LibrarySync {
       final kind = switch (l.type) {
         'AssetV1' || 'AssetV2' => 'put',
         'AssetExifV1' => 'put',
+        'AlbumAssetCreateV2' || 'AlbumAssetUpdateV2' || 'AlbumAssetBackfillV2' || 'AlbumAssetCreateV1' || 'AlbumAssetUpdateV1' || 'AlbumAssetBackfillV1' => 'put',
+        'AlbumAssetExifCreateV1' || 'AlbumAssetExifUpdateV1' || 'AlbumAssetExifBackfillV1' => 'put',
         'AlbumV1' || 'AlbumV2' => 'put',
         'AlbumToAssetV1' || 'AlbumToAssetBackfillV1' => 'put',
         'AssetDeleteV1' || 'AlbumDeleteV1' || 'AlbumToAssetDeleteV1' => 'drop',
@@ -108,9 +113,13 @@ class LibrarySync {
             // Hidden (a live photo's video part) or not a photo or video.
             if (d['id'] is String) goneAssets.add(d['id'] as String);
           } else {
-            assets[row.id.value] = row;
+            // From your own stream: yours, even if it came first via an album.
+            assets[row.id.value] = row.copyWith(mine: const Value(true));
           }
-        case 'AssetExifV1':
+        case 'AlbumAssetCreateV2' || 'AlbumAssetUpdateV2' || 'AlbumAssetBackfillV2' || 'AlbumAssetCreateV1' || 'AlbumAssetUpdateV1' || 'AlbumAssetBackfillV1':
+          final row = assetRow(d);
+          if (row != null) shared[row.id.value] = row;
+        case 'AssetExifV1' || 'AlbumAssetExifCreateV1' || 'AlbumAssetExifUpdateV1' || 'AlbumAssetExifBackfillV1':
           final row = exifRow(d);
           if (row != null) exifs[row.assetId.value] = row;
         case 'AlbumV1' || 'AlbumV2':

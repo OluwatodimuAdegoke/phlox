@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import '../models.dart';
 import '../repositories.dart';
 import 'sample_graph.dart';
@@ -37,6 +39,24 @@ class SampleCollections implements CollectionsSource {
 
   @override
   Future<void> restore(Set<String> ids) async {}
+
+  @override
+  Future<void> trash(Set<String> ids) async {}
+
+  @override
+  Future<void> addToAlbum(String albumId, Set<String> ids) async {}
+
+  @override
+  Future<String> createAlbum(String name, Set<String> ids) async => 'new';
+
+  @override
+  Future<File?> originalFile(Photo photo) async => null;
+
+  @override
+  Future<void> saveToPhone(Photo photo) async {}
+
+  @override
+  Future<bool> deleteFromPhone(Photo photo) async => false;
 
   @override
   Future<void> deleteForGood(Set<String> ids) async {}

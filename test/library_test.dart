@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
+import 'package:flutter/painting.dart' show AssetImage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -82,6 +84,27 @@ class FakeLibrary implements LibraryServer {
 
   @override
   Future<List<String>> smartSearch(String address, String query, {bool videos = false}) async => [_b, 'not-here', _a];
+
+  final trashed = <String>{};
+  final added = <String, Set<String>>{};
+
+  @override
+  Future<void> trash(String address, Set<String> ids) async => trashed.addAll(ids);
+
+  @override
+  Future<void> addToAlbum(String address, String albumId, Set<String> ids) async => (added[albumId] ??= {}).addAll(ids);
+
+  @override
+  Future<String> createAlbum(String address, String name, Set<String> ids) async {
+    added['new-$name'] = {...ids};
+    return 'new-$name';
+  }
+
+  @override
+  Future<void> original(String address, String id, File to) => to.writeAsString('original of $id');
+
+  @override
+  Future<String> myId(String address) async => 'me';
 }
 
 SyncLine line(String type, Map<String, Object?> data, String ack) => (type: type, data: data, ack: ack);
@@ -217,5 +240,55 @@ void main() {
     final cleared = make();
     expect(cleared.read(recentSearchesProvider), isEmpty);
     cleared.dispose();
+  });
+
+  test('photo actions: trash, albums, originals, and shared albums', () async {
+    final server = FakeLibrary([
+      line('AssetV2', asset(_a), 'a1'),
+      line('AlbumV2', {'id': _album, 'name': 'Shared trip', 'updatedAt': '2026-12-02T00:00:00.000Z'}, 'al1'),
+      // Someone else's photo in an album shared with you.
+      line('AlbumAssetCreateV2', asset(_b), 'aa1'),
+      line('AlbumToAssetV1', {'albumId': _album, 'assetId': _b}, 'at1'),
+      // Your own photo arriving through the album too stays yours.
+      line('AlbumAssetCreateV2', asset(_a), 'aa2'),
+    ]);
+    await LibrarySync(db: db, server: server, findServer: () async => 'x').run();
+    final rows = {for (final r in await db.allRemote()) r.id: r};
+    expect(rows[_a]!.mine, isTrue);
+    expect(rows[_b]!.mine, isFalse);
+
+    final pictures = PictureCache(server: server, findServer: () async => 'x', dir: () async => throw UnimplementedError());
+    final library = LiveLibrary(db: db, pictures: pictures, media: SampleMedia());
+    final photos = await library.loadAll();
+    expect(photos.map((p) => p.id), [_a], reason: "others' photos stay out of your timeline");
+    final dir = await Directory.systemTemp.createTemp('originals');
+    final collections = LiveCollections(db: db, library: library, server: server, address: () async => 'x', downloads: () async => dir);
+    final c = await collections.load(photos, const BackupStatus(done: 0, total: 0, network: 'wi-fi', running: false));
+    expect(c.albums.single.photos.map((p) => p.id), [_b], reason: 'but show in the shared album');
+
+    final file = await collections.originalFile(photos.single);
+    expect(await file!.readAsString(), 'original of $_a');
+
+    await collections.addToAlbum(_album, {_a, '1'});
+    expect(server.added[_album], {_a});
+    final made = await collections.createAlbum('dogs', {_a});
+    expect((await db.allAlbums()).map((a) => a.id), contains(made));
+
+    await collections.trash({_a});
+    expect(server.trashed, {_a});
+    expect((await library.loadAll()), isEmpty);
+    await dir.delete(recursive: true);
+  });
+
+  test('search by place, with or without words', () async {
+    final photos = [
+      Photo(id: 'p1', image: const AssetImage('x'), width: 1, height: 1, takenAt: DateTime(2026, 1, 1), place: 'austin, united states'),
+      Photo(id: 'p2', image: const AssetImage('x'), width: 1, height: 1, takenAt: DateTime(2026, 2, 1), place: 'montgomery, united states'),
+      Photo(id: 'p3', image: const AssetImage('x'), width: 1, height: 1, takenAt: DateTime(2026, 3, 1), place: 'austin, united states'),
+    ];
+    final search = LiveSearch(server: FakeLibrary(const []), address: () async => 'x');
+    const austin = SearchFilters(place: 'austin, united states');
+    expect((await search.search('', austin, photos)).map((p) => p.id), ['p3', 'p1']);
+    expect(await search.search('', const SearchFilters(), photos), isEmpty);
   });
 }

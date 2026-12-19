@@ -8,6 +8,7 @@ import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import 'album_sheets.dart';
 import '../photos/photo_set_page.dart';
 import '../shell/tab_header.dart';
 import 'trash_page.dart';
@@ -50,7 +51,7 @@ class LibraryTab extends ConsumerWidget {
                   button: true,
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => showComingLater(context, 'new album'),
+                    onTap: () => createAlbum(context, ref),
                     child: SizedBox(
                       height: 44,
                       child: Padding(

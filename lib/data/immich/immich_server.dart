@@ -335,4 +335,48 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
     final items = body is Map && body['assets'] is Map && (body['assets'] as Map)['items'] is List ? (body['assets'] as Map)['items'] as List : const [];
     return [for (final i in items) if (i is Map && i['id'] is String) i['id'] as String];
   }
+
+  @override
+  Future<void> trash(String address, Set<String> ids) => _authed('DELETE', address, '/assets', json: {'ids': ids.toList()});
+
+  @override
+  Future<void> addToAlbum(String address, String albumId, Set<String> ids) => _authed('PUT', address, '/albums/$albumId/assets', json: {'ids': ids.toList()});
+
+  @override
+  Future<String> createAlbum(String address, String name, Set<String> ids) async {
+    final r = await _authed('POST', address, '/albums', json: {'albumName': name, if (ids.isNotEmpty) 'assetIds': ids.toList()});
+    final j = _json(r);
+    if (j is Map && j['id'] is String) return j['id'] as String;
+    throw StateError('no album id');
+  }
+
+  @override
+  Future<void> original(String address, String id, File to) async {
+    final uri = _api(address, '/assets/$id/original');
+    final req = http.Request('GET', uri)
+      ..followRedirects = false
+      ..headers['authorization'] = 'Bearer ${await _token(uri)}'
+      ..headers['user-agent'] = 'Thread (Android)';
+    final r = await _client.send(req).timeout(_slow);
+    if (r.statusCode == 401) throw const SignedOutException();
+    if (r.statusCode != 200) {
+      await r.stream.drain<void>();
+      throw StateError('server said ${r.statusCode}');
+    }
+    final sink = to.openWrite();
+    try {
+      await r.stream.timeout(const Duration(minutes: 2)).pipe(sink);
+    } on Object {
+      await sink.close();
+      if (await to.exists()) await to.delete();
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String> myId(String address) async {
+    final j = _json(await _authed('GET', address, '/users/me'));
+    if (j is Map && j['id'] is String) return j['id'] as String;
+    throw StateError('no user id');
+  }
 }

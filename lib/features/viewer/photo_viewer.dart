@@ -10,6 +10,8 @@ import '../../core/widgets/thread_widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
 import 'video_view.dart';
+import 'package:share_plus/share_plus.dart';
+import '../library/album_sheets.dart';
 import '../graph/cluster_page.dart';
 
 /// Opens the viewer on [photo], swiping through [photos] (newest first).
@@ -79,7 +81,90 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
     _pages?.animateToPage(index, duration: const Duration(milliseconds: 320), curve: Curves.easeOutCubic);
   }
 
-  void _comingLater(String what) => showComingLater(context, what);
+  /// The ⋯ menu: what can be done with this photo.
+  Future<void> _more() async {
+    final photo = _photo;
+    final c = ThreadColors.of(context);
+    final options = <(String, String, Color?)>[
+      ('share', 'share', null),
+      if (photo.backedUp && !widget.inTrash) ...[
+        ('album', 'add to album', null),
+        ('save', 'save original to phone', null),
+        ('trash', 'move to trash', c.danger),
+      ],
+      if (!photo.backedUp) ('delete', 'delete from phone', c.danger),
+    ];
+    final picked = await showThreadSheet<String>(
+      context,
+      title: photo.isVideo ? 'this video' : 'this photo',
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (id, text, color) in options)
+            Semantics(
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).pop(id),
+                child: SizedBox(height: 52, child: Align(alignment: Alignment.centerLeft, child: Text(text, style: ThreadText.sans(17, color: color ?? c.ink)))),
+              ),
+            ),
+        ],
+      ),
+    );
+    if (picked == null || !mounted) return;
+    await _act(picked);
+  }
+
+  /// One action on this photo: share, album, save, trash or delete.
+  Future<void> _act(String action) async {
+    final photo = _photo;
+    final source = ref.read(collectionsSourceProvider);
+    if (action == 'trash' && !photo.backedUp) action = 'delete';
+    if ((action == 'album' || action == 'save') && !photo.backedUp) {
+      showNote(context, 'this one is only on the phone. it can be added once it has backed up');
+      return;
+    }
+    switch (action) {
+      case 'share':
+        showNote(context, photo.backedUp ? 'getting the original from the pi…' : 'opening share…');
+        try {
+          final file = await source.originalFile(photo);
+          if (file == null) throw StateError('no file');
+          await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+        } on Object {
+          if (mounted) showNote(context, "couldn't get the file to share");
+        }
+      case 'album':
+        await addToAlbum(context, ref, {photo.id});
+      case 'save':
+        showNote(context, 'saving the original…');
+        try {
+          await source.saveToPhone(photo);
+          if (mounted) showNote(context, 'saved to pictures/thread');
+        } on Object {
+          if (mounted) showNote(context, "couldn't save it");
+        }
+      case 'trash':
+        final nav = Navigator.of(context);
+        try {
+          await source.trash({photo.id});
+          if (!mounted) return;
+          showNote(context, 'moved to trash · restore it from library › trash');
+          nav.pop();
+        } on Object {
+          if (mounted) showNote(context, "couldn't move it to trash. is the pi reachable?");
+        }
+      case 'delete':
+        final nav = Navigator.of(context);
+        final gone = await source.deleteFromPhone(photo);
+        if (!mounted) return;
+        if (gone) {
+          showNote(context, 'deleted from the phone');
+          nav.pop();
+        }
+    }
+  }
 
   /// Back to the library; the viewer closes and the trash page updates.
   Future<void> _restore() async {
@@ -157,7 +242,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                     ),
                     _IconButton(
                       label: 'more',
-                      onTap: () => _comingLater('more'),
+                      onTap: _more,
                       child: ThreadIcon(ThreadIconKind.more, color: c.ink),
                     ),
                   ],
@@ -257,7 +342,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                 _Actions(
                   favorite: favorite,
                   onFavorite: () => ref.read(favoritesProvider.notifier).toggle(photo.id),
-                  onOther: _comingLater,
+                  onOther: _act,
                 ),
             ],
           ),
@@ -473,9 +558,9 @@ class _Actions extends StatelessWidget {
                 icon: ThreadIcon(favorite ? ThreadIconKind.heartFilled : ThreadIconKind.heart, size: 16, color: favorite ? c.accent : c.muted),
               ),
               action('share', () => onOther('share')),
-              action('album', () => onOther('adding to an album')),
+              action('album', () => onOther('album')),
               action('save', () => onOther('save')),
-              action('delete', () => onOther('delete')),
+              action('delete', () => onOther('trash')),
             ],
           ),
         ),

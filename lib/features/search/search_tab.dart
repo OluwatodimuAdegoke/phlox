@@ -33,7 +33,11 @@ class _SearchTabState extends ConsumerState<SearchTab> {
 
   void _search(String q) {
     final t = q.trim();
-    if (t.isEmpty) return _clear();
+    if (t.isEmpty) {
+      // A place on its own still shows its photos.
+      if (_filters.place != null) return setState(() => _query = '');
+      return _clear();
+    }
     _text.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: t.length));
     ref.read(recentSearchesProvider.notifier).add(t);
     setState(() => _query = t);
@@ -117,8 +121,8 @@ class _SearchTabState extends ConsumerState<SearchTab> {
                   ),
                   _FilterButton(
                     name: 'where',
-                    value: 'any',
-                    onTap: () => showComingLater(context, 'searching by place'),
+                    value: _filters.place?.split(',').first ?? 'any',
+                    onTap: _pickPlace,
                   ),
                   _FilterButton(
                     name: 'type',
@@ -193,6 +197,25 @@ class _SearchTabState extends ConsumerState<SearchTab> {
         SearchWhen.last3Months => 'last 3 months',
         SearchWhen.thisYear => 'this year',
       };
+
+  /// Places the photos were taken, most photos first.
+  void _pickPlace() {
+    final photos = ref.read(photosProvider).value ?? const <Photo>[];
+    final counts = <String, int>{};
+    for (final p in photos) {
+      final place = p.place;
+      if (place != null) counts[place] = (counts[place] ?? 0) + 1;
+    }
+    final places = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    if (places.isEmpty) {
+      showNote(context, 'no photos with a place yet');
+      return;
+    }
+    _pick<String?>('where', [null, ...places], _filters.place, (p) => p == null ? 'anywhere' : '$p · ${counts[p]}', (v) {
+      setState(() => _filters = _filters.copyWith(place: () => v));
+      if (_text.text.trim().isEmpty) _search('');
+    });
+  }
 
   void _pick<T>(String title, List<T> options, T current, String Function(T) label, ValueChanged<T> onPick) {
     _focus.unfocus();

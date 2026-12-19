@@ -114,7 +114,16 @@ class SettingsScreen extends ConsumerWidget {
                       chevron: true,
                       onTap: () => _pickGrouping(context, ref),
                     ),
-                    SettingRow(title: 'location', titleColor: c.muted, value: 'no locations yet'),
+                    Builder(builder: (context) {
+                      final photos = ref.watch(photosProvider).value ?? const [];
+                      final placed = photos.where((p) => p.place != null).length;
+                      return SettingRow(
+                        title: 'location',
+                        subtitle: placed == 0 ? null : 'names clusters and links photos from the same spot',
+                        titleColor: placed == 0 ? c.muted : null,
+                        value: placed == 0 ? 'no locations yet' : '$placed of ${photos.length} photos',
+                      );
+                    }),
                     const SectionLabel('account'),
                     SettingRow(title: 'signed in as', value: email ?? '—'),
                     Align(

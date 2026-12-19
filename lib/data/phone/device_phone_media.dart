@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:permission_handler/permission_handler.dart' as ph;
@@ -112,4 +113,16 @@ class DevicePhoneMedia implements PhoneMedia {
     final h = long ? (1440 * a.height / (a.width == 0 ? 1 : a.width)).round() : 1440;
     return a.thumbnailDataWithSize(ThumbnailSize(w, h), quality: 90);
   }
+
+  @override
+  Future<void> saveToGallery(File file, String name, {required bool isVideo}) async {
+    if (isVideo) {
+      await PhotoManager.editor.saveVideo(file, title: name, relativePath: 'Pictures/Thread');
+    } else {
+      await PhotoManager.editor.saveImageWithPath(file.path, title: name, relativePath: 'Pictures/Thread');
+    }
+  }
+
+  @override
+  Future<List<String>> delete(List<String> ids) => PhotoManager.editor.deleteWithIds(ids);
 }
