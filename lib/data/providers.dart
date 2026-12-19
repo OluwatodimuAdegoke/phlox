@@ -60,6 +60,9 @@ final monthsProvider = FutureProvider<List<MonthGroup>>((ref) async {
 });
 
 /// The photo graph, laid out and ready to draw.
+/// Whether the graph helper on the Pi answers; null while there is none.
+final helperRunningProvider = FutureProvider.autoDispose<bool?>((ref) async => ref.watch(serverSourceProvider).helperRunning);
+
 final graphProvider = FutureProvider<PhotoGraph>((ref) async {
   final photos = await ref.watch(photosProvider.future);
   return ref.watch(graphSourceProvider).load(photos);

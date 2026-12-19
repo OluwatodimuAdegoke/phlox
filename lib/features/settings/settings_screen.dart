@@ -25,7 +25,6 @@ class SettingsScreen extends ConsumerWidget {
     final c = ThreadColors.of(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
     final s = ref.watch(settingsProvider);
-    final server = ref.watch(serverSourceProvider);
     final conn = ref.watch(connectionProvider);
     final email = ref.watch(signedInAsProvider).value;
     final showThread = ref.watch(showThreadProvider);
@@ -98,8 +97,8 @@ class SettingsScreen extends ConsumerWidget {
                     const SectionLabel('graph'),
                     SettingRow(
                       title: 'graph helper on the pi',
-                      value: switch (server.helperRunning) { true => 'running', false => 'not answering', null => 'not set up yet' },
-                      valueColor: switch (server.helperRunning) { true => c.accent, false => c.danger, null => c.muted },
+                      value: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => 'running', AsyncData(value: false) => 'not answering', AsyncData() => "can't reach the pi", _ => 'checking…' },
+                      valueColor: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => c.accent, AsyncData(value: false) => c.danger, _ => c.muted },
                     ),
                     SettingRow(
                       title: 'group photos by',

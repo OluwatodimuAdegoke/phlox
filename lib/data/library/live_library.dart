@@ -10,6 +10,7 @@ import '../db/phone_db.dart';
 import '../models.dart';
 import '../providers.dart';
 import '../repositories.dart';
+import 'helper_graph.dart';
 import 'images.dart';
 import 'library_sync.dart';
 
@@ -264,9 +265,11 @@ class LiveSearch implements SearchSource {
 }
 
 /// The live library's providers, for main.dart.
-List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer server, required PictureCache pictures, required PhoneMedia media}) {
+List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer server, required PictureCache pictures, required PhoneMedia media, required HelperGraph Function(Future<String?> Function() address) graph}) {
   final library = LiveLibrary(db: db, pictures: pictures, media: media);
   return [
+    graphSourceProvider.overrideWith((ref) => graph(() => _address(ref))),
+    helperRunningProvider.overrideWith((ref) => (ref.watch(graphSourceProvider) as HelperGraph).running()),
     liveLibraryProvider.overrideWithValue(true),
     libraryServerProvider.overrideWithValue(server),
     pictureCacheProvider.overrideWithValue(pictures),

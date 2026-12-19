@@ -1,0 +1,167 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'dart:ui';
+
+import 'package:http/http.dart' as http;
+
+import '../graph_models.dart';
+import '../immich/net_rules.dart';
+import '../immich/session_store.dart';
+import '../models.dart';
+
+/// Something to tell the person instead of drawing the graph.
+class GraphProblem implements Exception {
+  const GraphProblem(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// The graph from the Thread helper on the Pi (its own repo:
+/// thread-helper). Same host as Immich, port [port]. The last graph is
+/// kept on the phone, so it opens at once and works when the helper
+/// can't be reached; the helper only sends it again when it changed.
+class HelperGraph implements GraphSource {
+  HelperGraph({required this.sessions, required this.address, required this.cacheFile, http.Client? client, this.port = defaultPort, this.allowed = checkAllowed, this.wait = const Duration(seconds: 10)})
+      : _client = client ?? http.Client();
+
+  static const defaultPort = 2290;
+
+  final SessionStore sessions;
+
+  /// Immich's address now, or null when the Pi can't be reached.
+  final Future<String?> Function() address;
+  final Future<File> Function() cacheFile;
+  final int port;
+  final Future<String?> Function(Uri uri) allowed;
+  final Duration wait;
+  final http.Client _client;
+
+  /// The helper's address next to an Immich address.
+  Uri helperUri(String immich, String path) {
+    final u = Uri.parse(normalizeAddress(immich));
+    return u.replace(port: port, path: path);
+  }
+
+  /// Whether the helper answers; null when the Pi itself can't be reached.
+  Future<bool?> running() async {
+    final at = await address();
+    if (at == null) return null;
+    try {
+      final uri = helperUri(at, '/api/health');
+      if (await allowed(uri) != null) return false;
+      final r = await _client.get(uri).timeout(const Duration(seconds: 4));
+      return r.statusCode == 200 && (jsonDecode(r.body) as Map)['ok'] == true;
+    } on Object {
+      return false;
+    }
+  }
+
+  @override
+  Future<PhotoGraph> load(List<Photo> photos) async {
+    final file = await cacheFile();
+    Map<String, Object?>? cached;
+    try {
+      if (await file.exists()) cached = (jsonDecode(await file.readAsString()) as Map).cast();
+    } on Object {
+      cached = null;
+    }
+    Map<String, Object?>? fresh;
+    try {
+      fresh = await _fetch(cached?['version'] as String?);
+    } on GraphProblem {
+      if (cached == null) rethrow;
+    }
+    final doc = fresh ?? cached;
+    if (doc == null) throw const GraphProblem("can't reach the graph helper");
+    if (fresh != null && fresh != cached) await file.writeAsString(jsonEncode(fresh));
+    return fromJson(doc, photos);
+  }
+
+  /// The new graph, or null when the one kept is still current.
+  Future<Map<String, Object?>?> _fetch(String? version) async {
+    final at = await address();
+    if (at == null) throw const GraphProblem("can't reach the pi");
+    final s = await sessions.read();
+    if (s == null) throw const GraphProblem('sign in again');
+    final uri = helperUri(at, '/api/graph');
+    if (await allowed(uri) != null) throw const GraphProblem('address not allowed');
+    for (var attempt = 0; attempt < 12; attempt++) {
+      final http.Response r;
+      try {
+        r = await _client.get(uri, headers: {
+          'authorization': 'Bearer ${s.token}',
+          'accept': 'application/json',
+          if (version != null) 'if-none-match': '"$version"',
+        }).timeout(const Duration(seconds: 30));
+      } on Object {
+        throw const GraphProblem("the graph helper isn't answering. is it set up on the pi?");
+      }
+      switch (r.statusCode) {
+        case 200:
+          return (jsonDecode(r.body) as Map).cast();
+        case 304:
+          return null;
+        case 202:
+          // First build on the Pi: wait for it.
+          await Future<void>.delayed(wait);
+        case 401:
+          throw const GraphProblem('sign in again');
+        default:
+          throw GraphProblem('the graph helper said ${r.statusCode}');
+      }
+    }
+    throw const GraphProblem('the pi is still building your graph. try again in a minute');
+  }
+
+  /// The helper's JSON as a graph of the photos Thread shows. Photos it
+  /// doesn't know yet (no fingerprint, or not backed up) float on their own.
+  static PhotoGraph fromJson(Map<String, Object?> j, List<Photo> photos, {int seed = 11}) {
+    final shown = {for (final p in photos) p.id};
+    final rng = Random(seed);
+    final clusters = <GraphCluster>[];
+    final nodes = <GraphNode>[];
+    final links = <GraphLink>[];
+    final placed = <String>{};
+
+    for (final c in (j['clusters'] as List? ?? const []).cast<Map>()) {
+      final ids = [for (final id in (c['photos'] as List? ?? const [])) if (id is String && shown.contains(id)) id];
+      if (ids.isEmpty) continue;
+      final hub = c['hub'] is Map ? Offset(((c['hub'] as Map)['x'] as num).toDouble(), ((c['hub'] as Map)['y'] as num).toDouble()) : Offset.zero;
+      final id = c['id'] as String;
+      clusters.add(GraphCluster(
+        id: id,
+        label: (c['label'] as String?) ?? '',
+        photoIds: ids,
+        hub: hub,
+        start: DateTime.tryParse(c['start'] as String? ?? '') ?? DateTime(1970),
+        end: DateTime.tryParse(c['end'] as String? ?? '') ?? DateTime(1970),
+      ));
+      for (final p in ids) {
+        links.add(GraphLink(PhotoGraph.hubId(id), p));
+      }
+    }
+    final clusterIds = {for (final c in clusters) c.id};
+    var spread = 300.0;
+    for (final n in (j['nodes'] as List? ?? const []).cast<Map>()) {
+      final id = n['id'];
+      if (id is! String || !shown.contains(id) || !placed.add(id)) continue;
+      final pos = Offset((n['x'] as num).toDouble(), (n['y'] as num).toDouble());
+      spread = max(spread, pos.distance);
+      final c = n['cluster'];
+      nodes.add(GraphNode(photoId: id, position: pos, clusterId: c is String && clusterIds.contains(c) ? c : null));
+    }
+    for (final l in (j['links'] as List? ?? const []).cast<Map>()) {
+      final a = l['a'], b = l['b'];
+      if (a is String && b is String && placed.contains(a) && placed.contains(b)) links.add(GraphLink(a, b));
+    }
+    for (final p in photos) {
+      if (placed.contains(p.id)) continue;
+      final a = rng.nextDouble() * 2 * pi;
+      nodes.add(GraphNode(photoId: p.id, position: Offset(cos(a), sin(a)) * (spread + 60 + rng.nextDouble() * 80)));
+    }
+    return PhotoGraph(clusters: clusters, nodes: nodes, links: links);
+  }
+}

@@ -17,6 +17,7 @@ import 'data/connection.dart';
 import 'data/db/phone_db.dart';
 import 'data/immich/immich_server.dart';
 import 'data/immich/session_store.dart';
+import 'data/library/helper_graph.dart';
 import 'data/library/images.dart';
 import 'data/library/live_library.dart';
 import 'data/phone/device_phone_media.dart';
@@ -29,7 +30,8 @@ Future<void> main() async {
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   // Settings live on the phone; read them once before the first frame.
   final prefs = await SharedPreferences.getInstance();
-  final server = ImmichServer(sessions: SecureSessionStore());
+  final sessions = SecureSessionStore();
+  final server = ImmichServer(sessions: sessions);
   final db = PhoneDb.open();
   final media = DevicePhoneMedia();
   late final ProviderContainer container;
@@ -62,12 +64,18 @@ Future<void> main() async {
       // The phone's real permissions and folders.
       phoneMediaProvider.overrideWithValue(media),
       // The real library: the server's copied to the phone, plus the
-      // phone's photos not backed up yet. The graph is still sample data.
+      // phone's photos not backed up yet. The graph from the helper on the
+      // Pi (thread-helper).
       ...liveLibraryOverrides(
         db: db,
         server: server,
         pictures: pictures,
         media: media,
+        graph: (address) => HelperGraph(
+          sessions: sessions,
+          address: address,
+          cacheFile: () async => File('${(await getApplicationSupportDirectory()).path}/graph.json'),
+        ),
       ),
     ],
   );

@@ -9,6 +9,7 @@ import '../../core/theme/thread_theme.dart';
 import '../../data/graph_models.dart';
 import '../../data/models.dart';
 import '../../core/widgets/thread_widgets.dart';
+import '../../data/library/helper_graph.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 import '../viewer/photo_viewer.dart';
@@ -430,7 +431,18 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
     return graph.when(
       loading: () => const SizedBox.shrink(),
       error: (e, _) => Center(
-        child: Text("couldn't load the graph", style: ThreadText.mono(12, color: GraphColors.label)),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => ref.invalidate(graphProvider),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(e is GraphProblem ? e.message : "couldn't load the graph", textAlign: TextAlign.center, style: ThreadText.mono(12, color: GraphColors.label)),
+              const SizedBox(height: 10),
+              Text('tap to try again', style: ThreadText.mono(11, color: GraphColors.label.withValues(alpha: 0.6))),
+            ]),
+          ),
+        ),
       ),
       data: (g) {
         if (g.nodes.isEmpty) {
