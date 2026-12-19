@@ -571,9 +571,9 @@ class OutlineButton extends StatelessWidget {
           constraints: const BoxConstraints(minHeight: 46),
           width: expand ? double.infinity : null,
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(border: Border.all(color: onTap == null ? c.line : c.ink), borderRadius: BorderRadius.circular(12)),
+          decoration: BoxDecoration(border: Border.all(color: onTap == null || busy ? c.line : c.ink), borderRadius: BorderRadius.circular(12)),
           alignment: Alignment.center,
-          child: Text(busy ? '$label…' : label, style: ThreadText.sans(15, color: onTap == null ? c.muted : c.ink)),
+          child: _ButtonLabel(label: label, busy: busy, style: ThreadText.sans(15, color: onTap == null || busy ? c.muted : c.ink)),
         ),
       ),
     );
@@ -603,9 +603,32 @@ class PrimaryButton extends StatelessWidget {
           height: 54,
           decoration: BoxDecoration(color: on ? c.ink : c.line, borderRadius: BorderRadius.circular(14)),
           alignment: Alignment.center,
-          child: Text(busy ? '$label…' : label, style: ThreadText.sans(16, weight: FontWeight.w500, color: on ? c.background : c.muted)),
+          child: _ButtonLabel(label: label, busy: busy, style: ThreadText.sans(16, weight: FontWeight.w500, color: on ? c.background : c.muted)),
         ),
       ),
+    );
+  }
+}
+
+/// A button's words, with a small spinner while what it started is going.
+class _ButtonLabel extends StatelessWidget {
+  const _ButtonLabel({required this.label, required this.busy, required this.style});
+
+  final String label;
+  final bool busy;
+  final TextStyle style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(label, style: style);
+    if (!busy) return text;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox.square(dimension: 14, child: CircularProgressIndicator(strokeWidth: 1.6, color: ThreadColors.of(context).accent)),
+        const SizedBox(width: 10),
+        text,
+      ],
     );
   }
 }

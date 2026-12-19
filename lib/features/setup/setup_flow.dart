@@ -329,8 +329,14 @@ class _ServerStepState extends ConsumerState<_ServerStep> {
   var _busy = false;
 
   Future<void> _test() async {
+    if (_busy) return;
     FocusManager.instance.primaryFocus?.unfocus();
-    setState(() => _busy = true);
+    // The old answers go, so new ones are seen to arrive even if the same.
+    setState(() {
+      _busy = true;
+      _homeCheck = null;
+      _awayCheck = null;
+    });
     final server = ref.read(serverSourceProvider);
     final tested = (widget.home.text, widget.away.text);
     final checks = await Future.wait([server.check(widget.home.text), server.check(widget.away.text)]);

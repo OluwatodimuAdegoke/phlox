@@ -254,7 +254,12 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
   var _busy = false;
 
   Future<void> _test() async {
-    setState(() => _busy = true);
+    if (_busy) return;
+    // The old answer goes, so a new one is seen to arrive even if it's the same.
+    setState(() {
+      _busy = true;
+      _result = null;
+    });
     final r = await ref.read(serverSourceProvider).check(widget.controller.text);
     if (!mounted) return;
     setState(() {
