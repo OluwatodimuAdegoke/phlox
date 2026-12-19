@@ -318,7 +318,7 @@ void main() {
 
   test('switching account forgets only when the account changes', () async {
     var forgot = 0;
-    var account = 'pi|u-1';
+    var account = 'u-1';
     final container = ProviderContainer(overrides: [
       storeProvider.overrideWithValue(MemoryStore()),
       serverSourceProvider.overrideWithValue(_Accounts(() => account)),
@@ -327,12 +327,16 @@ void main() {
     addTearDown(container.dispose);
     Future<void> signIn() => switchAccount(container.read);
     await signIn();
-    expect((forgot, container.read(settingsProvider).account), (0, 'pi|u-1'), reason: 'first sign-in: nothing to forget');
+    expect((forgot, container.read(settingsProvider).account), (0, 'u-1'), reason: 'first sign-in: nothing to forget');
     await signIn();
     expect(forgot, 0, reason: 'same account again');
-    account = 'pi|u-2';
+    // Saved by the earlier version, with the address: still the same account.
+    container.read(settingsProvider.notifier).update((s) => s.copyWith(account: '100.101.237.30|u-1'));
     await signIn();
-    expect((forgot, container.read(settingsProvider).account), (1, 'pi|u-2'));
+    expect((forgot, container.read(settingsProvider).account), (0, 'u-1'));
+    account = 'u-2';
+    await signIn();
+    expect((forgot, container.read(settingsProvider).account), (1, 'u-2'));
   });
 
   test('photos deleted on the phone leave; backed-up ones stay', () async {

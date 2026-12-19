@@ -40,8 +40,9 @@ class MainActivity : FlutterActivity() {
             if (call.method != "stripLocation") return@setMethodCallHandler result.notImplemented()
             val path = call.argument<String>("path")!!
             val dir = call.argument<String>("dir")!!
+            val name = call.argument<String>("name") ?: java.io.File(path).name
             worker.execute {
-                val answer = runCatching { ShareCopy.stripLocation(path, dir) }
+                val answer = runCatching { ShareCopy.stripLocation(path, dir, name) }
                 runOnUiThread {
                     answer.fold({ result.success(it) }, { result.error("strip", it.message, null) })
                 }

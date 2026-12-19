@@ -165,7 +165,7 @@ class _HelperSheetState extends ConsumerState<HelperSheet> {
           if (s.problem != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(s.problem!, style: ThreadText.mono(11, color: c.danger))),
           row('your graph', building ? 'building…' : (s.builtAt == null ? 'not built yet' : 'built ${_ago(s.builtAt!)}')),
           if (s.photos != null) row('photos · clusters · links', '${s.photos} · ${s.clusters} · ${s.links}'),
-          if (s.lastError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text('last build failed: ${s.lastError}', style: ThreadText.mono(11, color: c.danger))),
+          if (s.lastError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(s.lastError!, style: ThreadText.mono(11, color: c.danger))),
           row('helper', 'v${s.version}'),
         ],
         const SizedBox(height: 14),

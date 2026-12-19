@@ -115,31 +115,20 @@ class LiveBackupNotifier extends BackupNotifier {
     return _status();
   }
 
-  /// Whether this side holds the one-backup-at-a-time lock.
-  var _claimed = false;
-
-  void _kick() async {
-    if (!ref.mounted) return;
-    // Already going: the engine runs another pass after this one.
-    if (_claimed) return unawaited(_engine.run().catchError((Object _) {}));
-    final schedule = ref.read(backgroundScheduleProvider);
-    // Set before asking, so a second kick meanwhile waits on this one.
-    _claimed = true;
-    // A background backup that's already going finishes on its own.
-    if (!await schedule.claim()) {
-      _claimed = false;
+  late final _turns = BackupTurns(
+    claim: () => ref.read(backgroundScheduleProvider).claim(),
+    release: () => ref.read(backgroundScheduleProvider).release(),
+    run: () async {
+      if (ref.mounted) await _engine.run();
+    },
+    skipped: () {
       // ignore: avoid_print
       print('ThreadBackup app: background run going, skipped');
-      return;
-    }
-    try {
-      if (ref.mounted) await _engine.run();
-    } on Object {
-      // Shown through the engine's state.
-    } finally {
-      _claimed = false;
-      await schedule.release();
-    }
+    },
+  );
+
+  void _kick() {
+    if (ref.mounted) unawaited(_turns.kick());
   }
 
   void _emit() {

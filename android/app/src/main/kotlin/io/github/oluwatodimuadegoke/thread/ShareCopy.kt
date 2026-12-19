@@ -30,7 +30,7 @@ object ShareCopy {
     )
 
     /** Writes the copy into [dir] and returns its path; throws if it can't be cleaned. */
-    fun stripLocation(path: String, dir: String): String {
+    fun stripLocation(path: String, dir: String, name: String): String {
         val src = File(path)
         val out = File(dir).apply { mkdirs() }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -38,7 +38,7 @@ object ShareCopy {
         val mime = bounds.outMimeType ?: sniff(src) ?: throw IllegalArgumentException("unknown kind of file")
         return when (mime) {
             in rewritable -> {
-                val copy = src.copyTo(File(out, src.name), overwrite = true)
+                val copy = src.copyTo(File(out, name), overwrite = true)
                 val exif = ExifInterface(copy)
                 for (tag in gpsTags) exif.setAttribute(tag, null)
                 // Edited photos can carry the location in XMP too.
@@ -50,13 +50,13 @@ object ShareCopy {
                 if (ExifInterface(copy).latLong != null) throw IllegalStateException("location still there")
                 copy.path
             }
-            in noLocation -> src.copyTo(File(out, src.name), overwrite = true).path
-            else -> asJpeg(src, out).path
+            in noLocation -> src.copyTo(File(out, name), overwrite = true).path
+            else -> asJpeg(src, out, File(name).nameWithoutExtension).path
         }
     }
 
     /** HEIC and others Android can't rewrite: sent as a new JPEG, with no details at all. */
-    private fun asJpeg(src: File, out: File): File {
+    private fun asJpeg(src: File, out: File, base: String): File {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) throw IllegalArgumentException("can't convert this photo here")
         val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(src)) { decoder, info, _ ->
             // Big photos (50 MP) are halved until under 25 MP, so they fit in memory.
@@ -66,7 +66,7 @@ object ShareCopy {
             decoder.setTargetSize(w, h)
             decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
         }
-        val file = File(out, src.nameWithoutExtension + ".jpg")
+        val file = File(out, "$base.jpg")
         file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
         bitmap.recycle()
         return file

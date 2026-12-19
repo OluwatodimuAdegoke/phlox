@@ -90,8 +90,12 @@ final connectionProvider = NotifierProvider<ConnectionNotifier, Connection>(Conn
 /// account's photos never show as yours and every photo is checked again.
 Future<void> switchAccount(Reader read) async {
   final now = await read(serverSourceProvider).account ?? '';
-  final before = read(settingsProvider).account;
-  if (now == before) return;
+  // Saved by an earlier version as "<server>|<id>": the same account.
+  final before = read(settingsProvider).account.split('|').last;
+  if (now == before) {
+    if (read(settingsProvider).account != now) read(settingsProvider.notifier).update((s) => s.copyWith(account: now));
+    return;
+  }
   if (before.isNotEmpty) await read(forgetAccountProvider)();
   read(settingsProvider.notifier).update((s) => s.copyWith(account: now));
 }

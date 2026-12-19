@@ -109,7 +109,7 @@ void main() {
       expect(await server.signIn('http://10.96.86.194:2283', 'me@home.lan', 'right'), isNull);
       final s = (await store.read())!;
       expect(s.token, 'tok-123');
-      expect(await server.account, '10.96.86.194|u-1', reason: 'which account, on which server');
+      expect(await server.account, 'u-1', reason: 'which account: the same whichever address was used');
       expect(s.email, 'me@home.lan');
       expect(jsonEncode(s.toJson()), isNot(contains('right')));
       expect(s.toString(), isNot(contains('tok-123')), reason: 'never print the token');

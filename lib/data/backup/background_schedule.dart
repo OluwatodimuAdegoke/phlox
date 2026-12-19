@@ -54,3 +54,56 @@ class AndroidSchedule implements BackgroundSchedule {
 }
 
 final backgroundScheduleProvider = Provider<BackgroundSchedule>((ref) => NoSchedule());
+
+/// Backups on this side, one at a time, and never while the background
+/// worker's: the shared lock is asked for first, and no pass starts until
+/// it's granted. Kicks that come in meanwhile become one more pass.
+class BackupTurns {
+  BackupTurns({required this.claim, required this.release, required this.run, this.skipped});
+
+  final Future<bool> Function() claim;
+  final Future<void> Function() release;
+  final Future<void> Function() run;
+  final void Function()? skipped;
+
+  /// Asking for, or holding, the lock.
+  var _claimed = false;
+
+  /// A kick came in meanwhile: one more pass before letting go.
+  var _again = false;
+
+  Future<void> kick() async {
+    if (_claimed) {
+      _again = true;
+      return;
+    }
+    _claimed = true;
+    _again = false;
+    final bool granted;
+    try {
+      granted = await claim();
+    } on Object {
+      _claimed = false;
+      return;
+    }
+    // A background backup that's already going finishes on its own.
+    if (!granted) {
+      _claimed = false;
+      skipped?.call();
+      return;
+    }
+    try {
+      do {
+        _again = false;
+        try {
+          await run();
+        } on Object {
+          // Shown through the engine's state.
+        }
+      } while (_again);
+    } finally {
+      _claimed = false;
+      await release();
+    }
+  }
+}

@@ -5,29 +5,28 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 /// The Immich login session: the token the server handed back at sign-in.
 /// The password is never kept.
 class Session {
-  const Session({required this.token, required this.email, this.userId = '', this.server = ''});
+  const Session({required this.token, required this.email, this.userId = ''});
 
   final String token;
   final String email;
 
-  /// The Immich account's id: tells one account from another.
+  /// The Immich account's id: tells one account from another. Immich's ids
+  /// are random UUIDs, so this also tells servers apart, whichever address
+  /// (home or away) was used to sign in.
   final String userId;
 
-  /// The server signed in to (its home address, as typed).
-  final String server;
+  /// Which account's photos these are.
+  String get account => userId;
 
-  /// Which account's photos these are: the same id on the same server.
-  String get account => userId.isEmpty ? '' : '$server|$userId';
-
-  Map<String, Object?> toJson() => {'token': token, 'email': email, 'userId': userId, 'server': server};
+  Map<String, Object?> toJson() => {'token': token, 'email': email, 'userId': userId};
 
   static Session? fromJson(String? text) {
     if (text == null) return null;
     try {
       final j = jsonDecode(text) as Map<String, Object?>;
-      final token = j['token'], email = j['email'], user = j['userId'], server = j['server'];
+      final token = j['token'], email = j['email'], user = j['userId'];
       if (token is! String || token.isEmpty) return null;
-      return Session(token: token, email: email is String ? email : '', userId: user is String ? user : '', server: server is String ? server : '');
+      return Session(token: token, email: email is String ? email : '', userId: user is String ? user : '');
     } on Object {
       return null;
     }

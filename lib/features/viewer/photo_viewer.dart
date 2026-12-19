@@ -139,7 +139,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
               return;
             }
           }
-          await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+          await SharePlus.instance.share(ShareParams(files: [XFile(file.path)], fileNameOverrides: [shareName(file)]));
         } on Object {
           if (mounted) showNote(context, "couldn't get the file to share");
         }

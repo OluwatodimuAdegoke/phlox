@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -82,6 +83,9 @@ Future<void> main() async {
     await prefs.reload();
     container.invalidate(settingsProvider);
   });
+  // Copies made for sharing (a video can be big): the apps they went to
+  // have read them by now.
+  unawaited(getTemporaryDirectory().then((t) => Directory('${t.path}/share').delete(recursive: true)).catchError((Object _) => Directory('')));
   runApp(
     UncontrolledProviderScope(container: container, child: const ThreadApp()),
   );

@@ -53,4 +53,28 @@ void main() {
     expect(await blankMp4Location(file), -1);
     expect(() => withoutLocation(file, Directory('${dir.path}/out'), isVideo: true), throwsFormatException);
   });
+
+  test("a motion photo's hidden video loses its location too", () async {
+    final where = '\u0000\u0012\u0015\u00c7+32.3625-086.2919/'.codeUnits;
+    final video = [
+      ...box('ftyp', 'isom'.codeUnits),
+      ...box('mdat', List.filled(32, 7)),
+      ...box('moov', box('udta', box('\u00a9xyz', where))),
+    ];
+    // JPEG, then Samsung's marker, then the video, then Samsung's trailer.
+    final bytes = [0xff, 0xd8, ...List.filled(100, 3), 0xff, 0xd9, ...'MotionPhoto_Data'.codeUnits, ...video, ...'SEFHjunk'.codeUnits];
+    final file = File('${dir.path}/p.jpg')..writeAsBytesSync(bytes);
+    expect(await blankHiddenVideos(file), 1);
+    final after = file.readAsBytesSync();
+    expect(after.length, bytes.length);
+    expect(String.fromCharCodes(after), isNot(contains('+32.3625')));
+    expect(after.sublist(0, 104), bytes.sublist(0, 104), reason: 'the photo itself is untouched');
+  });
+
+  test('a plain photo is left alone; shared names lose the id prefix', () async {
+    final file = File('${dir.path}/p.jpg')..writeAsBytesSync([0xff, 0xd8, ...List.filled(50, 1), 0xff, 0xd9]);
+    expect(await blankHiddenVideos(file), 0);
+    expect(shareName(File('/x/0bd2a1c4-5e6f-4a7b-8c9d-0e1f2a3b4c5d_20261218_175619.jpg')), '20261218_175619.jpg');
+    expect(shareName(File('/x/20261218_175619.jpg')), '20261218_175619.jpg');
+  });
 }

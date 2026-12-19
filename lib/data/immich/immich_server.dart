@@ -128,7 +128,6 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
           token: token,
           email: body is Map && body['userEmail'] is String ? body['userEmail'] as String : email,
           userId: body is Map && body['userId'] is String ? body['userId'] as String : '',
-          server: _api(address, '').host,
         ));
         return null;
       }
