@@ -150,9 +150,11 @@ class PhoneDb extends _$PhoneDb {
   Future<void> addNew(List<PhoneAssetsCompanion> rows) => batch((b) => b.insertAll(phoneAssets, rows, mode: InsertMode.insertOrIgnore));
 
   /// With [smallFirst], photos before videos (a file's size is only known
-  /// once it's read; videos are the big ones).
-  Future<List<PhoneAsset>> needingChecksum(int limit, {bool smallFirst = false}) => (select(phoneAssets)
-        ..where((a) => a.checksum.isNull() & a.state.isInValues([BackupState.waiting, BackupState.failed]))
+  /// once it's read; videos are the big ones). Failed ones only while they
+  /// have tries left, so an unreadable or vanished file isn't read again
+  /// and again in the same pass.
+  Future<List<PhoneAsset>> needingChecksum(int limit, {required int maxTries, bool smallFirst = false}) => (select(phoneAssets)
+        ..where((a) => a.checksum.isNull() & (a.state.equalsValue(BackupState.waiting) | (a.state.equalsValue(BackupState.failed) & a.tries.isSmallerThanValue(maxTries))))
         ..orderBy([if (smallFirst) (a) => OrderingTerm.asc(a.isVideo), (a) => OrderingTerm.desc(a.createdAt)])
         ..limit(limit))
       .get();
@@ -251,7 +253,8 @@ class PhoneDb extends _$PhoneDb {
            SUM(state = 0 AND is_video = 0) AS next_photos,
            SUM(state = 0 AND is_video = 1) AS next_videos,
            SUM(state = 3) AS failed,
-           SUM(state IN (1, 2) AND done_at >= CAST(strftime('%s', 'now', 'localtime', 'start of day', 'utc') AS INTEGER)) AS today,
+           -- Sent today: ones the server already had were only checked.
+           SUM(state = 1 AND done_at >= CAST(strftime('%s', 'now', 'localtime', 'start of day', 'utc') AS INTEGER)) AS today,
            MAX(done_at) AS last
          FROM phone_assets''',
       readsFrom: {phoneAssets},

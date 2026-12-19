@@ -45,7 +45,7 @@ Future<ProviderContainer> _open(WidgetTester tester, _Fake fake, List<Photo> pho
 }
 
 void main() {
-  testWidgets('pick photos in a cluster, trash them on the pi and the phone', (tester) async {
+  testWidgets('pick photos in a cluster, trash them on the server and the phone', (tester) async {
     final fake = _Fake();
     await _open(tester, fake, [_photo('a'), _photo('b'), _photo('c')]);
     expect(find.bySemanticsLabel('photo'), findsNWidgets(3));
@@ -61,8 +61,8 @@ void main() {
     await tester.tap(find.text('move 2 to trash'));
     await tester.pumpAndSettle();
     expect(find.text('move 2 photos to trash?'), findsOneWidget);
-    expect(find.text('trash on the pi only'), findsOneWidget);
-    await tester.tap(find.text('trash on the pi and the phone'));
+    expect(find.text('trash on the server only'), findsOneWidget);
+    await tester.tap(find.text('trash on the server and the phone'));
     await tester.pumpAndSettle();
 
     expect(fake.trashed, {'a', 'b'});
@@ -90,7 +90,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('move 2 to trash'));
     await tester.pumpAndSettle();
-    expect(find.text('trash on the pi and the phone'), findsNothing);
+    expect(find.text('trash on the server and the phone'), findsNothing);
     await tester.tap(find.text('move to trash'));
     await tester.pumpAndSettle();
     expect(fake.trashed, {'a', 'c'});

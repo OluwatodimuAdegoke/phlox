@@ -54,7 +54,7 @@ Future<String?> checkAllowed(Uri uri, {Future<List<InternetAddress>> Function(St
   return link.wifi || link.vpn ? null : 'plain http to your home address only works on wi-fi';
 }
 
-const _public = 'that address is on the internet. plain http only works on your home network or tailscale; use https';
+const _public = 'that address is on the internet. plain http only works on your home network or a vpn like tailscale; use https';
 
 /// Tailscale's ranges: 100.64.0.0/10 and fd7a:115c:a1e0::/48.
 bool isTailscale(InternetAddress a) {

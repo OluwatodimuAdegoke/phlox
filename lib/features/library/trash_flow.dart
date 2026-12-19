@@ -28,20 +28,21 @@ Future<Set<String>> trashPhotos(BuildContext context, WidgetRef ref, List<Photo>
     final what = photos.length == 1 ? (photos.first.isVideo ? 'this video' : 'this photo') : '${photos.length} photos';
     final picked = await showPhloxSheet<_Where>(
       context,
-      title: 'move $what to trash?',
+      title: onPi.isEmpty ? 'delete $what from the phone?' : 'move $what to trash?',
       builder: (context) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (copies.isNotEmpty)
             SheetOption(
-              text: 'trash on the pi and the phone',
-              note: "phone copies go to the phone's recycle bin",
+              // Only on the phone (not backed up yet): there's no server copy.
+              text: onPi.isEmpty ? 'delete from the phone' : 'trash on the server and the phone',
+              note: onPi.isEmpty ? "not backed up yet · goes to the phone's recycle bin" : "phone copies go to the phone's recycle bin",
               color: c.danger,
               onTap: () => Navigator.of(context).pop(_Where.piAndPhone),
             ),
           if (onPi.isNotEmpty)
             SheetOption(
-              text: copies.isEmpty ? 'move to trash' : 'trash on the pi only',
+              text: copies.isEmpty ? 'move to trash' : 'trash on the server only',
               note: copies.isEmpty ? '${photos.length == 1 ? 'not' : 'none'} on this phone · restorable from library › trash' : 'the phone keeps its copies',
               color: copies.isEmpty ? c.danger : null,
               onTap: () => Navigator.of(context).pop(_Where.pi),

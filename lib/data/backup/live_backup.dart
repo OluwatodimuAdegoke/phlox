@@ -171,7 +171,7 @@ class LiveBackupNotifier extends BackupNotifier {
       network: _net,
       running: !ref.read(settingsProvider).backupPaused,
       place: home ? 'home' : 'away',
-      route: home ? 'pi local address' : 'tailscale',
+      route: home ? 'home address' : 'away address',
       uploading: now == null ? null : _photo,
       uploadingName: now?.asset.name,
       uploadProgress: now?.progress ?? 0,

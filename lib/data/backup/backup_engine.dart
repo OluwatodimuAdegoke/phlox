@@ -191,7 +191,7 @@ class BackupEngine {
 
     while (!_stopping) {
       // Fingerprint a few, then send what's ready.
-      final unhashed = await db.needingChecksum(20, smallFirst: settings().smallFirst);
+      final unhashed = await db.needingChecksum(20, maxTries: maxTries, smallFirst: settings().smallFirst);
       for (final a in unhashed) {
         if (_stopping) return;
         final path = await media.pathOf(a.id);

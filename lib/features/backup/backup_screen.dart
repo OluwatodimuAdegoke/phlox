@@ -135,7 +135,7 @@ class BackupScreen extends ConsumerWidget {
                             action: 'retry',
                             onAction: backup.retry,
                           ),
-                        _QueueRow(knot: c.ink, title: 'done today', value: '${b.doneToday}'),
+                        _QueueRow(knot: c.ink, title: 'uploaded today', value: '${b.doneToday}'),
                       ],
                     ),
                   ],

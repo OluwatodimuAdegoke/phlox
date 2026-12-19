@@ -388,8 +388,8 @@ class _IconPainter extends CustomPainter {
   bool shouldRepaint(_IconPainter old) => old.kind != kind || old.color != color;
 }
 
-/// "couldn't [what]. is the pi reachable?": when a change to the server fails.
-void showFailed(BuildContext context, String what) => showNote(context, "couldn't $what. is the pi reachable?");
+/// "couldn't [what]. is your server reachable?": when a change to the server fails.
+void showFailed(BuildContext context, String what) => showNote(context, "couldn't $what. is your server reachable?");
 
 /// One choice in a sheet: its name, an optional line under it or count
 /// beside it, and a dot when it's the current one.

@@ -121,7 +121,8 @@ class _PhotoSetPageState extends ConsumerState<PhotoSetPage> {
       });
 
   Future<void> _trash() async {
-    final picked = [for (final p in widget.photos) if (_picked!.contains(p.id)) p];
+    final removed = ref.read(removedNowProvider);
+    final picked = [for (final p in widget.photos) if (_picked!.contains(p.id) && !removed.contains(p.id)) p];
     final gone = await trashPhotos(context, ref, picked);
     if (!mounted || gone.isEmpty) return;
     setState(() => _picked = null);
@@ -142,7 +143,9 @@ class _PhotoSetPageState extends ConsumerState<PhotoSetPage> {
     final photos = _photos;
     final picked = _picked;
     final canPick = !widget.inTrash && photos.isNotEmpty;
-    final all = picked != null && picked.length == photos.length;
+    // Only what's still on the page (a photo trashed elsewhere leaves it).
+    final pickedHere = picked == null ? 0 : photos.where((p) => picked.contains(p.id)).length;
+    final all = picked != null && pickedHere == photos.length;
     final dark = Theme.of(context).brightness == Brightness.dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(statusBarColor: Colors.transparent),
@@ -154,7 +157,7 @@ class _PhotoSetPageState extends ConsumerState<PhotoSetPage> {
         },
         child: Scaffold(
         backgroundColor: c.background,
-        bottomNavigationBar: picked == null ? null : _TrashBar(count: picked.length, onTrash: _trash),
+        bottomNavigationBar: picked == null ? null : _TrashBar(count: pickedHere, onTrash: _trash),
         body: SafeArea(
           bottom: false,
           child: CustomScrollView(
@@ -194,7 +197,7 @@ class _PhotoSetPageState extends ConsumerState<PhotoSetPage> {
                     children: [
                       PageTitle(widget.title),
                       const SizedBox(height: 6),
-                      Text(picked == null ? widget.subtitle : '${picked.length} of ${photos.length} picked', style: PhloxText.mono(11, color: picked == null ? c.muted : c.accent)),
+                      Text(picked == null ? widget.subtitle : '$pickedHere of ${photos.length} picked', style: PhloxText.mono(11, color: picked == null ? c.muted : c.accent)),
                     ],
                   ),
                 ),

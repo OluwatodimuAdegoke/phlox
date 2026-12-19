@@ -127,7 +127,7 @@ class BackupStatus {
     required this.network,
     required this.running,
     this.place = 'home',
-    this.route = 'pi local address',
+    this.route = 'home address',
     this.uploading,
     this.uploadProgress = 0,
     this.nextPhotos = 0,

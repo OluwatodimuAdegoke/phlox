@@ -29,7 +29,9 @@ object EditHandOff {
         val file = File(path)
         val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.files", file)
         val type = MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: if (isVideo) "video/*" else "image/*"
-        return open(activity, uri, type, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+        // Read only too: the editor saves a new copy, and Phlox's download
+        // stays the original (share and save use it).
+        return open(activity, uri, type, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
     private fun open(activity: Activity, uri: Uri, type: String, grant: Int): Boolean {

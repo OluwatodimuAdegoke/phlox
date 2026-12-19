@@ -128,7 +128,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
       final mediaId = await source.phoneCopy(photo);
       String? path;
       if (mediaId == null) {
-        if (mounted) showNote(context, 'getting the original from the pi…');
+        if (mounted) showNote(context, 'getting the original from your server…');
         path = (await source.originalFile(photo))?.path;
         if (path == null) throw StateError('no file');
       }
@@ -152,7 +152,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
       case 'edit':
         await _edit(photo, source);
       case 'share':
-        showNote(context, photo.backedUp ? 'getting the original from the pi…' : 'opening share…');
+        showNote(context, photo.backedUp ? 'getting the original from your server…' : 'opening share…');
         try {
           var file = await source.originalFile(photo);
           if (file == null) throw StateError('no file');
@@ -239,7 +239,8 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
     // Counted oldest first, like frames on a roll.
     final posInMonth = monthPhotos.length - monthPhotos.indexOf(photo);
     // The photo's cluster in the graph; the month stands in when it has none.
-    final cluster = ref.watch(graphProvider).value?.clusterOf(photo.id);
+    // With the graph off, no cluster link (and the graph isn't loaded).
+    final cluster = ref.watch(settingsProvider.select((s) => s.graphOn)) ? ref.watch(graphProvider).value?.clusterOf(photo.id) : null;
     final all = ref.watch(photosProvider).value ?? widget.photos;
     final linkText = cluster != null
         ? '${cluster.label} · photo ${cluster.photoIds.indexOf(photo.id) + 1} of ${cluster.size} ›'

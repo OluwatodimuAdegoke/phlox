@@ -73,7 +73,7 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                         SettingRow(
                           title: 'away address',
-                          value: s.awayAddress.isEmpty ? 'not set' : 'tailscale · ${shortAddress(s.awayAddress)}',
+                          value: s.awayAddress.isEmpty ? 'not set' : shortAddress(s.awayAddress),
                           chevron: true,
                           divider: false,
                           onTap: () => _editAddress(context, ref, home: false),
@@ -134,18 +134,23 @@ class SettingsScreen extends ConsumerWidget {
                     SettingsSection(
                       title: 'graph',
                       icon: 'chart-dots-3',
-                      summary: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => 'helper running', AsyncData(value: false) => 'helper not answering', AsyncData() => "can't reach the pi", _ => 'checking…' },
-                      summaryColor: switch (ref.watch(helperRunningProvider)) { AsyncData(value: false) => c.danger, _ => null },
+                      // Off: nothing here asks the helper.
+                      summary: !s.graphOn
+                          ? 'off'
+                          : switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => 'helper running', AsyncData(value: false) => 'helper not answering', AsyncData() => "can't reach your server", _ => 'checking…' },
+                      summaryColor: !s.graphOn ? null : switch (ref.watch(helperRunningProvider)) { AsyncData(value: false) => c.danger, _ => null },
                       children: [
+                        toggle('show the graph', s.graphOn, (s, on) => s.copyWith(graphOn: on), last: !s.graphOn),
+                        if (s.graphOn) ...[
                         SettingRow(
                           title: 'graph helper',
-                          value: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => 'running', AsyncData(value: false) => 'not answering', AsyncData() => "can't reach the pi", _ => 'checking…' },
+                          value: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => 'running', AsyncData(value: false) => 'not answering', AsyncData() => "can't reach your server", _ => 'checking…' },
                           valueColor: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => c.accent, AsyncData(value: false) => c.danger, _ => c.muted },
                           chevron: ref.watch(helperGraphProvider) != null,
                           onTap: ref.watch(helperGraphProvider) == null
                               ? null
                               : () async {
-                                  await showPhloxSheet<void>(context, title: 'graph helper on the pi', builder: (_) => const HelperSheet());
+                                  await showPhloxSheet<void>(context, title: 'graph helper', builder: (_) => const HelperSheet());
                                   ref.invalidate(helperRunningProvider);
                                 },
                         ),
@@ -165,6 +170,7 @@ class SettingsScreen extends ConsumerWidget {
                             value: placed == 0 ? 'none yet' : '$placed of ${photos.length} photos',
                           );
                         }),
+                        ],
                       ],
                     ),
                     SettingsSection(
@@ -310,7 +316,7 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
           onSubmitted: (_) => _test(),
         ),
         const SizedBox(height: 6),
-        Text(widget.home ? 'used on your home wi-fi' : 'your tailscale address · tailscale must be on', style: PhloxText.mono(11, color: c.muted)),
+        Text(widget.home ? 'used on your home wi-fi' : 'used away from home · a vpn like tailscale, or https', style: PhloxText.mono(11, color: c.muted)),
         if (_result != null) ...[
           const SizedBox(height: 12),
           StatusLine(text: _result!, ok: _ok),
@@ -345,7 +351,7 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
 Widget connectionLine(Connection conn) {
   final check = conn.check;
   if (conn.connected && check != null) {
-    final where = conn.place == Place.home ? 'home' : 'away · tailscale';
+    final where = conn.place == Place.home ? 'home' : 'away';
     return StatusLine(text: 'connected at $where · immich ${check.version} · ${check.millis} ms', ok: true);
   }
   if (conn.looking) return const StatusLine(text: 'looking for your server…', ok: null);

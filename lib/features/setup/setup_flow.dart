@@ -379,7 +379,7 @@ class _ServerStepState extends ConsumerState<_ServerStep> {
         const _Hint("your server's number on your home wi-fi · names like photos.local don't work on android"),
         const _FieldLabel('away address'),
         LineField(controller: widget.away, mono: true, keyboardType: TextInputType.url, hint: '100.64.0.1:2283', label: 'away address', onSubmitted: (_) => _test()),
-        const _Hint('its tailscale address, starts with 100. · tailscale must be on'),
+        const _Hint('how to reach it away from home: a vpn address like tailscale (vpn on), or https'),
         const SizedBox(height: 18),
         Align(alignment: Alignment.centerLeft, child: OutlineButton(label: 'test both', expand: false, busy: _busy, onTap: _test)),
         if (_homeCheck != null) ...[

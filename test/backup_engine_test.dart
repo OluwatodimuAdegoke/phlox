@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phlox/data/backup/backup_engine.dart';
@@ -28,8 +30,11 @@ class FakePhone extends SampleMedia {
   @override
   Future<List<PhoneFile>> files(String folderId) async => folderId == 'cam' ? camera : shots;
 
+  /// Gone from the phone after the scan found them.
+  final missing = <String>{};
+
   @override
-  Future<String?> pathOf(String id) async => '/fake/$id';
+  Future<String?> pathOf(String id) async => missing.contains(id) ? null : '/fake/$id';
 }
 
 /// A server that already has c0 and takes everything else.
@@ -94,6 +99,8 @@ void main() {
     final c = await counts();
     expect(c.done, 6);
     expect(c.total, 6);
+    // c0 was only checked (the server had it): not an upload.
+    expect(c.doneToday, 5);
     expect((await db.byId('c0'))!.state, BackupState.onServer);
     // Newest first.
     expect(server.sent.first, 'v0');
@@ -244,5 +251,24 @@ void main() {
     server.onSent = null;
     await e.run();
     expect(server.sent, hasLength(5), reason: 'back in phlox, it carries on');
+  });
+
+  test('a file gone mid-pass, or one that cannot be read, does not stall the pass', () async {
+    phone.missing.add('c2');
+    final run = BackupEngine(
+      db: db,
+      media: phone,
+      server: server,
+      settings: () => settings,
+      updateSettings: (change) => settings = change(settings),
+      findServer: () async => 'http://192.168.1.20:2283',
+      network: () async => net,
+      hash: (path) async => path.endsWith('c3') ? throw const FileSystemException('unreadable') : 'sum-${path.split('/').last}',
+    ).run();
+    // Used to go round forever, picking the same files again.
+    await run.timeout(const Duration(seconds: 5));
+    expect(server.sent, unorderedEquals(['c1', 'c4', 'v0']));
+    expect((await db.byId('c2'))!.state, BackupState.failed);
+    expect((await db.byId('c3'))!.state, BackupState.failed);
   });
 }

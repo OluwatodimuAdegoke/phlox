@@ -45,6 +45,18 @@ class HelperGraph implements GraphSource {
   final Duration quickWait;
   final http.Client _client;
 
+  /// Every request to the helper goes through here. Redirects aren't
+  /// followed: one could carry the login to an address the private-address
+  /// rule never saw (the same rule as the Immich requests).
+  Future<http.Response> _call(String method, Uri uri, {Map<String, String> headers = const {}, String? body, required Duration timeout}) async {
+    final req = http.Request(method, uri)
+      ..followRedirects = false
+      ..headers.addAll(headers);
+    if (body != null) req.body = body;
+    final streamed = await _client.send(req).timeout(timeout);
+    return http.Response.fromStream(streamed).timeout(timeout);
+  }
+
   /// The helper's address next to an Immich address.
   Uri helperUri(String immich, String path) {
     final u = Uri.parse(normalizeAddress(immich));
@@ -58,7 +70,7 @@ class HelperGraph implements GraphSource {
     try {
       final uri = helperUri(at, '/api/health');
       if (await allowed(uri) != null) return false;
-      final r = await _client.get(uri).timeout(const Duration(seconds: 4));
+      final r = await _call('GET', uri, timeout: const Duration(seconds: 4));
       return r.statusCode == 200 && (jsonDecode(r.body) as Map)['ok'] == true;
     } on Object {
       return false;
@@ -67,7 +79,7 @@ class HelperGraph implements GraphSource {
 
   Future<(Uri, Map<String, String>)> _authed(String path) async {
     final at = await address();
-    if (at == null) throw const GraphProblem("can't reach the pi");
+    if (at == null) throw const GraphProblem("can't reach your server");
     final s = await sessions.read();
     if (s == null) throw const GraphProblem('sign in again');
     final uri = helperUri(at, path);
@@ -80,9 +92,9 @@ class HelperGraph implements GraphSource {
     final (uri, headers) = await _authed('/api/status');
     final http.Response r;
     try {
-      r = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 8));
+      r = await _call('GET', uri, headers: headers, timeout: const Duration(seconds: 8));
     } on Object {
-      throw const GraphProblem("the graph helper isn't answering. is it set up on the pi?");
+      throw const GraphProblem("the graph helper isn't answering. is it set up on your server?");
     }
     if (r.statusCode == 401) throw const GraphProblem('sign in again');
     if (r.statusCode != 200) throw GraphProblem('the graph helper said ${r.statusCode}');
@@ -94,7 +106,7 @@ class HelperGraph implements GraphSource {
     final (uri, headers) = await _authed('/api/graph/rebuild');
     final http.Response r;
     try {
-      r = await _client.post(uri, headers: headers).timeout(const Duration(seconds: 8));
+      r = await _call('POST', uri, headers: headers, timeout: const Duration(seconds: 8));
     } on Object {
       throw const GraphProblem("the graph helper isn't answering");
     }
@@ -104,12 +116,14 @@ class HelperGraph implements GraphSource {
 
   /// Asks for a rebuild and waits until it's done (usually under a second;
   /// the first after a helper update can take ~15 s, so up to 90 s).
+  /// Throws if it's still going after that, instead of saying it's done.
   Future<void> rebuildAndWait({Duration every = const Duration(seconds: 2), int tries = 45}) async {
     await rebuild();
     for (var i = 0; i < tries; i++) {
       await Future<void>.delayed(every);
       if (!(await status()).building) return;
     }
+    throw const GraphProblem('still building. the graph updates by itself when it\'s done');
   }
 
   /// Drops the graph kept on the phone (signing out, another account).
@@ -131,17 +145,17 @@ class HelperGraph implements GraphSource {
       _change('/api/clusters/remove', {'photos': cluster.photoIds, 'removed': removed}, 'remove clusters');
 
   /// Sends a change to a cluster. [what] finishes "update the graph helper
-  /// on the pi to …" for a helper too old to know it.
+  /// on your server to …" for a helper too old to know it.
   Future<void> _change(String path, Map<String, Object> body, String what) async {
     final (uri, headers) = await _authed(path);
     final http.Response r;
     try {
-      r = await _client.post(uri, headers: {...headers, 'content-type': 'application/json'}, body: jsonEncode(body)).timeout(const Duration(seconds: 10));
+      r = await _call('POST', uri, headers: {...headers, 'content-type': 'application/json'}, body: jsonEncode(body), timeout: const Duration(seconds: 10));
     } on Object {
       throw const GraphProblem("the graph helper isn't answering");
     }
     if (r.statusCode == 401) throw const GraphProblem('sign in again');
-    if (r.statusCode == 404) throw GraphProblem('update the graph helper on the pi to $what');
+    if (r.statusCode == 404) throw GraphProblem('update the graph helper on your server to $what');
     if (r.statusCode >= 300) throw GraphProblem('the graph helper said ${r.statusCode}');
   }
 
@@ -194,7 +208,7 @@ class HelperGraph implements GraphSource {
   /// The new graph, or null when the one kept is still current.
   Future<Map<String, Object?>?> _fetch(String? version) async {
     final at = await address();
-    if (at == null) throw const GraphProblem("can't reach the pi");
+    if (at == null) throw const GraphProblem("can't reach your server");
     final s = await sessions.read();
     if (s == null) throw const GraphProblem('sign in again');
     final uri = helperUri(at, '/api/graph');
@@ -202,13 +216,13 @@ class HelperGraph implements GraphSource {
     for (var attempt = 0; attempt < 12; attempt++) {
       final http.Response r;
       try {
-        r = await _client.get(uri, headers: {
+        r = await _call('GET', uri, headers: {
           'authorization': 'Bearer ${s.token}',
           'accept': 'application/json',
           if (version != null) 'if-none-match': '"$version"',
-        }).timeout(const Duration(seconds: 30));
+        }, timeout: const Duration(seconds: 30));
       } on Object {
-        throw const GraphProblem("the graph helper isn't answering. is it set up on the pi?");
+        throw const GraphProblem("the graph helper isn't answering. is it set up on your server?");
       }
       switch (r.statusCode) {
         case 200:
@@ -224,7 +238,7 @@ class HelperGraph implements GraphSource {
           throw GraphProblem('the graph helper said ${r.statusCode}');
       }
     }
-    throw const GraphProblem('the pi is still building your graph. try again in a minute');
+    throw const GraphProblem('your server is still building your graph. try again in a minute');
   }
 
   /// The helper's JSON as a graph of the photos Phlox shows. Photos it

@@ -62,6 +62,7 @@ class AppSettings {
     this.helperPort = 2290,
     this.account = '',
     this.photosView = 'graph',
+    this.graphOn = true,
     this.showTimeThread = true,
     this.shareWithoutLocation = true,
   });
@@ -121,6 +122,10 @@ class AppSettings {
 
   /// The Photos tab's last view: "graph" or "grid".
   final String photosView;
+
+  /// Off: no graph anywhere (Photos is the grid only) and nothing asks the
+  /// graph helper, for people who don't run it.
+  final bool graphOn;
   final bool showTimeThread;
 
   /// Shared copies leave out where the photo was taken.
@@ -144,6 +149,7 @@ class AppSettings {
     int? helperPort,
     String? account,
     String? photosView,
+    bool? graphOn,
     bool? showTimeThread,
     bool? shareWithoutLocation,
   }) {
@@ -165,6 +171,7 @@ class AppSettings {
       helperPort: helperPort ?? this.helperPort,
       account: account ?? this.account,
       photosView: photosView ?? this.photosView,
+      graphOn: graphOn ?? this.graphOn,
       showTimeThread: showTimeThread ?? this.showTimeThread,
       shareWithoutLocation: shareWithoutLocation ?? this.shareWithoutLocation,
     );
@@ -188,6 +195,7 @@ class AppSettings {
         'helperPort': helperPort,
         'account': account,
         'photosView': photosView,
+        'graphOn': graphOn,
         'showTimeThread': showTimeThread,
         'shareWithoutLocation': shareWithoutLocation,
       };
@@ -216,6 +224,7 @@ class AppSettings {
       helperPort: j['helperPort'] is int && (j['helperPort'] as int) > 0 && (j['helperPort'] as int) < 65536 ? j['helperPort'] as int : d.helperPort,
       account: get('account', d.account),
       photosView: get('photosView', d.photosView),
+      graphOn: get('graphOn', d.graphOn),
       showTimeThread: get('showTimeThread', d.showTimeThread),
       shareWithoutLocation: get('shareWithoutLocation', d.shareWithoutLocation),
     );

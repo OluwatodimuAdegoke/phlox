@@ -18,7 +18,11 @@ enum PhotosView { graph, grid }
 /// whichever was used last (saved on the phone).
 class PhotosViewNotifier extends Notifier<PhotosView> {
   @override
-  PhotosView build() => ref.watch(settingsProvider.select((s) => s.photosView)) == 'grid' ? PhotosView.grid : PhotosView.graph;
+  /// With the graph turned off in Settings, always the grid.
+  PhotosView build() {
+    final (view, on) = ref.watch(settingsProvider.select((s) => (s.photosView, s.graphOn)));
+    return !on || view == 'grid' ? PhotosView.grid : PhotosView.graph;
+  }
 
   void show(PhotosView view) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(photosView: view.name));
 }
@@ -32,12 +36,15 @@ class PhotosTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final c = PhloxColors.of(context);
     final view = ref.watch(photosViewProvider);
+    final graphOn = ref.watch(settingsProvider.select((s) => s.graphOn));
     return SafeArea(
       bottom: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const TabHeader('photos'),
+          // No graph: no graph | grid switch either.
+          if (graphOn)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
             child: Row(
