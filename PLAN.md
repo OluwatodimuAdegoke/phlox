@@ -182,4 +182,8 @@ Phase 2, backend:
    - Database: a read-only Postgres user `thread_helper`, made by a short setup step that runs at each stack start: it alone reads Immich's .env (read-only mount), creates the user if missing with a random password, hands it to the helper, exits. The helper never sees Immich's admin password. The README also gives the manual command (create the user yourself, put its password in the helper's .env), with one setting to switch the automatic setup off.
    - Image built by GitHub Actions (arm64 + amd64) and published to ghcr.io; old versions pruned. While private, the Pi keeps a read-only GitHub token to pull it.
    - Rebuild: checks every few minutes and rebuilds about 5 minutes after new fingerprints appear; nothing when nothing changed; plus "rebuild now".
-   - A small status page, signed in with your Immich login: database reachable, photos with fingerprints, last build, errors, "rebuild graph now".
+   - No web page (user's call): status and "rebuild graph now" are in Thread (Settings > graph helper on the pi), from the helper's /api/status. /api/health answers only ok or not.
+   - Setup sleeps after its job so Dockge shows the stack active; the helper waits for setup's healthcheck.
+   - Runs on the same machine as Immich only (user's call): it joins Immich's Docker network; Immich's database stays closed to the network.
+   - Port 2290 by default; Thread has a port setting.
+   - Done 2026-12-18: deployed on byte via Dockge (image public on ghcr.io, repo private), read-only login checked, first graph 14 photos / 2 clusters / 26 links.
