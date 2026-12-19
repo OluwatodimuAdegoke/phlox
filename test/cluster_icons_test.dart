@@ -17,6 +17,7 @@ void main() {
     expect(autoIconName(cluster('lake trip', word: 'a dog', autoLabel: 'dog')), 'photo', reason: 'words come without "a"');
     expect(autoIconName(cluster('dog · austin')), 'dog', reason: "older helpers: the label's word");
     expect(autoIconName(cluster('lake trip', autoLabel: 'cake · austin')), 'cake');
+    expect(autoIconName(cluster('presentation')), 'presentation', reason: 'older helpers: a word with no place');
     expect(autoIconName(cluster('austin')), 'map-pin');
     expect(autoIconName(cluster('dec 2026')), 'calendar');
     expect(autoIconName(cluster('x', word: 'something new')), 'photo');

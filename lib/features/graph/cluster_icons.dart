@@ -54,8 +54,13 @@ class TablerGlyph extends StatelessWidget {
 /// The automatic icon's Tabler name.
 String autoIconName(GraphCluster c) {
   var word = c.word;
-  // Older helpers don't send the word: it's the part before " · ".
-  if (word == null && (c.autoLabel ?? c.label).contains(' · ')) word = (c.autoLabel ?? c.label).split(' · ').first;
+  // Older helpers don't send the word: it's the part before " · ", or the
+  // whole name when there's no place ("presentation").
+  if (word == null) {
+    final auto = (c.autoLabel ?? c.label).trim().toLowerCase();
+    final first = auto.split(' · ').first;
+    if (auto.contains(' · ') || wordIcons.containsKey(first)) word = first;
+  }
   final named = word == null ? null : wordIcons[word.trim().toLowerCase()];
   if (named != null) return named;
   if (word != null) return 'photo'; // a word with no icon here yet
