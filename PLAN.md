@@ -180,4 +180,6 @@ Phase 2, backend:
    - Its own repo, `thread-helper` (private for now, **to be made public later**: everything generic and easy for others to set up — no secrets in git, settings in one place with this Pi's values as defaults, README, MIT license, schema check on start, published image for arm64 + amd64).
    - Its own stack in Dockge (Immich's stack untouched), on Immich's Docker network.
    - Database: a read-only Postgres user `thread_helper`, made by a short setup step that runs at each stack start: it alone reads Immich's .env (read-only mount), creates the user if missing with a random password, hands it to the helper, exits. The helper never sees Immich's admin password. The README also gives the manual command (create the user yourself, put its password in the helper's .env), with one setting to switch the automatic setup off.
+   - Image built by GitHub Actions (arm64 + amd64) and published to ghcr.io; old versions pruned. While private, the Pi keeps a read-only GitHub token to pull it.
+   - Rebuild: checks every few minutes and rebuilds about 5 minutes after new fingerprints appear; nothing when nothing changed; plus "rebuild now".
    - A small status page, signed in with your Immich login: database reachable, photos with fingerprints, last build, errors, "rebuild graph now".
