@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:ui' as ui;
 
@@ -73,6 +74,27 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   /// While the refresh button is rebuilding and reloading the graph.
   final _refreshing = ValueNotifier(false);
 
+  /// A tick on the refresh button for a moment once it's done.
+  final _done = ValueNotifier(false);
+
+  /// A short note over the graph, in its own dark colours (not the app's
+  /// bottom bar, which stood out white against it).
+  final _note = ValueNotifier<_Note?>(null);
+  Timer? _noteTimer;
+
+  void _say(String text, {String? action, VoidCallback? onAction}) {
+    _noteTimer?.cancel();
+    _note.value = _Note(text, action: action, onAction: onAction);
+    _noteTimer = Timer(Duration(seconds: action == null ? 3 : 5), () => _note.value = null);
+  }
+
+  void _flashDone() {
+    _done.value = true;
+    Timer(const Duration(milliseconds: 1500), () {
+      if (mounted) _done.value = false;
+    });
+  }
+
   Future<void> _rename(GraphCluster cluster) async {
     final name = await askClusterName(context, cluster);
     if (name == null || !mounted) return;
@@ -82,9 +104,9 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       ref.invalidate(graphProvider);
       await ref.read(graphProvider.future);
     } on GraphProblem catch (e) {
-      if (mounted) showNote(context, e.message);
+      if (mounted) _say(e.message);
     } on Object {
-      if (mounted) showNote(context, "couldn't rename it");
+      if (mounted) _say("couldn't rename it");
     }
   }
 
@@ -107,7 +129,7 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
           _highlight = const {};
           _lit = const {};
         });
-        showNote(context, 'cluster removed', action: 'undo', onAction: () {
+        _say('cluster removed', action: 'undo', onAction: () {
           _change(() => ref.read(graphSourceProvider).remove(cluster, removed: false), "couldn't bring it back");
         });
     }
@@ -123,9 +145,9 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       await ref.read(graphProvider.future);
       return true;
     } on GraphProblem catch (e) {
-      if (mounted) showNote(context, e.message);
+      if (mounted) _say(e.message);
     } on Object {
-      if (mounted) showNote(context, failed);
+      if (mounted) _say(failed);
     }
     return false;
   }
@@ -140,11 +162,11 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       if (!mounted) return;
       ref.invalidate(graphProvider);
       await ref.read(graphProvider.future);
-      if (mounted) showNote(context, 'graph is up to date');
+      if (mounted) _flashDone();
     } on GraphProblem catch (e) {
-      if (mounted) showNote(context, e.message);
+      if (mounted) _say(e.message);
     } on Object {
-      if (mounted) showNote(context, "couldn't refresh the graph");
+      if (mounted) _say("couldn't refresh the graph");
     } finally {
       _refreshing.value = false;
     }
@@ -195,6 +217,9 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
   @override
   void dispose() {
     _refreshing.dispose();
+    _noteTimer?.cancel();
+    _note.dispose();
+    _done.dispose();
     _ticker.dispose();
     _camAnim.dispose();
     _frame.dispose();
@@ -674,14 +699,40 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
                   Positioned(
                     top: 4,
                     left: 8,
-                    child: ValueListenableBuilder<bool>(
-                      valueListenable: _refreshing,
-                      builder: (context, busy, _) => _RoundButton(
-                        label: 'refresh the graph',
+                    child: ListenableBuilder(
+                      listenable: Listenable.merge([_refreshing, _done]),
+                      builder: (context, _) => _RoundButton(
+                        label: _done.value ? 'graph is up to date' : 'refresh the graph',
                         onTap: _refresh,
-                        child: busy
+                        child: _refreshing.value
                             ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.6, color: GraphColors.hub))
-                            : const PhloxIcon(PhloxIconKind.refresh, size: 18, color: GraphColors.hub),
+                            : _done.value
+                                ? TablerGlyph(tablerIcons['check']!, size: 18, color: GraphColors.accent)
+                                : const PhloxIcon(PhloxIconKind.refresh, size: 18, color: GraphColors.hub),
+                      ),
+                    ),
+                  ),
+                  // Notes: under the buttons, centred.
+                  Positioned(
+                    top: 52,
+                    left: 24,
+                    right: 24,
+                    child: ValueListenableBuilder<_Note?>(
+                      valueListenable: _note,
+                      builder: (context, note, _) => AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 180),
+                        child: note == null
+                            ? const SizedBox.shrink()
+                            : Center(
+                                key: ValueKey(note),
+                                child: _NotePill(
+                                  note: note,
+                                  onAction: () {
+                                    _note.value = null;
+                                    note.onAction?.call();
+                                  },
+                                ),
+                              ),
                       ),
                     ),
                   ),
@@ -740,6 +791,46 @@ class GraphViewState extends ConsumerState<GraphView> with TickerProviderStateMi
       },
     );
   }
+}
+
+class _Note {
+  _Note(this.text, {this.action, this.onAction});
+
+  final String text;
+  final String? action;
+  final VoidCallback? onAction;
+}
+
+/// A note over the graph: dark, small, with an optional button ("undo").
+class _NotePill extends StatelessWidget {
+  const _NotePill({required this.note, required this.onAction});
+
+  final _Note note;
+  final VoidCallback onAction;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        liveRegion: true,
+        child: Container(
+          padding: EdgeInsets.fromLTRB(14, 8, note.action == null ? 14 : 4, 8),
+          decoration: BoxDecoration(color: GraphColors.card, borderRadius: BorderRadius.circular(18), border: Border.all(color: GraphColors.cardEdge)),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(child: Text(note.text, style: PhloxText.mono(12, color: GraphColors.hub), textAlign: TextAlign.center)),
+              if (note.action case final action?)
+                Pressable(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onAction,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                    child: Text(action, style: PhloxText.mono(12, color: GraphColors.accent)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
 }
 
 /// A small round button over the graph (refresh, center).

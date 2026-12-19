@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' show TextField;
+import 'package:flutter/material.dart' show SnackBar, TextField;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phlox/app.dart';
@@ -41,11 +41,15 @@ void main() {
 
     await openEdit();
     await tester.tap(find.text('remove cluster'));
-    await tester.pumpAndSettle();
+    // Not pumpAndSettle: the graph settling takes longer than the note shows.
+    for (var k = 0; k < 6; k++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
     now = container.read(graphProvider).value!;
     expect(now.clusters.map((c) => c.id), isNot(contains(newest.id)));
     expect(now.nodes.length, g.nodes.length, reason: 'its photos stay');
     expect(find.text('cluster removed'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing, reason: 'no white bar over the graph');
     await tester.tap(find.text('undo'));
     await tester.pumpAndSettle();
     expect(container.read(graphProvider).value!.clusters.map((c) => c.id), contains(newest.id));
