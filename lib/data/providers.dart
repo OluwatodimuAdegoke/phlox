@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'graph_models.dart';
+import 'library/helper_graph.dart';
 import 'models.dart';
 import 'repositories.dart';
 import 'settings/settings.dart' show storeProvider;
@@ -60,6 +61,10 @@ final monthsProvider = FutureProvider<List<MonthGroup>>((ref) async {
 });
 
 /// The photo graph, laid out and ready to draw.
+/// The graph helper's status and rebuild button; none with the sample
+/// library.
+final helperGraphProvider = Provider<HelperGraph?>((ref) => null);
+
 /// Whether the graph helper on the Pi answers; null while there is none.
 final helperRunningProvider = FutureProvider.autoDispose<bool?>((ref) async => ref.watch(serverSourceProvider).helperRunning);
 

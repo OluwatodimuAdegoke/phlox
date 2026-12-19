@@ -83,4 +83,23 @@ void main() {
     expect(g.nodes.single.photoId, 'a');
     await dir.delete(recursive: true);
   });
+
+  test('status and rebuild go to the helper with the login', () async {
+    final store = MemorySessionStore();
+    await store.write(const Session(token: 't', email: 'me@x'));
+    final seen = <String>[];
+    final client = MockClient((req) async {
+      seen.add('${req.method} ${req.url.path} ${req.headers['authorization']}');
+      if (req.url.path == '/api/status') {
+        return http.Response(jsonEncode({'version': '0.1.0', 'database': true, 'schema': true, 'problem': null, 'building': false, 'lastError': null, 'graph': {'builtAt': 1797651284.3, 'seconds': 0.1, 'photos': 14, 'clusters': 2, 'links': 26}}), 200);
+      }
+      return http.Response('{"status":"building"}', 202);
+    });
+    final h = HelperGraph(sessions: store, address: () async => 'http://10.96.86.194:2283', cacheFile: () async => File('x'), client: client);
+    final s = await h.status();
+    expect(s.ok, isTrue);
+    expect((s.photos, s.clusters, s.links), (14, 2, 26));
+    await h.rebuild();
+    expect(seen, ['GET /api/status Bearer t', 'POST /api/graph/rebuild Bearer t']);
+  });
 }

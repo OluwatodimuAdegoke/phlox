@@ -268,8 +268,9 @@ class LiveSearch implements SearchSource {
 List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer server, required PictureCache pictures, required PhoneMedia media, required HelperGraph Function(Future<String?> Function() address) graph}) {
   final library = LiveLibrary(db: db, pictures: pictures, media: media);
   return [
-    graphSourceProvider.overrideWith((ref) => graph(() => _address(ref))),
-    helperRunningProvider.overrideWith((ref) => (ref.watch(graphSourceProvider) as HelperGraph).running()),
+    helperGraphProvider.overrideWith((ref) => graph(() => _address(ref))),
+    graphSourceProvider.overrideWith((ref) => ref.watch(helperGraphProvider)!),
+    helperRunningProvider.overrideWith((ref) => ref.watch(helperGraphProvider)!.running()),
     liveLibraryProvider.overrideWithValue(true),
     libraryServerProvider.overrideWithValue(server),
     pictureCacheProvider.overrideWithValue(pictures),

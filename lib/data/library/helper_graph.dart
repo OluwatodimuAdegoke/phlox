@@ -59,6 +59,43 @@ class HelperGraph implements GraphSource {
     }
   }
 
+  Future<(Uri, Map<String, String>)> _authed(String path) async {
+    final at = await address();
+    if (at == null) throw const GraphProblem("can't reach the pi");
+    final s = await sessions.read();
+    if (s == null) throw const GraphProblem('sign in again');
+    final uri = helperUri(at, path);
+    if (await allowed(uri) != null) throw const GraphProblem('address not allowed');
+    return (uri, {'authorization': 'Bearer ${s.token}', 'accept': 'application/json'});
+  }
+
+  /// How the helper and your graph are doing.
+  Future<HelperStatus> status() async {
+    final (uri, headers) = await _authed('/api/status');
+    final http.Response r;
+    try {
+      r = await _client.get(uri, headers: headers).timeout(const Duration(seconds: 8));
+    } on Object {
+      throw const GraphProblem("the graph helper isn't answering. is it set up on the pi?");
+    }
+    if (r.statusCode == 401) throw const GraphProblem('sign in again');
+    if (r.statusCode != 200) throw GraphProblem('the graph helper said ${r.statusCode}');
+    return HelperStatus.fromJson((jsonDecode(r.body) as Map).cast());
+  }
+
+  /// Asks the helper to rebuild your graph now.
+  Future<void> rebuild() async {
+    final (uri, headers) = await _authed('/api/graph/rebuild');
+    final http.Response r;
+    try {
+      r = await _client.post(uri, headers: headers).timeout(const Duration(seconds: 8));
+    } on Object {
+      throw const GraphProblem("the graph helper isn't answering");
+    }
+    if (r.statusCode == 401) throw const GraphProblem('sign in again');
+    if (r.statusCode >= 300) throw GraphProblem('the graph helper said ${r.statusCode}');
+  }
+
   @override
   Future<PhotoGraph> load(List<Photo> photos) async {
     final file = await cacheFile();
@@ -164,4 +201,38 @@ class HelperGraph implements GraphSource {
     }
     return PhotoGraph(clusters: clusters, nodes: nodes, links: links);
   }
+}
+
+/// What the helper's /api/status says.
+class HelperStatus {
+  const HelperStatus({required this.version, required this.ok, this.problem, this.building = false, this.lastError, this.builtAt, this.seconds, this.photos, this.clusters, this.links});
+
+  factory HelperStatus.fromJson(Map<String, Object?> j) {
+    final g = j['graph'] is Map ? (j['graph'] as Map).cast<String, Object?>() : null;
+    return HelperStatus(
+      version: (j['version'] as String?) ?? '?',
+      ok: j['schema'] == true,
+      problem: j['problem'] as String?,
+      building: j['building'] == true,
+      lastError: j['lastError'] as String?,
+      builtAt: g?['builtAt'] is num ? DateTime.fromMillisecondsSinceEpoch(((g!['builtAt'] as num) * 1000).round()) : null,
+      seconds: (g?['seconds'] as num?)?.toDouble(),
+      photos: (g?['photos'] as num?)?.toInt(),
+      clusters: (g?['clusters'] as num?)?.toInt(),
+      links: (g?['links'] as num?)?.toInt(),
+    );
+  }
+
+  final String version;
+
+  /// Can read Immich's database, and it looks as expected.
+  final bool ok;
+  final String? problem;
+  final bool building;
+  final String? lastError;
+  final DateTime? builtAt;
+  final double? seconds;
+  final int? photos;
+  final int? clusters;
+  final int? links;
 }

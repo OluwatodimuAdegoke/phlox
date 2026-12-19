@@ -8,6 +8,7 @@ import '../../core/widgets/thread_widgets.dart';
 import '../../data/models.dart';
 import '../../data/connection.dart';
 import '../../data/providers.dart';
+import 'helper_sheet.dart';
 import '../../data/settings/settings.dart';
 import '../graph/graph_view.dart';
 
@@ -99,6 +100,13 @@ class SettingsScreen extends ConsumerWidget {
                       title: 'graph helper on the pi',
                       value: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => 'running', AsyncData(value: false) => 'not answering', AsyncData() => "can't reach the pi", _ => 'checking…' },
                       valueColor: switch (ref.watch(helperRunningProvider)) { AsyncData(value: true) => c.accent, AsyncData(value: false) => c.danger, _ => c.muted },
+                      chevron: ref.watch(helperGraphProvider) != null,
+                      onTap: ref.watch(helperGraphProvider) == null
+                          ? null
+                          : () async {
+                              await showThreadSheet<void>(context, title: 'graph helper on the pi', builder: (_) => const HelperSheet());
+                              ref.invalidate(helperRunningProvider);
+                            },
                     ),
                     SettingRow(
                       title: 'group photos by',
