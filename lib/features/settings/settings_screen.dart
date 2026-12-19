@@ -81,6 +81,16 @@ class SettingsScreen extends ConsumerWidget {
                       chevron: true,
                       onTap: () => _pickEvery(context, ref),
                     ),
+                    const SectionLabel('sharing'),
+                    SettingRow(
+                      title: 'share without location',
+                      subtitle: 'shared photos and videos leave out where they were taken. your backup keeps it',
+                      trailing: ThreadSwitch(
+                        label: 'share without location',
+                        value: s.shareWithoutLocation,
+                        onChanged: (on) => set((s) => s.copyWith(shareWithoutLocation: on)),
+                      ),
+                    ),
                     if (ref.watch(pictureStorageProvider) case final store?) ...[
                       const SectionLabel('storage'),
                       SettingRow(

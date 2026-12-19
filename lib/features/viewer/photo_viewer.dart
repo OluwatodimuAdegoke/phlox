@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -9,8 +10,12 @@ import '../../core/theme/thread_theme.dart';
 import '../../core/widgets/thread_widgets.dart';
 import '../../data/models.dart';
 import '../../data/providers.dart';
+import '../../data/settings/settings.dart';
 import 'video_view.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+
+import '../../data/library/share_copy.dart';
 import '../library/album_sheets.dart';
 import '../graph/cluster_page.dart';
 
@@ -121,8 +126,19 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
       case 'share':
         showNote(context, photo.backedUp ? 'getting the original from the pi…' : 'opening share…');
         try {
-          final file = await source.originalFile(photo);
+          var file = await source.originalFile(photo);
           if (file == null) throw StateError('no file');
+          if (ref.read(settingsProvider).shareWithoutLocation) {
+            final folder = Directory('${(await getTemporaryDirectory()).path}/share');
+            // Only the last shared copy is kept: the app it went to has read it by now.
+            if (await folder.exists()) await folder.delete(recursive: true);
+            try {
+              file = await withoutLocation(file, folder, isVideo: photo.isVideo);
+            } on Object {
+              if (mounted) showNote(context, "couldn't remove the location, so it wasn't shared. turn off 'share without location' in settings to send it as it is");
+              return;
+            }
+          }
           await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
         } on Object {
           if (mounted) showNote(context, "couldn't get the file to share");

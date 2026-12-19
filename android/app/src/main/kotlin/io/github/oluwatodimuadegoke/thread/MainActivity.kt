@@ -35,7 +35,21 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+        // Copies of photos to share, without their location: off the main thread.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "thread/share").setMethodCallHandler { call, result ->
+            if (call.method != "stripLocation") return@setMethodCallHandler result.notImplemented()
+            val path = call.argument<String>("path")!!
+            val dir = call.argument<String>("dir")!!
+            worker.execute {
+                val answer = runCatching { ShareCopy.stripLocation(path, dir) }
+                runOnUiThread {
+                    answer.fold({ result.success(it) }, { result.error("strip", it.message, null) })
+                }
+            }
+        }
     }
+
+    private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         // The screens are gone: a pass of theirs can't be running.

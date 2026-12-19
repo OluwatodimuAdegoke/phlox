@@ -140,7 +140,14 @@ void main() {
     await tester.tap(find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'only while charging'));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).chargingOnly, isTrue);
+    expect(container.read(settingsProvider).shareWithoutLocation, isTrue, reason: 'on by default');
+    final share = find.byWidgetPredicate((w) => w is ThreadSwitch && w.label == 'share without location');
+    await tester.scrollUntilVisible(share, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(share);
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).shareWithoutLocation, isFalse);
 
+    await tester.scrollUntilVisible(find.text('sign out'), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('sign out'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('sign out').last);

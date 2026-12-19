@@ -60,6 +60,7 @@ class AppSettings {
     this.account = '',
     this.photosView = 'graph',
     this.showTimeThread = true,
+    this.shareWithoutLocation = true,
   });
 
   final bool setupDone;
@@ -109,6 +110,9 @@ class AppSettings {
   final String photosView;
   final bool showTimeThread;
 
+  /// Shared copies leave out where the photo was taken.
+  final bool shareWithoutLocation;
+
   AppSettings copyWith({
     bool? setupDone,
     String? homeAddress,
@@ -125,6 +129,7 @@ class AppSettings {
     String? account,
     String? photosView,
     bool? showTimeThread,
+    bool? shareWithoutLocation,
   }) {
     return AppSettings(
       setupDone: setupDone ?? this.setupDone,
@@ -142,6 +147,7 @@ class AppSettings {
       account: account ?? this.account,
       photosView: photosView ?? this.photosView,
       showTimeThread: showTimeThread ?? this.showTimeThread,
+      shareWithoutLocation: shareWithoutLocation ?? this.shareWithoutLocation,
     );
   }
 
@@ -161,6 +167,7 @@ class AppSettings {
         'account': account,
         'photosView': photosView,
         'showTimeThread': showTimeThread,
+        'shareWithoutLocation': shareWithoutLocation,
       };
 
   /// Reads saved settings; anything missing or unreadable keeps its default.
@@ -185,6 +192,7 @@ class AppSettings {
       account: get('account', d.account),
       photosView: get('photosView', d.photosView),
       showTimeThread: get('showTimeThread', d.showTimeThread),
+      shareWithoutLocation: get('shareWithoutLocation', d.shareWithoutLocation),
     );
   }
 }
