@@ -30,9 +30,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Draw behind the status and navigation bars (Android's edge-to-edge).
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  // The cluster icons' font is Tabler's, under the MIT licence.
+  // Bundled fonts: Tabler's icons (MIT) and Geist (SIL Open Font License).
   LicenseRegistry.addLicense(() async* {
     yield LicenseEntryWithLineBreaks(['Tabler Icons'], await rootBundle.loadString('assets/fonts/TablerIcons-LICENSE.txt'));
+    yield LicenseEntryWithLineBreaks(['Geist', 'Geist Mono'], await rootBundle.loadString('assets/fonts/Geist-LICENSE.txt'));
   });
   // Settings live on the phone; read them once before the first frame.
   final prefs = await SharedPreferences.getInstance();

@@ -72,3 +72,8 @@ The app state uses [Riverpod](https://riverpod.dev). The sample data in `lib/dat
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+Bundled with it:
+- [Geist and Geist Mono](https://github.com/vercel/geist-font) fonts, SIL Open Font License 1.1 ([licence](assets/fonts/Geist-LICENSE.txt)).
+- [Tabler Icons](https://tabler.io/icons), MIT ([licence](assets/fonts/TablerIcons-LICENSE.txt)).
+- Sample photos from [Unsplash](https://unsplash.com) via picsum.photos, credited in [assets/sample/manifest.json](assets/sample/manifest.json).

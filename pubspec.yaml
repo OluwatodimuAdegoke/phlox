@@ -40,6 +40,7 @@ flutter:
   assets:
     - assets/sample/
     - assets/fonts/TablerIcons-LICENSE.txt
+    - assets/fonts/Geist-LICENSE.txt
 
   fonts:
     - family: Geist
