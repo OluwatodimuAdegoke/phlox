@@ -1,8 +1,8 @@
 import 'dart:io';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../models.dart';
@@ -10,6 +10,8 @@ import '../repositories.dart';
 
 /// For tests and previews: a fake library made from the stock photos in assets/sample
 /// (free photos from Unsplash via picsum.photos; credits in manifest.json).
+/// They're read from the project folder, not bundled, so the app doesn't
+/// carry them: this only works in `flutter test`, run from the project root.
 ///
 /// Photos are spread over the last five months with made-up times, so the
 /// grid has several month sections.
@@ -23,7 +25,7 @@ class SampleLibrary implements PhotoLibrary {
 
   @override
   Future<List<Photo>> loadAll() async {
-    final manifest = jsonDecode(await rootBundle.loadString('assets/sample/manifest.json')) as List;
+    final manifest = jsonDecode(File('assets/sample/manifest.json').readAsStringSync()) as List;
     final rng = Random(7); // fixed seed: the same fake library every launch
     final photos = <Photo>[];
     var i = 0;
@@ -44,7 +46,7 @@ class SampleLibrary implements PhotoLibrary {
         final taken = DateTime(month.year, month.month, day, 9 + rng.nextInt(11), rng.nextInt(60));
         photos.add(Photo(
           id: item['file'] as String,
-          image: AssetImage('assets/sample/${item['file']}'),
+          image: MemoryImage(File('assets/sample/${item['file']}').readAsBytesSync()),
           width: item['w'] as int,
           height: item['h'] as int,
           takenAt: taken,

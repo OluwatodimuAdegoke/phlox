@@ -2,6 +2,8 @@ package io.github.oluwatodimuadegoke.phlox
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -145,23 +147,22 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             .setOngoing(true)
             .setSilent(true)
             .setProgress(total, done, total == 0)
+            .setContentIntent(openBackup(1))
             .build()
     }
 
-    /// A problem the backup can't fix by itself: told once, and a tap opens Phlox.
+    /// A problem the backup can't fix by itself: told once, and a tap opens the backup screen.
     private fun problem(text: String) {
         val manager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(PROBLEMS) == null) {
             manager.createNotificationChannel(NotificationChannel(PROBLEMS, "Backup problems", NotificationManager.IMPORTANCE_DEFAULT))
         }
-        val open = applicationContext.packageManager.getLaunchIntentForPackage(applicationContext.packageName)
-        val tap = open?.let { android.app.PendingIntent.getActivity(applicationContext, 0, it, android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT) }
         val n = NotificationCompat.Builder(applicationContext, PROBLEMS)
             .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle("backup needs you")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setContentIntent(tap)
+            .setContentIntent(openBackup(2))
             .setAutoCancel(true)
             .build()
         try {
@@ -169,6 +170,16 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         } catch (e: SecurityException) {
             // Notifications not allowed.
         }
+    }
+
+    /// A tap opens Phlox on its backup screen (MainActivity passes it on).
+    private fun openBackup(request: Int): PendingIntent {
+        val open = Intent(applicationContext, MainActivity::class.java)
+            .setAction(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .putExtra(MainActivity.OPEN, "backup")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        return PendingIntent.getActivity(applicationContext, request, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
     private fun show(n: android.app.Notification) {

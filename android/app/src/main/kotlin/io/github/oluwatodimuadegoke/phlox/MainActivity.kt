@@ -8,8 +8,26 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
+    companion object {
+        /// Which screen a notification tap asks for ("backup").
+        const val OPEN = "phlox.open"
+    }
+
+    // Tells the screens which screen a notification asked for: asked once at
+    // start ("initial"), then sent ("open") when a tap reaches a running Phlox.
+    private var opener: MethodChannel? = null
+    private var waiting: String? = null
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        waiting = intent?.getStringExtra(OPEN)
+        opener = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phlox/open").also {
+            it.setMethodCallHandler { call, result ->
+                if (call.method != "initial") return@setMethodCallHandler result.notImplemented()
+                result.success(waiting)
+                waiting = null
+            }
+        }
         // The screens tell Android when to wake the backup up.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phlox/schedule").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -70,6 +88,12 @@ class MainActivity : FlutterActivity() {
     }
 
     private val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(OPEN)?.let { opener?.invokeMethod("open", it) }
+    }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         // The screens are gone: a pass of theirs can't be running.
