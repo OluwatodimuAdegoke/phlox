@@ -21,7 +21,7 @@ Phlox is not made by Immich. It uses Immich's normal API and works with a standa
 
 ## Getting started
 
-1. Build and install the app (see below). It is not in an app store yet.
+1. Download the APK from [Releases](https://github.com/OluwatodimuAdegoke/phlox/releases) and install it. Most phones need the `arm64-v8a` one. You can also build it yourself (see below).
 2. Enter your server's address on your home network, for example `http://192.168.1.20:2283`. If you use [Tailscale](https://tailscale.com), you can also enter its Tailscale address to back up when you are away from home. If your server has an `https://` address, you can use that instead.
 3. Sign in with your Immich email and password. Phlox does not save your password. It only keeps the login session that Immich gives it.
 4. Pick the folders to back up.
@@ -36,7 +36,9 @@ flutter build apk --release --split-per-abi
 adb install build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
 
-To sign release builds with your own key, create `android/key.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without it, the build uses the debug key.
+To make a release, raise `version:` in `pubspec.yaml` and push a matching tag, for example `v1.0.1`. GitHub then builds, signs and publishes the APKs.
+
+To sign your own builds with your own key, create `android/key.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without it, the build uses the debug key.
 
 ## Development
 
