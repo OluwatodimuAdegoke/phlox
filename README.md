@@ -1,40 +1,30 @@
 # Phlox
 
-An Android photo app for your own [Immich](https://immich.app) server. Backup comes first, and its main feature is a **photo graph**: your photos linked to the ones that look like them, grouped into clusters you can explore, like a graph view of notes.
+An Android app that backs up your photos to your own [Immich](https://immich.app) server. It also shows your photos as a graph: similar photos are linked and grouped into clusters.
 
-Phlox is an independent app. It isn't made by or affiliated with Immich. It talks to an unmodified Immich server through Immich's normal API.
+Phlox is not made by Immich. It uses Immich's normal API and works with a standard Immich server.
 
-## What it does
+## Features
 
-- **Backup:**
-  - **What's backed up:** the camera plus any folders you choose, and photos already on the phone too, if you want.
-  - **When:** right after a new photo, and every so often with Phlox closed. Android runs these checks for you, so they don't drain the battery.
-  - **Your rules:** Wi-Fi only, only while charging, and whether videos may use mobile data.
-  - **Status:** pause, retry failed ones, and see what's waiting and why.
-  - **No duplicates:** photos already on the server (from the official Immich app, say) are spotted by checksum and not sent twice.
-- **Photos:** one grid of your library, with photos still only on the phone mixed in. Also the graph, the albums (shared ones too), favorites, videos, archive and trash.
-- **The graph:** clusters of similar photos, named from what's in them and where they were taken ("beach · lisbon"). Tap a cluster to see its photos, rename it, or follow links to nearby ones. Built by the [Phlox helper](https://github.com/OluwatodimuAdegoke/phlox-helper), a small companion that runs next to Immich.
-- **Search:** Immich's smart search ("dog on a beach"), plus place, date and type filters.
-- **Viewer:** favorite, add to album, save to the phone, trash, and share.
-- **Share without location** (on by default): shared photos and videos are copies without where they were taken. This includes the video inside a motion photo. Your backup keeps the location.
+- **Backup:** backs up your camera and any other folders you pick. It runs in the background, even when the app is closed. You can limit it to Wi-Fi or to when the phone is charging. Photos that are already on the server are not uploaded again.
+- **Photos:** one grid with your server photos and the photos that are only on your phone. Albums, favorites, videos, archive and trash are there too.
+- **Graph:** groups of similar photos, named by what is in them and where they were taken, for example "beach · lisbon". It needs the [Phlox helper](https://github.com/OluwatodimuAdegoke/phlox-helper). You can turn it off in Settings.
+- **Search:** Immich's smart search, for example "dog on a beach", with filters for place, date and type.
+- **Viewer:** favorite, add to album, edit, save to the phone, share and delete.
+- **Sharing:** removes the location from shared photos and videos by default.
 
 ## What you need
 
-- An Android phone running Android 7 or newer.
-- An Immich server you can sign in to (tested with Immich 3.4).
-- For the graph: the [Phlox helper](https://github.com/OluwatodimuAdegoke/phlox-helper) on the same machine as Immich. Everything else works without it.
+- An Android phone with Android 7 or newer.
+- An Immich server (tested with Immich 3.4).
+- For the graph only: the [Phlox helper](https://github.com/OluwatodimuAdegoke/phlox-helper), running on the same machine as Immich.
 
 ## Getting started
 
-1. Install Phlox (build it as shown below; there's no store release yet).
-2. Enter your server's address:
-   - **Home address:** the server's address on your home network, e.g. `http://192.168.1.20:2283`.
-   - **Away address (optional):** its [Tailscale](https://tailscale.com) address, e.g. `http://100.x.y.z:2283`, for backing up away from home. Away from home, the Tailscale app needs to be connected on the phone.
-   - Or a single `https://` address, if your server has one.
-3. Sign in with your Immich email and password. Phlox keeps the login session, never the password.
-4. Choose the folders to back up, and whether photos already on the phone count. That's it.
-
-Phlox picks the right address by itself: home on your Wi-Fi, away elsewhere.
+1. Build and install the app (see below). It is not in an app store yet.
+2. Enter your server's address on your home network, for example `http://192.168.1.20:2283`. If you use [Tailscale](https://tailscale.com), you can also enter its Tailscale address to back up when you are away from home. If your server has an `https://` address, you can use that instead.
+3. Sign in with your Immich email and password. Phlox does not save your password. It only keeps the login session that Immich gives it.
+4. Pick the folders to back up.
 
 ## Building
 
@@ -46,7 +36,7 @@ flutter build apk --release --split-per-abi
 adb install build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 ```
 
-Release builds are signed with the key described in `android/key.properties` (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`), which is not in git. Without it, the build falls back to the debug key and says so.
+To sign release builds with your own key, create `android/key.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. Without it, the build uses the debug key.
 
 ## Development
 
@@ -55,25 +45,13 @@ flutter analyze
 flutter test
 ```
 
-The code is in `lib/`:
-
-- **`features/`:** the screens, one folder each (setup, photos and graph, library, search, viewer, backup, settings).
-- **`data/`:**
-  - `immich/`: the Immich API client, with the network rules.
-  - `backup/`: the backup engine, plus the background run through Android's WorkManager.
-  - `library/`: the library sync, thumbnails, search, the graph client and sharing.
-  - `db/`: the phone's database ([Drift](https://drift.simonbinder.eu)).
-- **`core/`:** the theme and shared widgets.
-
-The background backup is in `android/app/src/main/kotlin/` (`BackupWorker.kt`): it runs the same Dart backup code with the app closed.
-
-The app state uses [Riverpod](https://riverpod.dev). The sample data in `lib/data/sample/` drives the tests and screen previews, without a server.
+The screens are in `lib/features/`, the data code (Immich, backup, library, database) is in `lib/data/`, and the theme and shared widgets are in `lib/core/`. The background backup starts from `android/app/src/main/kotlin/` (`BackupWorker.kt`) and runs the same Dart code as the app.
 
 ## License
 
 MIT, see [LICENSE](LICENSE).
 
-Bundled with it:
-- [Geist and Geist Mono](https://github.com/vercel/geist-font) fonts, SIL Open Font License 1.1 ([licence](assets/fonts/Geist-LICENSE.txt)).
-- [Tabler Icons](https://tabler.io/icons), MIT ([licence](assets/fonts/TablerIcons-LICENSE.txt)).
-- Sample photos from [Unsplash](https://unsplash.com) via picsum.photos, credited in [assets/sample/manifest.json](assets/sample/manifest.json).
+The app includes:
+- The [Geist](https://github.com/vercel/geist-font) fonts, under the SIL Open Font License 1.1 ([licence](assets/fonts/Geist-LICENSE.txt)).
+- [Tabler Icons](https://tabler.io/icons), under the MIT licence ([licence](assets/fonts/TablerIcons-LICENSE.txt)).
+- Sample photos from [Unsplash](https://unsplash.com), credited in [manifest.json](assets/sample/manifest.json).
