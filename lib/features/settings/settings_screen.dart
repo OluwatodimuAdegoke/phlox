@@ -60,11 +60,7 @@ class SettingsScreen extends ConsumerWidget {
                       summary: !conn.connected ? 'not connected' : (conn.place == Place.away ? 'away' : 'home'),
                       children: [
                         // Tap to look for the server again.
-                        Pressable(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => ref.read(connectionProvider.notifier).look(),
-                          child: SizedBox(height: 34, child: connectionLine(conn)),
-                        ),
+                        const _ServerLine(),
                         SettingRow(
                           title: 'home address',
                           value: s.homeAddress.isEmpty ? 'not set' : shortAddress(s.homeAddress),
@@ -347,8 +343,39 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
   }
 }
 
+/// The server line; a tap checks the server again, and says so while it does.
+class _ServerLine extends ConsumerStatefulWidget {
+  const _ServerLine();
+
+  @override
+  ConsumerState<_ServerLine> createState() => _ServerLineState();
+}
+
+class _ServerLineState extends ConsumerState<_ServerLine> {
+  bool _checking = false;
+
+  Future<void> _check() async {
+    if (_checking) return;
+    setState(() => _checking = true);
+    // At home the check takes a few ms: keep "checking" up long enough to see.
+    await Future.wait([ref.read(connectionProvider.notifier).look(), Future<void>.delayed(const Duration(milliseconds: 600))]);
+    if (mounted) setState(() => _checking = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final conn = ref.watch(connectionProvider);
+    return Pressable(
+      behavior: HitTestBehavior.opaque,
+      onTap: _check,
+      child: SizedBox(height: 34, child: connectionLine(conn, checking: _checking)),
+    );
+  }
+}
+
 /// The server line: where Phlox is connected, or that it can't reach it.
-Widget connectionLine(Connection conn) {
+Widget connectionLine(Connection conn, {bool checking = false}) {
+  if (checking || (conn.looking && conn.connected)) return const StatusLine(text: 'checking your server…', ok: null);
   final check = conn.check;
   if (conn.connected && check != null) {
     final where = conn.place == Place.home ? 'home' : 'away';
