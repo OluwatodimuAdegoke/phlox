@@ -122,7 +122,13 @@ class DevicePhoneMedia implements PhoneMedia {
   @override
   Future<List<PhoneFile>> filesSince(String folderId, DateTime since) async {
     final filter = FilterOptionGroup(createTimeCond: DateTimeCond(min: since, max: DateTime.now().add(const Duration(days: 1))));
-    final path = await AssetPathEntity.fromId(folderId, type: RequestType.common, filterOption: filter);
+    final AssetPathEntity path;
+    try {
+      path = await AssetPathEntity.fromId(folderId, type: RequestType.common, filterOption: filter);
+    } on StateError {
+      // Android finds no such folder when nothing in it is that new.
+      return const [];
+    }
     final count = await path.assetCountAsync;
     final page = await path.getAssetListRange(start: 0, end: count);
     return [

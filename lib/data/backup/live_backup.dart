@@ -162,7 +162,10 @@ class LiveBackupNotifier extends BackupNotifier {
   /// the phone, even while a background run has the backup), then a pass.
   void _freshen() {
     if (!ref.mounted) return;
-    unawaited(_engine.quickScan().catchError((Object _) {}).whenComplete(_kick));
+    unawaited(_engine.quickScan().catchError((Object e) {
+      // ignore: avoid_print
+      print('PhloxBackup app quick look failed: $e');
+    }).whenComplete(_kick));
   }
 
   /// Phlox left with files still waiting: this side stops after the file

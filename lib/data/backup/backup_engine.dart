@@ -127,10 +127,15 @@ class BackupEngine {
     final s = settings();
     final cutoff = s.backupExisting ? null : s.backupFrom;
     final since = newest.subtract(const Duration(minutes: 1));
+    final clock = Stopwatch()..start();
+    var found = 0;
     for (final f in await media.folders()) {
       if (!s.backsUp(f)) continue;
-      await db.addNew(_rows(await media.filesSince(f.id, since), s, cutoff));
+      final rows = _rows(await media.filesSince(f.id, since), s, cutoff);
+      found += rows.length;
+      await db.addNew(rows);
     }
+    log?.call('quick look: $found recent in ${clock.elapsedMilliseconds} ms');
   }
 
   List<PhoneAssetsCompanion> _rows(List<PhoneFile> files, AppSettings s, DateTime? cutoff) => [

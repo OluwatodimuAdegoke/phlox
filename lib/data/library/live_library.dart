@@ -76,19 +76,36 @@ class LibraryKeeper extends Notifier<bool> {
 
 final libraryKeeperProvider = NotifierProvider<LibraryKeeper, bool>(LibraryKeeper.new);
 
-/// Counts up whenever the library copy changes (at most every 2 seconds),
-/// so the photo lists reload.
+/// Counts up whenever the library copy changes, so the photo lists
+/// reload: at once for the first change, then at most every 2 seconds
+/// while changes keep coming (a sync or a backup writes many).
 Stream<int> libraryChanges(PhoneDb db) {
   late StreamController<int> out;
   StreamSubscription<void>? sub;
   Timer? wait;
+  var pending = false;
   var n = 0;
+  void emit() => out.add(++n);
+
+  void quiet() {
+    wait = Timer(const Duration(seconds: 2), () {
+      wait = null;
+      if (pending) {
+        pending = false;
+        emit();
+        quiet();
+      }
+    });
+  }
+
   out = StreamController<int>(
     onListen: () => sub = db.watchLibrary().skip(1).listen((_) {
-      wait ??= Timer(const Duration(seconds: 2), () {
-        wait = null;
-        out.add(++n);
-      });
+      if (wait == null) {
+        emit();
+        quiet();
+      } else {
+        pending = true;
+      }
     }),
     onCancel: () {
       wait?.cancel();
