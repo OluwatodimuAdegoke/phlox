@@ -10,6 +10,8 @@ import '../../core/theme/phlox_theme.dart';
 import '../../core/widgets/phlox_widgets.dart';
 import '../../core/widgets/retry_image.dart';
 import '../../core/widgets/shown_thumbs.dart';
+import '../../data/backup/live_backup.dart' show phoneDbProvider;
+import '../../data/db/phone_db.dart';
 import '../../data/models.dart';
 import '../../data/repositories.dart';
 import '../../data/providers.dart';
@@ -377,6 +379,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                     ),
                     const SizedBox(height: 4),
                     Text(photo.detailsLine, style: PhloxText.mono(11, color: c.muted).copyWith(height: 1.5)),
+                    if (!widget.inTrash) _BackupLine(photo: photo),
                   ],
                 ),
               ),
@@ -412,6 +415,50 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
       pageBuilder: (_, _, _) => _FullPhoto(photo: photo),
       transitionsBuilder: (_, animation, _, child) => FadeTransition(opacity: animation, child: child),
     ));
+  }
+}
+
+/// One phone photo's backup record, as it changes (none in previews).
+final _phoneRecordProvider = StreamProvider.autoDispose.family<PhoneAsset?, String>((ref, id) => ref.watch(phoneDbProvider).watchOne(id));
+
+/// Backed up or not, as in the grid; for a photo not backed up yet, a
+/// button to send it now, ahead of the rest.
+class _BackupLine extends ConsumerWidget {
+  const _BackupLine({required this.photo});
+
+  final Photo photo;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = PhloxColors.of(context);
+    Widget line(String text, Color dot, {String? action, VoidCallback? onTap}) => ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 36),
+          child: Row(
+            children: [
+              Container(width: 7, height: 7, decoration: BoxDecoration(shape: BoxShape.circle, color: dot)),
+              const SizedBox(width: 8),
+              Flexible(child: Text(text, style: PhloxText.mono(11, color: c.muted), overflow: TextOverflow.ellipsis)),
+              if (action != null)
+                Semantics(
+                  button: true,
+                  child: Pressable(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onTap,
+                    child: Padding(padding: const EdgeInsets.fromLTRB(12, 10, 0, 10), child: Text(action, style: PhloxText.mono(11, color: c.accent))),
+                  ),
+                ),
+            ],
+          ),
+        );
+    if (photo.backedUp) return line('backed up', c.accent);
+    final record = ref.watch(_phoneRecordProvider(photo.id)).value;
+    final status = ref.watch(backupStatusProvider);
+    void backUp() => ref.read(backupStatusProvider.notifier).backUpNow(photo.id);
+    if (record?.state == BackupState.uploaded || record?.state == BackupState.onServer) return line('backed up', c.accent);
+    if (status.uploading?.id == photo.id) return line('backing up · ${(status.uploadProgress * 100).round()}%', c.dotLater);
+    if (record?.state == BackupState.failed) return line("couldn't back up${record?.error == null ? '' : ' · ${record!.error}'}", c.danger, action: 'try again', onTap: backUp);
+    final why = status.waitingFor;
+    return line(why == null ? 'not backed up yet' : 'not backed up yet · waiting for $why', c.dotLater, action: 'back up now', onTap: backUp);
   }
 }
 

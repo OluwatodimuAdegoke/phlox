@@ -122,6 +122,9 @@ class BackupNotifier extends Notifier<BackupStatus> {
 
   /// Puts the failed ones back in the queue.
   void retry() => state = state.copyWith(failed: 0, nextPhotos: state.nextPhotos + state.failed);
+
+  /// Backs up this phone photo next ("back up now" in the viewer).
+  void backUpNow(String phoneId) {}
 }
 
 final backupStatusProvider = NotifierProvider<BackupNotifier, BackupStatus>(BackupNotifier.new);

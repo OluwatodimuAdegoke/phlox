@@ -71,6 +71,31 @@ class BackupEngine {
   var _busy = false;
   var _again = false;
 
+  /// Photos asked for from the viewer ("back up now"): sent ahead of the rest.
+  final first = <String>{};
+
+  Future<List<PhoneAsset>> _takeFirst(bool videos) async {
+    final out = <PhoneAsset>[];
+    for (final id in first.toList()) {
+      first.remove(id);
+      var a = await db.byId(id);
+      if (a == null || a.state != BackupState.waiting || (a.isVideo && !videos)) continue;
+      if (a.checksum == null) {
+        final path = await media.pathOf(id);
+        if (path == null) continue;
+        try {
+          await db.setChecksum(id, await hash(path), sizeBytes: await _length(path));
+        } on Object {
+          continue;
+        }
+        a = await db.byId(id);
+        if (a == null) continue;
+      }
+      out.add(a);
+    }
+    return out;
+  }
+
   /// Phlox was left mid-backup: finish the file being sent, then stop, so
   /// Android's background worker can carry on (it waits for the lock).
   var handingOff = false;
@@ -219,6 +244,7 @@ class BackupEngine {
     waitingFor.value = null;
 
     while (!_stopping) {
+      final asked = await _takeFirst(videos);
       // Fingerprint a few, then send what's ready.
       final unhashed = await db.needingChecksum(20, maxTries: maxTries, smallFirst: settings().smallFirst);
       for (final a in unhashed) {
@@ -235,7 +261,8 @@ class BackupEngine {
           await db.mark(a.id, BackupState.failed, error: "couldn't read the file", tried: true);
         }
       }
-      final batch = await db.toSend(settings().smallFirst ? 10 : 50, maxTries: maxTries, videos: videos, smallFirst: settings().smallFirst);
+      final next = await db.toSend(settings().smallFirst ? 10 : 50, maxTries: maxTries, videos: videos, smallFirst: settings().smallFirst);
+      final batch = [...asked, for (final a in next) if (!asked.any((x) => x.id == a.id)) a];
       if (batch.isEmpty) {
         if (unhashed.isEmpty) break;
         continue;

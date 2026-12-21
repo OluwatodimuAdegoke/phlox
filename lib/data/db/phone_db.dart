@@ -222,6 +222,16 @@ class PhoneDb extends _$PhoneDb {
   Future<PhoneAsset?> byId(String id) => (select(phoneAssets)..where((a) => a.id.equals(id))).getSingleOrNull();
 
   /// Failed ones get a fresh start.
+  /// Back in the queue if it failed; true when it's waiting now.
+  Future<bool> retryOne(String id) async {
+    await (update(phoneAssets)..where((a) => a.id.equals(id) & a.state.equalsValue(BackupState.failed)))
+        .write(const PhoneAssetsCompanion(state: Value(BackupState.waiting), tries: Value(0), error: Value(null)));
+    return (await byId(id))?.state == BackupState.waiting;
+  }
+
+  /// One photo's backup record, as it changes.
+  Stream<PhoneAsset?> watchOne(String id) => (select(phoneAssets)..where((a) => a.id.equals(id))).watchSingleOrNull();
+
   Future<void> retryFailed() => (update(phoneAssets)..where((a) => a.state.equalsValue(BackupState.failed))).write(const PhoneAssetsCompanion(state: Value(BackupState.waiting), tries: Value(0), error: Value(null)));
 
   /// Photos in a folder that weren't found there any more (deleted on the

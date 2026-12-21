@@ -218,4 +218,13 @@ class LiveBackupNotifier extends BackupNotifier {
 
   @override
   void retry() => ref.read(phoneDbProvider).retryFailed().then((_) => _kick());
+
+  @override
+  void backUpNow(String phoneId) {
+    ref.read(phoneDbProvider).retryOne(phoneId).then((waiting) {
+      if (!waiting) return;
+      _engine.first.add(phoneId);
+      _kick();
+    });
+  }
 }
