@@ -105,6 +105,7 @@ class SettingsScreen extends ConsumerWidget {
                         toggle('share without location', s.shareWithoutLocation, (s, on) => s.copyWith(shareWithoutLocation: on), last: true),
                       ],
                     ),
+                    const _PhoneSection(),
                     if (ref.watch(pictureStorageProvider) case final store?)
                       SettingsSection(
                         title: 'storage',
@@ -337,6 +338,54 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
               ),
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+/// Whether trashing a photo asks each time ("media management", Android 12+).
+final trashWithoutAskingProvider = FutureProvider<bool?>((ref) => ref.watch(phoneMediaProvider).trashWithoutAsking());
+
+/// The phone: trash without Android asking each time. Hidden on phones
+/// without it; read again on return from Android's page.
+class _PhoneSection extends ConsumerStatefulWidget {
+  const _PhoneSection();
+
+  @override
+  ConsumerState<_PhoneSection> createState() => _PhoneSectionState();
+}
+
+class _PhoneSectionState extends ConsumerState<_PhoneSection> {
+  late final AppLifecycleListener _life;
+
+  @override
+  void initState() {
+    super.initState();
+    _life = AppLifecycleListener(onResume: () => ref.invalidate(trashWithoutAskingProvider));
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final on = switch (ref.watch(trashWithoutAskingProvider)) { AsyncData(:final value) => value, _ => null };
+    if (on == null) return const SizedBox.shrink();
+    return SettingsSection(
+      title: 'phone',
+      icon: 'device-mobile',
+      summary: on ? 'trash without asking' : 'asks before trash',
+      children: [
+        SettingRow(
+          title: 'trash without asking',
+          value: on ? 'on' : 'off',
+          chevron: true,
+          divider: false,
+          onTap: () => ref.read(phoneMediaProvider).openTrashWithoutAsking(),
         ),
       ],
     );

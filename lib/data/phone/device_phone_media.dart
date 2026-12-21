@@ -53,6 +53,14 @@ class DevicePhoneMedia implements PhoneMedia {
   @override
   Future<bool> askNotifications() async => (await ph.Permission.notification.request()).isGranted;
 
+  static const _manage = MethodChannel('phlox/manage');
+
+  @override
+  Future<bool?> trashWithoutAsking() => _manage.invokeMethod<bool>('allowed');
+
+  @override
+  Future<void> openTrashWithoutAsking() => _manage.invokeMethod<void>('open');
+
   @override
   Future<bool> backgroundAllowed() => ph.Permission.ignoreBatteryOptimizations.isGranted;
 

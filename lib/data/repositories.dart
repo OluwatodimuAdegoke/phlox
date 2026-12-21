@@ -104,6 +104,12 @@ abstract interface class PhoneMedia {
   Future<bool> notificationsAllowed();
   Future<bool> askNotifications();
 
+  /// Whether Phlox may trash photos without Android asking each time
+  /// ("media management"); null when the phone doesn't have it (before
+  /// Android 12). [openTrashWithoutAsking] shows Android's page to allow it.
+  Future<bool?> trashWithoutAsking();
+  Future<void> openTrashWithoutAsking();
+
   /// Whether Android's battery saving leaves Phlox alone, so a long
   /// backup isn't stopped halfway.
   Future<bool> backgroundAllowed();

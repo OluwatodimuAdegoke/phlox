@@ -2,7 +2,11 @@ package io.github.oluwatodimuadegoke.phlox
 
 import android.content.Intent
 import android.content.IntentFilter
+import android.net.Uri
 import android.os.BatteryManager
+import android.os.Build
+import android.provider.MediaStore
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -52,6 +56,20 @@ class MainActivity : FlutterActivity() {
                 "claim" -> result.success(BackupWorker.claim("app"))
                 "release" -> {
                     BackupWorker.release("app")
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        // "Media management": allowed or not (null before Android 12), and
+        // Android's page to allow it.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phlox/manage").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "allowed" -> result.success(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaStore.canManageMedia(this) else null)
+                "open" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        runCatching { startActivity(Intent(Settings.ACTION_REQUEST_MANAGE_MEDIA, Uri.parse("package:$packageName"))) }
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()

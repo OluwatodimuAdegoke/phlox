@@ -98,6 +98,11 @@ class SampleMedia implements PhoneMedia {
   Future<bool> notificationsAllowed() async => notifications;
   @override
   Future<bool> askNotifications() async => notifications = true;
+  var trashAsks = false;
+  @override
+  Future<bool?> trashWithoutAsking() async => trashAsks;
+  @override
+  Future<void> openTrashWithoutAsking() async => trashAsks = true;
   @override
   Future<bool> backgroundAllowed() async => background;
   @override

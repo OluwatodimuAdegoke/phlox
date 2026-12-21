@@ -17,6 +17,9 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <!-- Asking to be left alone by battery saving during long backups. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"/>
+    <!-- "Media management" (Android 12+): once allowed in Android's
+         settings, trashing a photo doesn't ask each time. -->
+    <uses-permission android:name="android.permission.MANAGE_MEDIA" tools:ignore="ProtectedPermissions"/>
     <application
         android:label="Phlox"
         android:allowBackup="false"

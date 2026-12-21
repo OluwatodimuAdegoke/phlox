@@ -66,10 +66,31 @@ class PhotoViewer extends ConsumerStatefulWidget {
 
 class _PhotoViewerState extends ConsumerState<PhotoViewer> {
   late int _index = widget.initialIndex;
+  // A copy: a photo trashed or deleted here leaves it, and the next one shows.
+  late final List<Photo> _photos = [...widget.photos];
   PageController? _pages;
   double _fraction = 0;
 
-  Photo get _photo => widget.photos[_index];
+  Photo get _photo => _photos[_index];
+
+  /// [photo] is gone: show the one after it (or before, at the end), or
+  /// close when it was the last.
+  void _gone(Photo photo, NavigatorState nav) {
+    final i = _photos.indexWhere((p) => p.id == photo.id);
+    if (i < 0) return;
+    if (_photos.length == 1) {
+      nav.pop();
+      return;
+    }
+    final old = _pages;
+    setState(() {
+      _photos.removeAt(i);
+      if (i < _index || _index >= _photos.length) _index--;
+      // A new controller starts on the new index; the old one goes after this frame.
+      _pages = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => old?.dispose());
+  }
 
   PageController _controllerFor(double fraction) {
     if (_pages == null || _fraction != fraction) {
@@ -184,7 +205,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
       case 'trash':
         final nav = Navigator.of(context);
         final gone = await trashPhotos(context, ref, [photo]);
-        if (gone.isNotEmpty && mounted) nav.pop();
+        if (gone.isNotEmpty && mounted) _gone(photo, nav);
       case 'delete':
         final nav = Navigator.of(context);
         final gone = await source.deleteFromPhone(photo);
@@ -192,7 +213,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
         if (gone) {
           ref.read(removedNowProvider.notifier).add({photo.id});
           showNote(context, 'deleted from the phone');
-          nav.pop();
+          _gone(photo, nav);
         }
     }
   }
@@ -231,8 +252,8 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
     final favorite = ref.watch(favoritesProvider).contains(photo.id);
 
     // Photos in the same month (for "photo 7 of 14") and the same day (dots).
-    final monthPhotos = widget.photos.where((p) => p.takenAt.year == photo.takenAt.year && p.takenAt.month == photo.takenAt.month).toList();
-    final dayPhotos = widget.photos
+    final monthPhotos = _photos.where((p) => p.takenAt.year == photo.takenAt.year && p.takenAt.month == photo.takenAt.month).toList();
+    final dayPhotos = _photos
         .where((p) => p.takenAt.year == photo.takenAt.year && p.takenAt.month == photo.takenAt.month && p.takenAt.day == photo.takenAt.day)
         .toList()
       ..sort((a, b) => a.takenAt.compareTo(b.takenAt));
@@ -241,7 +262,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
     // The photo's cluster in the graph; the month stands in when it has none.
     // With the graph off, no cluster link (and the graph isn't loaded).
     final cluster = ref.watch(settingsProvider.select((s) => s.graphOn)) ? ref.watch(graphProvider).value?.clusterOf(photo.id) : null;
-    final all = ref.watch(photosProvider).value ?? widget.photos;
+    final all = ref.watch(photosProvider).value ?? _photos;
     final linkText = cluster != null
         ? '${cluster.label} · photo ${cluster.photoIds.indexOf(photo.id) + 1} of ${cluster.size} ›'
         : '${MonthGroup(year: photo.takenAt.year, month: photo.takenAt.month, photos: const []).label(now)} · photo $posInMonth of ${monthPhotos.length}';
@@ -287,7 +308,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                   final controller = _controllerFor((printW + 18) / box.maxWidth);
                   return PageView.builder(
                     controller: controller,
-                    itemCount: widget.photos.length,
+                    itemCount: _photos.length,
                     onPageChanged: (i) => setState(() => _index = i),
                     itemBuilder: (context, i) => AnimatedBuilder(
                       animation: controller,
@@ -305,11 +326,11 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                       child: Align(
                         alignment: Alignment.bottomCenter,
                         child: _Print(
-                          photo: widget.photos[i],
-                          frame: widget.photos.length - i,
+                          photo: _photos[i],
+                          frame: _photos.length - i,
                           maxWidth: printW,
                           maxHeight: box.maxHeight - 24,
-                          onTap: () => _openFull(widget.photos[i]),
+                          onTap: () => _openFull(_photos[i]),
                         ),
                       ),
                     ),
@@ -365,7 +386,7 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
                 child: _DayThread(
                   photos: dayPhotos,
                   current: photo,
-                  onPick: (p) => _goTo(widget.photos.indexOf(p)),
+                  onPick: (p) => _goTo(_photos.indexOf(p)),
                 ),
               ),
               if (widget.inTrash)
