@@ -234,15 +234,19 @@ class _MonthSection extends StatelessWidget {
                       onTap: picked != null ? () => onPick?.call(month.photos[i]) : () => onOpen(month.photos[i]),
                       onLongPress: picked != null ? () => onOpen(month.photos[i]) : () => onStartPicking?.call(month.photos[i]),
                     ),
+              // Tied to its photo, so a re-laid-out month never shows one
+              // photo's picture in another's place.
+              key: ValueKey(month.photos[i].id),
             ),
         ],
       ),
     );
   }
 
-  Widget _positioned(TileSlot s, Widget child) {
+  Widget _positioned(TileSlot s, Widget child, {Key? key}) {
     const top = _headerTop + _headerRow + _headerBottom;
     return Positioned(
+      key: key,
       left: s.col * (colW + _gap),
       top: top + s.row * (rowH + _gap),
       width: s.colSpan * colW + (s.colSpan - 1) * _gap,

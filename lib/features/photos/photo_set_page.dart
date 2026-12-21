@@ -51,6 +51,7 @@ class PhotoMosaic extends StatelessWidget {
           children: [
             for (var i = 0; i < layout.slots.length; i++)
               Positioned(
+                key: ValueKey(photos[i].id),
                 left: layout.slots[i].col * (col + gap),
                 top: layout.slots[i].row * (col + gap),
                 width: layout.slots[i].colSpan * col + (layout.slots[i].colSpan - 1) * gap,

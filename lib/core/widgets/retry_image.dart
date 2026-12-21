@@ -28,6 +28,11 @@ class _RetryImageState extends State<RetryImage> {
   var _tries = 0;
   Timer? _again;
 
+  /// A picture has shown: later ones swap in without fading (Flutter
+  /// reports "no frame yet" while it still draws the old one, which would
+  /// fade the tile out and back in).
+  var _shown = false;
+
   @override
   void didUpdateWidget(RetryImage old) {
     super.didUpdateWidget(old);
@@ -71,7 +76,10 @@ class _RetryImageState extends State<RetryImage> {
         return const SizedBox.shrink();
       },
       frameBuilder: widget.fadeIn
-          ? (context, child, frame, sync) => AnimatedOpacity(opacity: sync || frame != null ? 1 : 0, duration: const Duration(milliseconds: 200), child: child)
+          ? (context, child, frame, sync) {
+              if (sync || frame != null) _shown = true;
+              return AnimatedOpacity(opacity: _shown ? 1 : 0, duration: const Duration(milliseconds: 200), child: child);
+            }
           : null,
     );
   }
