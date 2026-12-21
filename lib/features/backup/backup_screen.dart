@@ -150,7 +150,11 @@ class _Space extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = PhloxColors.of(context);
-    final space = ref.watch(serverSpaceProvider).value;
+    ref.listen(serverSpaceProvider, (_, now) {
+      final fresh = now.value;
+      if (fresh != null) ref.read(lastServerSpaceProvider.notifier).set(fresh);
+    });
+    final space = ref.watch(serverSpaceProvider).value ?? ref.watch(lastServerSpaceProvider);
     if (space == null) return const SizedBox.shrink();
     final quota = space.quota;
     final nearlyFull = space.fraction > 0.9 || (quota != null && (space.quotaUsed ?? 0) > quota * 0.9);

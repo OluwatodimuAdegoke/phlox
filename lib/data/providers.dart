@@ -41,6 +41,17 @@ final pictureUsageProvider = FutureProvider.autoDispose<int?>((ref) async => ref
 /// How full the server is; sample numbers with the sample library.
 final serverSpaceProvider = FutureProvider.autoDispose<ServerSpace?>((ref) async => const ServerSpace(used: 412000000000, total: 931000000000));
 
+/// The last server storage numbers seen, kept while Phlox runs, so the
+/// backup screen shows them at once while it asks again.
+class LastServerSpace extends Notifier<ServerSpace?> {
+  @override
+  ServerSpace? build() => null;
+
+  void set(ServerSpace space) => state = space;
+}
+
+final lastServerSpaceProvider = NotifierProvider<LastServerSpace, ServerSpace?>(LastServerSpace.new);
+
 /// Where a video plays from: a file on the phone or a stream from the Pi.
 typedef VideoSource = ({Uri uri, Map<String, String> headers, bool isFile});
 

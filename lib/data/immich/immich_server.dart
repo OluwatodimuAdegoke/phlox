@@ -183,8 +183,10 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
   /// How full the server is, and your quota; null when it can't be told.
   Future<ServerSpace?> space(String address) async {
     try {
-      final disk = _json(await _authed('GET', address, '/server/storage', timeout: _quick));
-      final me = _json(await _authed('GET', address, '/users/me', timeout: _quick));
+      // Both at once.
+      final (diskReply, meReply) = await (_authed('GET', address, '/server/storage', timeout: _quick), _authed('GET', address, '/users/me', timeout: _quick)).wait;
+      final disk = _json(diskReply);
+      final me = _json(meReply);
       if (disk is! Map || disk['diskSizeRaw'] is! num || disk['diskUseRaw'] is! num) return null;
       final quota = me is Map ? me['quotaSizeInBytes'] : null;
       final quotaUsed = me is Map ? me['quotaUsageInBytes'] : null;
