@@ -98,11 +98,20 @@ class LiveBackupNotifier extends BackupNotifier {
     _engine.uploading.addListener(onUploading);
     // Which files are going up (not their progress, which comes above).
     var sendingIds = '';
+    var shownPercents = '';
     final loading = <String>{};
     void onSending() {
       final going = _engine.sending.value;
       final ids = going.map((u) => u.asset.id).join(',');
-      if (ids == sendingIds) return;
+      if (ids == sendingIds) {
+        // Redraw on whole percents, not on every chunk sent.
+        final percents = going.map((u) => (u.progress * 100).floor()).join(',');
+        if (percents != shownPercents) {
+          shownPercents = percents;
+          _emit();
+        }
+        return;
+      }
       sendingIds = ids;
       _thumbs.removeWhere((id, _) => !going.any((u) => u.asset.id == id));
       for (final u in going) {
@@ -214,7 +223,6 @@ class LiveBackupNotifier extends BackupNotifier {
     final c = _counts;
     final conn = ref.read(connectionProvider);
     final now = _engine.uploading.value;
-    final photos = [for (final u in _engine.sending.value) ?_thumbs[u.asset.id]];
     final home = conn.place != Place.away;
     return BackupStatus(
       done: c.done,
@@ -223,8 +231,10 @@ class LiveBackupNotifier extends BackupNotifier {
       running: !ref.read(settingsProvider).backupPaused,
       place: home ? 'home' : 'away',
       route: home ? 'home address' : 'away address',
-      uploading: now == null ? null : _thumbs[now.asset.id] ?? photos.firstOrNull,
-      uploadingPhotos: photos,
+      uploading: now == null ? null : _thumbs[now.asset.id],
+      uploadingFiles: [
+        for (final u in _engine.sending.value) UploadingFile(id: u.asset.id, name: u.asset.name, progress: u.progress, photo: _thumbs[u.asset.id], sizeBytes: u.asset.sizeBytes),
+      ],
       uploadingName: now?.asset.name,
       uploadingIds: {for (final u in _engine.sending.value) u.asset.id},
       uploadProgress: now?.progress ?? 0,

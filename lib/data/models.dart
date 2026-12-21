@@ -141,11 +141,11 @@ class BackupStatus {
     this.waitingFor,
     this.uploadingName,
     this.uploadingIds = const {},
-    this.uploadingPhotos = const [],
+    this.uploadingFiles = const [],
   });
 
-  /// Thumbnails of the files going up (those loaded so far).
-  final List<Photo> uploadingPhotos;
+  /// Every file going up now, each with its own progress.
+  final List<UploadingFile> uploadingFiles;
 
   /// Every file going up now ([uploading] is the first of them).
   final Set<String> uploadingIds;
@@ -212,8 +212,22 @@ class BackupStatus {
         waitingFor: waitingFor,
         uploadingName: uploadingName,
         uploadingIds: uploadingIds,
-        uploadingPhotos: uploadingPhotos,
+        uploadingFiles: uploadingFiles,
       );
+}
+
+/// A file going up now, for the backup screen.
+class UploadingFile {
+  const UploadingFile({required this.id, required this.name, required this.progress, this.photo, this.sizeBytes});
+  final String id;
+  final String name;
+
+  /// 0 to 1.
+  final double progress;
+
+  /// Its thumbnail, once loaded.
+  final Photo? photo;
+  final int? sizeBytes;
 }
 
 /// A folder on the phone ("camera", "screenshots") and how many photos it has.

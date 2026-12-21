@@ -33,8 +33,6 @@ class BackupScreen extends ConsumerWidget {
     final b = ref.watch(backupStatusProvider);
     final backup = ref.read(backupStatusProvider.notifier);
     final up = b.uploading;
-    // Several files going up together: their thumbnails side by side.
-    final several = b.uploadingIds.length > 1 && b.uploadingPhotos.isNotEmpty;
     String two(int n) => n.toString().padLeft(2, '0');
 
     String nextUp() {
@@ -86,45 +84,12 @@ class BackupScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              if (up != null && b.running)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-                  child: Row(
-                    children: [
-                      // A thumbnail for each file going up (up to 3 photos).
-                      for (final (i, p) in (several ? b.uploadingPhotos : [up]).indexed) ...[
-                        if (i > 0) const SizedBox(width: 6),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: SizedBox.square(
-                            dimension: 44,
-                            child: Image(image: ResizeImage(p.image, width: (44 * MediaQuery.devicePixelRatioOf(context) * p.aspectRatio).round()), fit: BoxFit.cover),
-                          ),
-                        ),
-                      ],
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(several ? '${b.uploadingIds.length} photos' : b.uploadingName ?? cameraFileName(up.takenAt), style: PhloxText.mono(12, color: c.ink), overflow: TextOverflow.ellipsis),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                Expanded(child: _Bar(progress: b.uploadProgress, height: 2, color: c.ink)),
-                                const SizedBox(width: 8),
-                                Text(
-                                  [if (up.sizeBytes != null && b.uploadingIds.length < 2) '${(up.sizeBytes! / 1e6).toStringAsFixed(1)}\u00a0mb', '${(b.uploadProgress * 100).round()}%'].join(' · '),
-                                  style: PhloxText.mono(11, color: c.muted),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              // One row per file going up (up to 3 photos, or one video).
+              if (b.running && b.uploadingFiles.length > 1)
+                for (final f in b.uploadingFiles)
+                  _UploadRow(photo: f.photo, name: f.name, progress: f.progress, sizeBytes: f.sizeBytes)
+              else if (up != null && b.running)
+                _UploadRow(photo: up, name: b.uploadingName ?? cameraFileName(up.takenAt), progress: b.uploadProgress, sizeBytes: up.sizeBytes),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
                 child: Stack(
@@ -211,6 +176,55 @@ class _Space extends ConsumerWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A file going up: its thumbnail, name, and how far along it is.
+class _UploadRow extends StatelessWidget {
+  const _UploadRow({required this.photo, required this.name, required this.progress, this.sizeBytes});
+  final Photo? photo;
+  final String name;
+  final double progress;
+  final int? sizeBytes;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = PhloxColors.of(context);
+    final p = photo;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: SizedBox.square(
+              dimension: 44,
+              child: p == null ? ColoredBox(color: c.thread) : Image(image: ResizeImage(p.image, width: (44 * MediaQuery.devicePixelRatioOf(context) * p.aspectRatio).round()), fit: BoxFit.cover),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: PhloxText.mono(12, color: c.ink), overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Expanded(child: _Bar(progress: progress, height: 2, color: c.ink)),
+                    const SizedBox(width: 8),
+                    Text(
+                      [if (sizeBytes != null) '${(sizeBytes! / 1e6).toStringAsFixed(1)}\u00a0mb', '${(progress * 100).round()}%'].join(' · '),
+                      style: PhloxText.mono(11, color: c.muted),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
