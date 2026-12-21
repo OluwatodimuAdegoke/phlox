@@ -102,7 +102,14 @@ class LiveBackupNotifier extends BackupNotifier {
 
     _engine.uploading.addListener(onUploading);
     _engine.waitingFor.addListener(_emit);
-    final networkChanges = ref.read(networkChangesProvider).listen((_) => _kick());
+    // Android tells of a new network before it's fully switched over (still
+    // "not on wi-fi" right then), so look again once it has settled.
+    Timer? settle;
+    final networkChanges = ref.read(networkChangesProvider).listen((_) {
+      _kick();
+      settle?.cancel();
+      settle = Timer(const Duration(seconds: 5), _kick);
+    });
     final every = Timer.periodic(const Duration(minutes: 10), (_) => _kick());
     final life = AppLifecycleListener(
       onResume: () {
@@ -132,6 +139,7 @@ class LiveBackupNotifier extends BackupNotifier {
       events.setMethodCallHandler(null);
       counts.cancel();
       networkChanges.cancel();
+      settle?.cancel();
       every.cancel();
       life.dispose();
       _engine.uploading.removeListener(onUploading);
