@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/phlox_colors.dart';
 import '../../core/theme/phlox_theme.dart';
 import '../../core/widgets/phlox_widgets.dart';
+import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../../data/settings/settings.dart';
 import '../graph/graph_view.dart';
@@ -29,6 +30,30 @@ class PhotosViewNotifier extends Notifier<PhotosView> {
 
 final photosViewProvider = NotifierProvider<PhotosViewNotifier, PhotosView>(PhotosViewNotifier.new);
 
+/// Photos picked in the grid (to move to the trash); null when not picking.
+class GridPickNotifier extends Notifier<Set<String>?> {
+  @override
+  Set<String>? build() => null;
+
+  void start(String id) => state = {id};
+  void stop() => state = null;
+  void toggle(String id) {
+    final picked = {...?state};
+    if (!picked.remove(id)) picked.add(id);
+    state = picked;
+  }
+}
+
+final gridPickProvider = NotifierProvider<GridPickNotifier, Set<String>?>(GridPickNotifier.new);
+
+/// How many picked photos are still in the library (one trashed in the
+/// viewer meanwhile doesn't count).
+final gridPickedPhotosProvider = Provider<List<Photo>>((ref) {
+  final picked = ref.watch(gridPickProvider);
+  if (picked == null) return const [];
+  return [for (final p in ref.watch(photosProvider).value ?? const <Photo>[]) if (picked.contains(p.id)) p];
+});
+
 class PhotosTab extends ConsumerWidget {
   const PhotosTab({super.key});
 
@@ -37,14 +62,34 @@ class PhotosTab extends ConsumerWidget {
     final c = PhloxColors.of(context);
     final view = ref.watch(photosViewProvider);
     final graphOn = ref.watch(settingsProvider.select((s) => s.graphOn));
+    final picking = ref.watch(gridPickProvider) != null;
     return SafeArea(
       bottom: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const TabHeader('photos'),
+          // While picking: how many, and cancel.
+          if (picking)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 8, 4),
+              child: Row(
+                children: [
+                  Text('${ref.watch(gridPickedPhotosProvider).length} picked', style: PhloxText.mono(12, color: c.accent)),
+                  const Spacer(),
+                  Semantics(
+                    button: true,
+                    child: Pressable(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => ref.read(gridPickProvider.notifier).stop(),
+                      child: SizedBox(height: 40, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Center(child: Text('cancel', style: PhloxText.mono(12, color: c.muted))))),
+                    ),
+                  ),
+                ],
+              ),
+            )
           // No graph: no graph | grid switch either.
-          if (graphOn)
+          else if (graphOn)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
             child: Row(

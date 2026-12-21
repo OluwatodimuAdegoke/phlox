@@ -60,7 +60,8 @@ class PhotoMosaic extends StatelessWidget {
                   hero: hero,
                   selected: picked?.contains(photos[i].id),
                   onTap: picked != null ? () => onPick?.call(photos[i]) : () => openViewer(context, photos[i], photos, inTrash: inTrash),
-                  onLongPress: onStartPicking == null || picked != null ? null : () => onStartPicking!(photos[i]),
+                  // Holding starts picking; while picking, it opens the photo.
+                  onLongPress: picked != null ? () => openViewer(context, photos[i], photos, inTrash: inTrash) : onStartPicking == null ? null : () => onStartPicking!(photos[i]),
                 ),
               ),
           ],
@@ -157,7 +158,7 @@ class _PhotoSetPageState extends ConsumerState<PhotoSetPage> {
         },
         child: Scaffold(
         backgroundColor: c.background,
-        bottomNavigationBar: picked == null ? null : _TrashBar(count: pickedHere, onTrash: _trash),
+        bottomNavigationBar: picked == null ? null : TrashBar(count: pickedHere, onTrash: _trash),
         body: SafeArea(
           bottom: false,
           child: CustomScrollView(
@@ -233,8 +234,8 @@ class _PhotoSetPageState extends ConsumerState<PhotoSetPage> {
 }
 
 /// "move 3 to trash" along the bottom while picking.
-class _TrashBar extends StatelessWidget {
-  const _TrashBar({required this.count, required this.onTrash});
+class TrashBar extends StatelessWidget {
+  const TrashBar({super.key, required this.count, required this.onTrash});
 
   final int count;
   final VoidCallback onTrash;

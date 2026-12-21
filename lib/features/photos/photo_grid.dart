@@ -14,6 +14,7 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 import '../viewer/photo_viewer.dart';
 import 'mosaic_layout.dart';
+import 'photos_tab.dart';
 import '../../core/widgets/pressable.dart';
 
 /// The Photos grid: one bento mosaic per month, a thread down the left edge
@@ -87,6 +88,8 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
   Widget build(BuildContext context) {
     final c = PhloxColors.of(context);
     final months = ref.watch(monthsProvider);
+    final picked = ref.watch(gridPickProvider);
+    final pick = ref.read(gridPickProvider.notifier);
     return months.when(
       loading: () => const SizedBox.shrink(),
       error: (e, _) => Center(child: Text("couldn't load photos", style: PhloxText.mono(12, color: c.muted))),
@@ -128,6 +131,9 @@ class _PhotoGridState extends ConsumerState<PhotoGrid> {
                         expanded: _expanded.contains(months[i].key),
                         onToggle: () => _toggle(months[i]),
                         onOpen: (p) => widget.onOpenPhoto?.call(p, months[i].photos),
+                        picked: picked,
+                        onPick: (p) => pick.toggle(p.id),
+                        onStartPicking: (p) => pick.start(p.id),
                       ),
                     ),
                   ),
@@ -163,7 +169,15 @@ class _MonthSection extends StatelessWidget {
     required this.expanded,
     required this.onToggle,
     required this.onOpen,
+    this.picked,
+    this.onPick,
+    this.onStartPicking,
   });
+
+  /// While picking: the picked photo ids. Null when not picking.
+  final Set<String>? picked;
+  final ValueChanged<Photo>? onPick;
+  final ValueChanged<Photo>? onStartPicking;
 
   final MonthGroup month;
   final MosaicLayout layout;
@@ -211,11 +225,15 @@ class _MonthSection extends StatelessWidget {
           for (var i = 0; i < layout.slots.length; i++)
             _positioned(
               layout.slots[i],
-              PhotoTile(
-                photo: month.photos[i],
-                more: (i == layout.slots.length - 1) ? layout.more : 0,
-                onTap: (i == layout.slots.length - 1 && layout.more > 0) ? onToggle : () => onOpen(month.photos[i]),
-              ),
+              (i == layout.slots.length - 1 && layout.more > 0)
+                  ? PhotoTile(photo: month.photos[i], more: layout.more, onTap: onToggle)
+                  : PhotoTile(
+                      photo: month.photos[i],
+                      selected: picked?.contains(month.photos[i].id),
+                      // Picking: a tap picks, holding opens the photo.
+                      onTap: picked != null ? () => onPick?.call(month.photos[i]) : () => onOpen(month.photos[i]),
+                      onLongPress: picked != null ? () => onOpen(month.photos[i]) : () => onStartPicking?.call(month.photos[i]),
+                    ),
             ),
         ],
       ),
