@@ -60,7 +60,10 @@ final photosProvider = FutureProvider<List<Photo>>((ref) async {
 
 /// Photos grouped by month, newest month first.
 final monthsProvider = FutureProvider<List<MonthGroup>>((ref) async {
-  return MonthGroup.group(await ref.watch(photosProvider.future));
+  // Photos just moved to the trash leave at once, before the library reloads.
+  final gone = ref.watch(removedNowProvider);
+  final photos = await ref.watch(photosProvider.future);
+  return MonthGroup.group(gone.isEmpty ? photos : [for (final p in photos) if (!gone.contains(p.id)) p]);
 });
 
 /// The photo graph, laid out and ready to draw.

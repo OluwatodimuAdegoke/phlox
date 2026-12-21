@@ -233,7 +233,8 @@ class _PhotoSetPageState extends ConsumerState<PhotoSetPage> {
   }
 }
 
-/// "move 3 to trash" along the bottom while picking.
+/// "move 3 to trash" along the bottom while picking: the app's own
+/// main button.
 class TrashBar extends StatelessWidget {
   const TrashBar({super.key, required this.count, required this.onTrash});
 
@@ -243,29 +244,13 @@ class TrashBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = PhloxColors.of(context);
-    final on = count > 0;
     return DecoratedBox(
       decoration: BoxDecoration(color: c.background, border: Border(top: BorderSide(color: c.line))),
       child: SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-          child: Semantics(
-            button: true,
-            enabled: on,
-            child: Pressable(
-              onTap: on ? onTrash : null,
-              child: AnimatedOpacity(
-                duration: const Duration(milliseconds: 140),
-                opacity: on ? 1 : 0.4,
-                child: Container(
-                  height: 48,
-                  decoration: BoxDecoration(color: c.danger, borderRadius: BorderRadius.circular(14)),
-                  child: Center(child: Text(on ? 'move $count to trash' : 'pick photos to move to trash', style: PhloxText.sans(16, weight: FontWeight.w500, color: Colors.white))),
-                ),
-              ),
-            ),
-          ),
+          child: PrimaryButton(label: count > 0 ? 'move $count to trash' : 'pick photos to move to trash', onTap: count > 0 ? onTrash : null),
         ),
       ),
     );

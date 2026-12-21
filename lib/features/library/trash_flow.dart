@@ -55,18 +55,26 @@ Future<Set<String>> trashPhotos(BuildContext context, WidgetRef ref, List<Photo>
   }
 
   final gone = <String>{};
+  final removed = ref.read(removedNowProvider.notifier);
   try {
-    if (onPi.isNotEmpty) {
-      await source.trash(onPi);
-      gone.addAll(onPi);
-    }
+    // The phone first: Android's "allow" comes up right away.
     var fromPhone = 0;
     if (where == _Where.piAndPhone) {
       fromPhone = await source.trashPhoneCopies([for (final p in photos) if (copies.contains(p.id)) p]);
       // Only-on-the-phone photos leave the library once deleted there.
       if (fromPhone > 0) gone.addAll([for (final p in photos) if (!p.backedUp) p.id]);
     }
-    ref.read(removedNowProvider.notifier).add(gone);
+    // Off the screen now; back if the server says no.
+    removed.add({...gone, ...onPi});
+    if (onPi.isNotEmpty) {
+      try {
+        await source.trash(onPi);
+      } on Object {
+        removed.undo(onPi);
+        rethrow;
+      }
+      gone.addAll(onPi);
+    }
     if (context.mounted) {
       final kept = where == _Where.pi && phoneOnly > 0 ? ' · $phoneOnly only on the phone kept' : '';
       final phone = where == _Where.piAndPhone ? (fromPhone > 0 ? ' · $fromPhone phone ${fromPhone == 1 ? 'copy' : 'copies'} in its recycle bin' : ' · phone copies kept') : '';
