@@ -455,7 +455,7 @@ class _BackupLine extends ConsumerWidget {
     final status = ref.watch(backupStatusProvider);
     void backUp() => ref.read(backupStatusProvider.notifier).backUpNow(photo.id);
     if (record?.state == BackupState.uploaded || record?.state == BackupState.onServer) return line('backed up', c.accent);
-    if (status.uploading?.id == photo.id) return line('backing up · ${(status.uploadProgress * 100).round()}%', c.dotLater);
+    if (status.uploadingIds.contains(photo.id)) return line('backing up…', c.dotLater);
     if (record?.state == BackupState.failed) return line("couldn't back up${record?.error == null ? '' : ' · ${record!.error}'}", c.danger, action: 'try again', onTap: backUp);
     final why = status.waitingFor;
     return line(why == null ? 'not backed up yet' : 'not backed up yet · waiting for $why', c.dotLater, action: 'back up now', onTap: backUp);

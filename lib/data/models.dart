@@ -140,7 +140,11 @@ class BackupStatus {
     this.lastFinished,
     this.waitingFor,
     this.uploadingName,
+    this.uploadingIds = const {},
   });
+
+  /// Every file going up now ([uploading] is the first of them).
+  final Set<String> uploadingIds;
 
   /// Why nothing is uploading right now ("wi-fi", "the server"), if so.
   final String? waitingFor;
@@ -203,6 +207,7 @@ class BackupStatus {
         lastFinished: lastFinished,
         waitingFor: waitingFor,
         uploadingName: uploadingName,
+        uploadingIds: uploadingIds,
       );
 }
 

@@ -114,6 +114,9 @@ class BackupNotifier extends Notifier<BackupStatus> {
       onServer: s.onServer,
       phoneOnly: s.phoneOnly,
       lastFinished: s.lastFinished,
+      waitingFor: s.waitingFor,
+      uploadingName: s.uploadingName,
+      uploadingIds: s.uploadingIds,
     );
   }
 

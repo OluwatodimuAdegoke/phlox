@@ -173,6 +173,42 @@ void main() {
     expect(server.sent, containsAll(['c1', 'c2']));
   });
 
+  test('photos go up three at a time, videos alone', () async {
+    // Six more photos, so the pool fills.
+    for (var i = 5; i < 11; i++) {
+      phone.camera.add(PhoneFile(id: 'c$i', folderId: 'cam', name: 'IMG_$i.jpg', createdAt: DateTime(2026, 11, i), modifiedAt: DateTime(2026, 11, i)));
+    }
+    final slow = _SlowServer();
+    final e = BackupEngine(db: db, media: phone, server: slow, settings: () => settings, updateSettings: (c) => settings = c(settings), findServer: () async => 'x', network: () async => net, hash: (path) async => 'sum-${path.split('/').last}');
+    final seen = <int>[];
+    e.sending.addListener(() => seen.add(e.sending.value.length));
+    await e.run();
+    expect(slow.sent, hasLength(11), reason: 'everything but c0, which the server has');
+    expect(slow.most, BackupEngine.photosAtOnce);
+    expect(slow.withVideo, 1, reason: 'nothing goes up alongside a video');
+    expect(seen.reduce((a, b) => a > b ? a : b), BackupEngine.photosAtOnce);
+    expect(e.sending.value, isEmpty);
+    expect(e.uploading.value, isNull);
+  });
+
+  test('a stop lets the files going up finish and starts no more', () async {
+    for (var i = 5; i < 11; i++) {
+      phone.camera.add(PhoneFile(id: 'c$i', folderId: 'cam', name: 'IMG_$i.jpg', createdAt: DateTime(2026, 11, i), modifiedAt: DateTime(2026, 11, i)));
+    }
+    settings = settings.copyWith(backupVideos: false);
+    final slow = _SlowServer();
+    late BackupEngine e;
+    slow.onStart = () {
+      // Paused as the second photo starts.
+      if (slow.started == 2) settings = settings.copyWith(backupPaused: true);
+    };
+    e = BackupEngine(db: db, media: phone, server: slow, settings: () => settings, updateSettings: (c) => settings = c(settings), findServer: () async => 'x', network: () async => net, hash: (path) async => 'sum-${path.split('/').last}');
+    await e.run();
+    expect(slow.started, 2);
+    expect(slow.sent, hasLength(2), reason: 'both finished');
+    expect(e.sending.value, isEmpty);
+  });
+
   test('a server that does not answer leaves everything waiting', () async {
     server.down = true;
     final e = engine();
@@ -289,4 +325,31 @@ void main() {
     expect((await db.byId('c2'))!.state, BackupState.failed);
     expect((await db.byId('c3'))!.state, BackupState.failed);
   });
+}
+
+
+/// Takes a moment per file, and notes how many go up at once.
+class _SlowServer extends FakeServer {
+  var _now = 0;
+  var most = 0;
+  var started = 0;
+  var withVideo = 0;
+  var _video = false;
+  void Function()? onStart;
+
+  @override
+  Future<UploadResult> upload(String address, UploadItem item, void Function(double) progress) async {
+    _now++;
+    started++;
+    if (item.isVideo) _video = true;
+    if (_video) withVideo = withVideo > _now ? withVideo : _now;
+    most = most > _now ? most : _now;
+    onStart?.call();
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    progress(1);
+    _now--;
+    if (item.isVideo) _video = false;
+    sent.add(item.id);
+    return Sent('remote-${item.id}');
+  }
 }

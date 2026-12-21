@@ -13,6 +13,9 @@ import '../settings/settings.dart';
 enum Network { wifi, mobile, none }
 
 /// The file uploading now and how far along it is.
+/// Why a pass stops early.
+enum _Stop { server, signedOut }
+
 class UploadingNow {
   const UploadingNow(this.asset, this.progress);
   final PhoneAsset asset;
@@ -57,7 +60,24 @@ class BackupEngine {
   /// Automatic tries per file before it waits for retry.
   static const maxTries = 3;
 
+  /// The first file still going up, with the progress of all those going
+  /// up together (0 to 1); null when none is.
   final uploading = ValueNotifier<UploadingNow?>(null);
+
+  /// Every file going up now: up to [photosAtOnce] photos, or one video.
+  final sending = ValueNotifier<List<UploadingNow>>(const []);
+
+  /// Photos are small: a few at once fill the wait between them. Videos are
+  /// big and go alone.
+  static const photosAtOnce = 3;
+
+  final _sending = <String, UploadingNow>{};
+
+  void _showSending() {
+    final now = _sending.values.toList();
+    sending.value = now;
+    uploading.value = now.isEmpty ? null : UploadingNow(now.first.asset, now.map((u) => u.progress).reduce((a, b) => a + b) / now.length);
+  }
 
   /// Why the last pass stopped early, or null.
   final waitingFor = ValueNotifier<String?>(null);
@@ -124,7 +144,8 @@ class BackupEngine {
       rethrow;
     } finally {
       _busy = false;
-      uploading.value = null;
+      _sending.clear();
+      _showSending();
     }
   }
 
@@ -277,8 +298,20 @@ class BackupEngine {
       }
       if (verdicts == null) return _signedOut();
 
+      // Photos go up a few at once, videos alone. A problem with the
+      // connection or the server (or a stop) starts no new file; the ones
+      // already going finish.
+      final going = <Future<void>>{};
+      _Stop? stop;
+      Future<void> waitFor(int atMost) async {
+        while (going.length > atMost) {
+          await Future.any(going);
+        }
+      }
+
+      files:
       for (final a in batch) {
-        if (_stopping) return;
+        if (_stopping || stop != null) break;
         // Its folder was unticked (or videos switched off) mid-batch.
         if (await db.byId(a.id) == null) continue;
         final (verdict, remoteId) = verdicts[a.id] ?? (Verdict.send, null);
@@ -293,29 +326,58 @@ class BackupEngine {
               await db.mark(a.id, BackupState.failed, error: "the file isn't on the phone any more", giveUp: true);
               continue;
             }
-            uploading.value = UploadingNow(a, 0);
-            final result = await server.upload(
-              address,
-              UploadItem(id: a.id, path: path, name: a.name, createdAt: a.createdAt, modifiedAt: a.modifiedAt, checksum: a.checksum!, isVideo: a.isVideo, durationMs: a.durationMs),
-              (p) => uploading.value = UploadingNow(a, p),
-            );
-            uploading.value = null;
-            switch (result) {
-              case Sent(:final remoteId, :final duplicate):
-                await db.mark(a.id, duplicate ? BackupState.onServer : BackupState.uploaded, remoteId: remoteId);
-              case NotSent(:final reason, :final giveUp):
-                await db.mark(a.id, BackupState.failed, error: reason, tried: true, giveUp: giveUp);
-                // The connection or server is the problem: stop this pass
-                // instead of failing every file in turn.
-                if (!giveUp) {
-                  waitingFor.value = 'the server';
-                  return;
-                }
-              case SignedOut():
-                return _signedOut();
-            }
+            // A video waits for the photos going up, and nothing joins it.
+            await waitFor(a.isVideo ? 0 : photosAtOnce - 1);
+            if (_stopping || stop != null) break files;
+            late final Future<void> one;
+            one = _send(address, a, path).then((s) => stop ??= s).whenComplete(() => going.remove(one));
+            going.add(one);
+            if (a.isVideo) await waitFor(0);
         }
       }
+      await waitFor(0);
+      switch (stop) {
+        case _Stop.server:
+          waitingFor.value = 'the server';
+          return;
+        case _Stop.signedOut:
+          return _signedOut();
+        case null:
+          if (_stopping) return;
+      }
+    }
+  }
+
+  /// Sends one file and records how it went; why to stop, if it should.
+  Future<_Stop?> _send(String address, PhoneAsset a, String path) async {
+    _sending[a.id] = UploadingNow(a, 0);
+    _showSending();
+    final UploadResult result;
+    try {
+      result = await server.upload(
+        address,
+        UploadItem(id: a.id, path: path, name: a.name, createdAt: a.createdAt, modifiedAt: a.modifiedAt, checksum: a.checksum!, isVideo: a.isVideo, durationMs: a.durationMs),
+        (p) {
+          if (!_sending.containsKey(a.id)) return;
+          _sending[a.id] = UploadingNow(a, p);
+          _showSending();
+        },
+      );
+    } finally {
+      _sending.remove(a.id);
+      _showSending();
+    }
+    switch (result) {
+      case Sent(:final remoteId, :final duplicate):
+        await db.mark(a.id, duplicate ? BackupState.onServer : BackupState.uploaded, remoteId: remoteId);
+        return null;
+      case NotSent(:final reason, :final giveUp):
+        await db.mark(a.id, BackupState.failed, error: reason, tried: true, giveUp: giveUp);
+        // The connection or server is the problem: stop this pass instead
+        // of failing every file in turn.
+        return giveUp ? null : _Stop.server;
+      case SignedOut():
+        return _Stop.signedOut;
     }
   }
 

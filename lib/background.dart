@@ -54,10 +54,19 @@ Future<void> backgroundBackup() async {
       )
         // ignore: avoid_print
         ..log = (line) => print('PhloxBackup background $line');
-      Future<void> tell() => db!.watchCounts().first.then((c) => channel.invokeMethod('progress', {'done': c.done, 'total': c.total, 'name': engine.uploading.value?.asset.name}));
-      engine.uploading.addListener(() {
-        // A new file started (progress within a file isn't shown here).
-        if (engine.uploading.value?.progress == 0) tell();
+      String? sendingNow() {
+        final now = engine.sending.value;
+        return now.isEmpty ? null : now.length == 1 ? now.first.asset.name : '${now.first.asset.name} + ${now.length - 1} more';
+      }
+
+      Future<void> tell() => db!.watchCounts().first.then((c) => channel.invokeMethod('progress', {'done': c.done, 'total': c.total, 'name': sendingNow()}));
+      // A file started or finished (progress within a file isn't shown here).
+      var shown = '';
+      engine.sending.addListener(() {
+        final ids = engine.sending.value.map((u) => u.asset.id).join(',');
+        if (ids == shown) return;
+        shown = ids;
+        tell();
       });
       final before = await db.watchCounts().first;
       await engine.run();

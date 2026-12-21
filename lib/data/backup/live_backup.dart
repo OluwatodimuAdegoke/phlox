@@ -101,6 +101,16 @@ class LiveBackupNotifier extends BackupNotifier {
     });
 
     _engine.uploading.addListener(onUploading);
+    // Which files are going up (not their progress, which comes above).
+    var sendingIds = '';
+    void onSending() {
+      final ids = _engine.sending.value.map((u) => u.asset.id).join(',');
+      if (ids == sendingIds) return;
+      sendingIds = ids;
+      _emit();
+    }
+
+    _engine.sending.addListener(onSending);
     _engine.waitingFor.addListener(_emit);
     // Android tells of a new network before it's fully switched over (still
     // "not on wi-fi" right then), so look again once it has settled.
@@ -143,6 +153,7 @@ class LiveBackupNotifier extends BackupNotifier {
       every.cancel();
       life.dispose();
       _engine.uploading.removeListener(onUploading);
+      _engine.sending.removeListener(onSending);
       _engine.waitingFor.removeListener(_emit);
     });
 
@@ -204,7 +215,8 @@ class LiveBackupNotifier extends BackupNotifier {
       place: home ? 'home' : 'away',
       route: home ? 'home address' : 'away address',
       uploading: now == null ? null : _photo,
-      uploadingName: now?.asset.name,
+      uploadingName: now == null ? null : _engine.sending.value.length > 1 ? '${now.asset.name} + ${_engine.sending.value.length - 1} more' : now.asset.name,
+      uploadingIds: {for (final u in _engine.sending.value) u.asset.id},
       uploadProgress: now?.progress ?? 0,
       nextPhotos: c.nextPhotos,
       nextVideos: c.nextVideos,
