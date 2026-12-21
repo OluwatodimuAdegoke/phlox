@@ -479,6 +479,8 @@ class _PermissionsStepState extends ConsumerState<_PermissionsStep> with Widgets
   var _photos = MediaAccess.no;
   var _notifications = false;
   var _background = false;
+  // Media management: null on phones without it (before Android 12).
+  bool? _manage;
 
   /// Asked once and still no: Android won't ask again, only its settings help.
   var _photosRefused = false;
@@ -504,12 +506,13 @@ class _PermissionsStepState extends ConsumerState<_PermissionsStep> with Widgets
 
   Future<void> _read() async {
     final m = ref.read(phoneMediaProvider);
-    final (photos, notifications, background) = (await m.photoAccess(), await m.notificationsAllowed(), await m.backgroundAllowed());
+    final (photos, notifications, background, manage) = (await m.photoAccess(), await m.notificationsAllowed(), await m.backgroundAllowed(), await m.trashWithoutAsking());
     if (!mounted) return;
     setState(() {
       _photos = photos;
       _notifications = notifications;
       _background = background;
+      _manage = manage;
     });
     ref.invalidate(phoneFoldersProvider);
   }
@@ -549,6 +552,8 @@ class _PermissionsStepState extends ConsumerState<_PermissionsStep> with Widgets
       ),
       ('notifications', 'shows backup progress', _notifications, 'allow', () => _ask(m.askNotifications, (v) => _notifications = v)),
       ('run in the background', "so Android doesn't stop a backup halfway", _background, 'allow', () => _ask(m.askBackground, (v) => _background = v)),
+      // Android's own page; read again on return.
+      if (_manage != null) ('manage media', 'trash without asking', _manage!, 'allow', () => m.openTrashWithoutAsking()),
     ];
     return _StepPage(
       number: 3,

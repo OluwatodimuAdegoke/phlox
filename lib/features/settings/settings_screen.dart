@@ -105,7 +105,7 @@ class SettingsScreen extends ConsumerWidget {
                         toggle('share without location', s.shareWithoutLocation, (s, on) => s.copyWith(shareWithoutLocation: on), last: true),
                       ],
                     ),
-                    const _PhoneSection(),
+                    const _PermissionsSection(),
                     if (ref.watch(pictureStorageProvider) case final store?)
                       SettingsSection(
                         title: 'storage',
@@ -344,25 +344,32 @@ class _AddressEditorState extends ConsumerState<_AddressEditor> {
   }
 }
 
-/// Whether trashing a photo asks each time ("media management", Android 12+).
-final trashWithoutAskingProvider = FutureProvider<bool?>((ref) => ref.watch(phoneMediaProvider).trashWithoutAsking());
+/// What Android allows Phlox: photos, notifications, running in the
+/// background, and media management (null before Android 12).
+typedef Permissions = ({MediaAccess photos, bool notifications, bool background, bool? manageMedia});
 
-/// The phone: trash without Android asking each time. Hidden on phones
-/// without it; read again on return from Android's page.
-class _PhoneSection extends ConsumerStatefulWidget {
-  const _PhoneSection();
+final permissionsProvider = FutureProvider<Permissions>((ref) async {
+  final m = ref.watch(phoneMediaProvider);
+  return (photos: await m.photoAccess(), notifications: await m.notificationsAllowed(), background: await m.backgroundAllowed(), manageMedia: await m.trashWithoutAsking());
+});
+
+/// Each permission, on or off. A tap asks Android for one that's off;
+/// when Android won't ask (or it's on already), Phlox's page in Android's
+/// settings opens. Read again on return from Android's pages.
+class _PermissionsSection extends ConsumerStatefulWidget {
+  const _PermissionsSection();
 
   @override
-  ConsumerState<_PhoneSection> createState() => _PhoneSectionState();
+  ConsumerState<_PermissionsSection> createState() => _PermissionsSectionState();
 }
 
-class _PhoneSectionState extends ConsumerState<_PhoneSection> {
+class _PermissionsSectionState extends ConsumerState<_PermissionsSection> {
   late final AppLifecycleListener _life;
 
   @override
   void initState() {
     super.initState();
-    _life = AppLifecycleListener(onResume: () => ref.invalidate(trashWithoutAskingProvider));
+    _life = AppLifecycleListener(onResume: () => ref.invalidate(permissionsProvider));
   }
 
   @override
@@ -371,22 +378,51 @@ class _PhoneSectionState extends ConsumerState<_PhoneSection> {
     super.dispose();
   }
 
+  /// Asks when it's off; Android's page when it's on or Android won't ask.
+  Future<void> _tap(bool on, Future<bool> Function() ask) async {
+    final m = ref.read(phoneMediaProvider);
+    if (on || !await ask()) await m.openAppSettings();
+    ref.invalidate(permissionsProvider);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final on = switch (ref.watch(trashWithoutAskingProvider)) { AsyncData(:final value) => value, _ => null };
-    if (on == null) return const SizedBox.shrink();
+    final p = ref.watch(permissionsProvider).value;
+    if (p == null) return const SizedBox.shrink();
+    final m = ref.read(phoneMediaProvider);
+    final off = [p.photos != MediaAccess.all, !p.notifications, !p.background, p.manageMedia == false].where((x) => x).length;
+    String onOff(bool on) => on ? 'on' : 'off';
     return SettingsSection(
-      title: 'phone',
-      icon: 'device-mobile',
-      summary: on ? 'trash without asking' : 'asks before trash',
+      title: 'permissions',
+      icon: 'shield-check',
+      summary: off == 0 ? 'all on' : '$off off',
       children: [
         SettingRow(
-          title: 'trash without asking',
-          value: on ? 'on' : 'off',
+          title: 'photos and videos',
+          value: switch (p.photos) { MediaAccess.all => 'all', MediaAccess.some => 'some', MediaAccess.no => 'off' },
           chevron: true,
-          divider: false,
-          onTap: () => ref.read(phoneMediaProvider).openTrashWithoutAsking(),
+          onTap: () => _tap(p.photos == MediaAccess.all, () async => await m.askPhotos() == MediaAccess.all),
         ),
+        SettingRow(title: 'notifications', value: onOff(p.notifications), chevron: true, onTap: () => _tap(p.notifications, m.askNotifications)),
+        SettingRow(
+          title: 'run in the background',
+          value: onOff(p.background),
+          chevron: true,
+          divider: p.manageMedia != null,
+          onTap: () => _tap(p.background, m.askBackground),
+        ),
+        if (p.manageMedia case final manage?)
+          SettingRow(
+            title: 'manage media',
+            subtitle: 'trash without asking',
+            value: onOff(manage),
+            chevron: true,
+            divider: false,
+            onTap: () async {
+              await m.openTrashWithoutAsking();
+              ref.invalidate(permissionsProvider);
+            },
+          ),
       ],
     );
   }
