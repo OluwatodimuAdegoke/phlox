@@ -41,13 +41,40 @@ final pictureUsageProvider = FutureProvider.autoDispose<int?>((ref) async => ref
 /// How full the server is; sample numbers with the sample library.
 final serverSpaceProvider = FutureProvider.autoDispose<ServerSpace?>((ref) async => const ServerSpace(used: 412000000000, total: 931000000000));
 
-/// The last server storage numbers seen, kept while Phlox runs, so the
-/// backup screen shows them at once while it asks again.
+/// The last server storage numbers seen, kept on the phone, so the backup
+/// screen shows them at once (even with the Pi out of reach) while it asks
+/// again.
 class LastServerSpace extends Notifier<ServerSpace?> {
-  @override
-  ServerSpace? build() => null;
+  static const _key = 'serverSpace';
 
-  void set(ServerSpace space) => state = space;
+  @override
+  ServerSpace? build() {
+    final raw = ref.watch(storeProvider).getString(_key);
+    if (raw == null) return null;
+    try {
+      final j = jsonDecode(raw) as Map<String, dynamic>;
+      return ServerSpace(used: j['used'] as int, total: j['total'] as int, quota: j['quota'] as int?, quotaUsed: j['quotaUsed'] as int?);
+    } on Object {
+      return null;
+    }
+  }
+
+  void set(ServerSpace space) {
+    state = space;
+    ref.read(storeProvider).setString(_key, jsonEncode({'used': space.used, 'total': space.total, 'quota': space.quota, 'quotaUsed': space.quotaUsed}));
+  }
+
+  /// Asks the server now (Phlox opened), so the numbers are fresh by the
+  /// time the backup screen shows them.
+  void refresh() {
+    ProviderSubscription<AsyncValue<ServerSpace?>>? sub;
+    sub = ref.listen(serverSpaceProvider, (_, now) {
+      if (now.isLoading) return;
+      sub?.close();
+      final fresh = now.value;
+      if (fresh != null) set(fresh);
+    }, fireImmediately: true);
+  }
 }
 
 final lastServerSpaceProvider = NotifierProvider<LastServerSpace, ServerSpace?>(LastServerSpace.new);

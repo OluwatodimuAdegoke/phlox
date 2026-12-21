@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'core/theme/phlox_theme.dart';
 import 'data/connection.dart';
 import 'data/library/live_library.dart';
+import 'data/providers.dart';
 import 'data/settings/settings.dart';
 import 'features/backup/backup_screen.dart';
 import 'features/setup/setup_flow.dart';
@@ -30,6 +31,8 @@ class _PhloxAppState extends ConsumerState<PhloxApp> {
     });
     // Phlox started from a notification.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // Fresh server storage numbers for the backup screen.
+      if (mounted && ref.read(settingsProvider).setupDone) ref.read(lastServerSpaceProvider.notifier).refresh();
       try {
         _open(await _opener.invokeMethod<String>('initial'));
       } on MissingPluginException {
