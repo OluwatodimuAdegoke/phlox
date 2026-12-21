@@ -33,6 +33,8 @@ class BackupScreen extends ConsumerWidget {
     final b = ref.watch(backupStatusProvider);
     final backup = ref.read(backupStatusProvider.notifier);
     final up = b.uploading;
+    // Several files going up together: their thumbnails side by side.
+    final several = b.uploadingIds.length > 1 && b.uploadingPhotos.isNotEmpty;
     String two(int n) => n.toString().padLeft(2, '0');
 
     String nextUp() {
@@ -89,19 +91,23 @@ class BackupScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
                   child: Row(
                     children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: SizedBox.square(
-                          dimension: 44,
-                          child: Image(image: ResizeImage(up.image, width: (44 * MediaQuery.devicePixelRatioOf(context) * up.aspectRatio).round()), fit: BoxFit.cover),
+                      // A thumbnail for each file going up (up to 3 photos).
+                      for (final (i, p) in (several ? b.uploadingPhotos : [up]).indexed) ...[
+                        if (i > 0) const SizedBox(width: 6),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: SizedBox.square(
+                            dimension: 44,
+                            child: Image(image: ResizeImage(p.image, width: (44 * MediaQuery.devicePixelRatioOf(context) * p.aspectRatio).round()), fit: BoxFit.cover),
+                          ),
                         ),
-                      ),
+                      ],
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(b.uploadingName ?? cameraFileName(up.takenAt), style: PhloxText.mono(12, color: c.ink), overflow: TextOverflow.ellipsis),
+                            Text(several ? '${b.uploadingIds.length} photos' : b.uploadingName ?? cameraFileName(up.takenAt), style: PhloxText.mono(12, color: c.ink), overflow: TextOverflow.ellipsis),
                             const SizedBox(height: 6),
                             Row(
                               children: [

@@ -117,6 +117,7 @@ class BackupNotifier extends Notifier<BackupStatus> {
       waitingFor: s.waitingFor,
       uploadingName: s.uploadingName,
       uploadingIds: s.uploadingIds,
+      uploadingPhotos: s.uploadingPhotos,
     );
   }
 

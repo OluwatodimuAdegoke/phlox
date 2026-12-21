@@ -141,7 +141,11 @@ class BackupStatus {
     this.waitingFor,
     this.uploadingName,
     this.uploadingIds = const {},
+    this.uploadingPhotos = const [],
   });
+
+  /// Thumbnails of the files going up (those loaded so far).
+  final List<Photo> uploadingPhotos;
 
   /// Every file going up now ([uploading] is the first of them).
   final Set<String> uploadingIds;
@@ -208,6 +212,7 @@ class BackupStatus {
         waitingFor: waitingFor,
         uploadingName: uploadingName,
         uploadingIds: uploadingIds,
+        uploadingPhotos: uploadingPhotos,
       );
 }
 

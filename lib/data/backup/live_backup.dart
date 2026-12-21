@@ -34,8 +34,9 @@ class LiveBackupNotifier extends BackupNotifier {
   var _counts = const BackupCounts();
   var _net = 'wi-fi';
   var _failReason = '';
-  Photo? _photo;
-  String? _photoFor;
+  /// Thumbnails of the files going up, by phone id.
+  final _thumbs = <String, Photo>{};
+  String? _firstFor;
   double _shownProgress = 0;
 
   @override
@@ -72,15 +73,9 @@ class LiveBackupNotifier extends BackupNotifier {
         _emit();
         return;
       }
-      if (now.asset.id != _photoFor) {
-        _photoFor = now.asset.id;
-        _photo = null;
-        media.thumbnail(now.asset.id).then((bytes) {
-          if (bytes == null || _photoFor != now.asset.id || !ref.mounted) return;
-          _photo = Photo(id: now.asset.id, image: MemoryImage(bytes), width: 1, height: 1, takenAt: now.asset.createdAt, sizeBytes: now.asset.sizeBytes);
-          _emit();
-        });
-        _shownProgress = 0;
+      if (now.asset.id != _firstFor) {
+        _firstFor = now.asset.id;
+        _shownProgress = now.progress;
         _emit();
       } else if ((now.progress - _shownProgress).abs() >= 0.01 || now.progress == 1) {
         // Redraw on whole percents, not on every chunk sent.
@@ -103,10 +98,23 @@ class LiveBackupNotifier extends BackupNotifier {
     _engine.uploading.addListener(onUploading);
     // Which files are going up (not their progress, which comes above).
     var sendingIds = '';
+    final loading = <String>{};
     void onSending() {
-      final ids = _engine.sending.value.map((u) => u.asset.id).join(',');
+      final going = _engine.sending.value;
+      final ids = going.map((u) => u.asset.id).join(',');
       if (ids == sendingIds) return;
       sendingIds = ids;
+      _thumbs.removeWhere((id, _) => !going.any((u) => u.asset.id == id));
+      for (final u in going) {
+        final a = u.asset;
+        if (_thumbs.containsKey(a.id) || !loading.add(a.id)) continue;
+        media.thumbnail(a.id).then((bytes) {
+          loading.remove(a.id);
+          if (bytes == null || !ref.mounted || !_engine.sending.value.any((x) => x.asset.id == a.id)) return;
+          _thumbs[a.id] = Photo(id: a.id, image: MemoryImage(bytes), width: 1, height: 1, takenAt: a.createdAt, sizeBytes: a.sizeBytes);
+          _emit();
+        });
+      }
       _emit();
     }
 
@@ -206,6 +214,7 @@ class LiveBackupNotifier extends BackupNotifier {
     final c = _counts;
     final conn = ref.read(connectionProvider);
     final now = _engine.uploading.value;
+    final photos = [for (final u in _engine.sending.value) ?_thumbs[u.asset.id]];
     final home = conn.place != Place.away;
     return BackupStatus(
       done: c.done,
@@ -214,8 +223,9 @@ class LiveBackupNotifier extends BackupNotifier {
       running: !ref.read(settingsProvider).backupPaused,
       place: home ? 'home' : 'away',
       route: home ? 'home address' : 'away address',
-      uploading: now == null ? null : _photo,
-      uploadingName: now == null ? null : _engine.sending.value.length > 1 ? '${now.asset.name} + ${_engine.sending.value.length - 1} more' : now.asset.name,
+      uploading: now == null ? null : _thumbs[now.asset.id] ?? photos.firstOrNull,
+      uploadingPhotos: photos,
+      uploadingName: now?.asset.name,
       uploadingIds: {for (final u in _engine.sending.value) u.asset.id},
       uploadProgress: now?.progress ?? 0,
       nextPhotos: c.nextPhotos,
