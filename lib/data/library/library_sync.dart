@@ -46,13 +46,23 @@ class LibrarySync {
 
     await server.syncStream(address, types, onBatch);
     if (reset) {
-      // The server asked to start over: forget the copy and fetch it all.
-      await db.forgetRemote();
-      await server.syncStream(address, types, onBatch, reset: true);
+      // The server asked to start over: fetch it all, then drop what didn't
+      // come again. The old copy stays on screen meanwhile.
+      final seen = Seen();
+      _seen = seen;
+      try {
+        await server.syncStream(address, types, onBatch, reset: true);
+      } finally {
+        _seen = null;
+      }
+      await db.keepOnly(assets: seen.assets, albums: seen.albums, items: seen.items);
     }
     log?.call('library sync: $changes changes${reset ? ' (started over)' : ''}');
     return true;
   }
+
+  /// While starting over: what the server sent again.
+  Seen? _seen;
 
   /// Stores a batch of lines; returns how many changed something.
   Future<int> store(List<SyncLine> lines) async {
@@ -68,6 +78,14 @@ class LibrarySync {
 
     // Applied in order, so a delete after an update wins and vice versa.
     Future<void> flush() async {
+      final seen = _seen;
+      if (seen != null) {
+        seen.assets
+          ..addAll(assets.keys)
+          ..addAll(shared.keys);
+        seen.albums.addAll(albums.keys);
+        seen.items.addAll([for (final i in items) (i.albumId.value, i.assetId.value)]);
+      }
       await db.transaction(() async {
         if (assets.isNotEmpty) await db.putRemote(assets.values.toList());
         if (shared.isNotEmpty) await db.putShared(shared.values.toList());
@@ -217,4 +235,11 @@ class LibrarySync {
     final u = t.toUtc();
     return DateTime(u.year, u.month, u.day, u.hour, u.minute, u.second, u.millisecond);
   }
+}
+
+/// What a sync from scratch sent: everything else is gone from the server.
+class Seen {
+  final assets = <String>{};
+  final albums = <String>{};
+  final items = <(String, String)>{};
 }

@@ -97,7 +97,9 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
   PageController _controllerFor(double fraction) {
     if (_pages == null || _fraction != fraction) {
       final page = _pages?.hasClients == true ? _pages!.page?.round() ?? _index : _index;
-      _pages?.dispose();
+      // Still attached to the page view this frame: it goes after.
+      final old = _pages;
+      if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
       _fraction = fraction;
       _pages = PageController(initialPage: page, viewportFraction: fraction);
     }

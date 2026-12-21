@@ -50,12 +50,16 @@ class FakeLibrary implements LibraryServer {
   FakeLibrary(this.lines);
 
   List<SyncLine> lines;
+
+  /// What a sync from scratch sends.
+  List<SyncLine> resetLines = const [];
   final acks = <String>[];
   final favorites = <String, bool>{};
 
   @override
   Future<void> syncStream(String address, List<String> types, Future<void> Function(List<SyncLine> lines) onBatch, {bool reset = false}) async {
-    if (lines.isNotEmpty) await onBatch(lines);
+    final send = reset ? resetLines : lines;
+    if (send.isNotEmpty) await onBatch(send);
   }
 
   @override
@@ -344,10 +348,47 @@ void main() {
     expect((forgot, container.read(settingsProvider).account), (1, 'u-2'));
   });
 
-  test('photos deleted on the phone leave; backed-up ones stay', () async {
+  test('photos deleted on the phone leave, backed-up ones too (the server keeps them)', () async {
     await db.addNew([row('1', BackupState.waiting), row('2', BackupState.failed), row('3', BackupState.uploaded), row('4', BackupState.waiting, folder: 'other')]);
     await db.dropMissing('cam', {'2'});
-    expect({for (final p in await db.select(db.phoneAssets).get()) p.id}, {'2', '3', '4'});
+    expect({for (final p in await db.select(db.phoneAssets).get()) p.id}, {'2', '4'});
+  });
+
+  test('starting over keeps the old copy until the new one is in, then drops what is gone', () async {
+    final server = FakeLibrary([
+      line('AssetV2', asset(_a), 'a1'),
+      line('AssetV2', asset(_b), 'a2'),
+      line('AlbumV2', {'id': _album, 'name': 'Summer'}, 'al1'),
+      line('AlbumToAssetV1', {'albumId': _album, 'assetId': _b}, 'aa1'),
+    ]);
+    final sync = LibrarySync(db: db, server: server, findServer: () async => 'x');
+    await sync.run();
+    var during = <String>{};
+    server
+      ..lines = [line('SyncResetV1', const {}, 'r')]
+      ..resetLines = [line('AssetV2', asset(_a), 'a3')];
+    // Mid-reset the old photos are still there.
+    db.watchLibrary().listen((_) async => during = {for (final a in await db.allRemote()) a.id});
+    await sync.run();
+    expect(during, contains(_b));
+    expect((await db.allRemote()).map((a) => a.id), [_a]);
+    expect(await db.allAlbums(), isEmpty);
+    expect(await db.allAlbumItems(), isEmpty);
+  });
+
+  test('the library reloads when the phone photos shown change, not on every backup step', () async {
+    await db.addNew([row('1', BackupState.waiting)]);
+    var fired = 0;
+    final sub = db.watchLibrary().listen((_) => fired++);
+    await pumpEventQueue();
+    await db.setChecksum('1', 'abc', sizeBytes: 10);
+    await db.mark('1', BackupState.uploaded, remoteId: 'r1');
+    await pumpEventQueue();
+    expect(fired, 0, reason: 'still shown as a phone photo');
+    await db.addNew([row('2', BackupState.waiting)]);
+    await pumpEventQueue();
+    expect(fired, 1);
+    await sub.cancel();
   });
 
   test('a new empty album shows', () async {

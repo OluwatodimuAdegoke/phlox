@@ -105,7 +105,7 @@ Stream<int> libraryChanges(PhoneDb db) {
   }
 
   out = StreamController<int>(
-    onListen: () => sub = db.watchLibrary().skip(1).listen((_) {
+    onListen: () => sub = db.watchLibrary().listen((_) {
       if (wait == null) {
         emit();
         quiet();

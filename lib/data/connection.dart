@@ -47,8 +47,18 @@ class ConnectionNotifier extends Notifier<Connection> {
   @override
   Connection build() {
     ref.listen(settingsProvider.select((s) => (s.homeAddress, s.awayAddress, s.setupDone)), (_, _) => look());
-    final sub = ref.watch(networkChangesProvider).listen((_) => look());
-    ref.onDispose(sub.cancel);
+    // Android tells of a new network before it has switched over, so a look
+    // right then can miss the home address: look again once it has settled.
+    Timer? settle;
+    final sub = ref.watch(networkChangesProvider).listen((_) {
+      look();
+      settle?.cancel();
+      settle = Timer(const Duration(seconds: 5), look);
+    });
+    ref.onDispose(() {
+      settle?.cancel();
+      sub.cancel();
+    });
     if (ref.read(settingsProvider).setupDone) Future.microtask(look);
     return const Connection(looking: true);
   }

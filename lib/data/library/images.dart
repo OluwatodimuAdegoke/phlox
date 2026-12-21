@@ -30,6 +30,10 @@ class PictureCache {
   int? _bytes;
   bool _trimming = false;
 
+  /// Pictures being fetched now, by file: asked for twice at once (two
+  /// sizes on screen), they're fetched once.
+  final _fetching = <String, Future<Uint8List?>>{};
+
   File _file(Directory folder, String id, ImageSize size) => File('${folder.path}/${id}_${size.name}');
 
   Future<Uint8List?> load(String id, ImageSize size) async {
@@ -43,6 +47,10 @@ class PictureCache {
         // Fetched again below.
       }
     }
+    return _fetching[file.path] ??= _fetch(folder, file, id, size).whenComplete(() => _fetching.remove(file.path));
+  }
+
+  Future<Uint8List?> _fetch(Directory folder, File file, String id, ImageSize size) async {
     await _turn();
     try {
       final address = await findServer();

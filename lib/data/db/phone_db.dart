@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math' show min;
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
@@ -235,11 +238,14 @@ class PhoneDb extends _$PhoneDb {
   Future<void> retryFailed() => (update(phoneAssets)..where((a) => a.state.equalsValue(BackupState.failed))).write(const PhoneAssetsCompanion(state: Value(BackupState.waiting), tries: Value(0), error: Value(null)));
 
   /// Photos in a folder that weren't found there any more (deleted on the
-  /// phone) and aren't on the server: dropped, so they leave the grid.
+  /// phone): dropped, so they leave the grid and the backup count. Ones on
+  /// the server stay in the grid as the server's.
   Future<void> dropMissing(String folderId, Set<String> seen) async {
     final rows = await (selectOnly(phoneAssets)
           ..addColumns([phoneAssets.id])
-          ..where(phoneAssets.folderId.equals(folderId) & phoneAssets.state.isInValues([BackupState.waiting, BackupState.failed, BackupState.skipped])))
+          // Backed-up ones too: gone from the phone, they stay on the server
+          // (and in the grid as the server's), but leave the backup count.
+          ..where(phoneAssets.folderId.equals(folderId)))
         .map((r) => r.read(phoneAssets.id)!)
         .get();
     final gone = [for (final id in rows) if (!seen.contains(id)) id];
@@ -332,6 +338,20 @@ class PhoneDb extends _$PhoneDb {
             .write(const PhoneAssetsCompanion(state: Value(BackupState.waiting), remoteId: Value(null), error: Value(null), tries: Value(0), doneAt: Value(null)));
       });
 
+  /// After syncing from scratch: drops what the server didn't send again.
+  Future<void> keepOnly({required Set<String> assets, required Set<String> albums, required Set<(String, String)> items}) async {
+    final goneAssets = [for (final a in await allRemote()) if (!assets.contains(a.id)) a.id];
+    final goneAlbums = [for (final a in await allAlbums()) if (!albums.contains(a.id)) a.id];
+    final goneItems = [for (final i in await allAlbumItems()) if (!items.contains((i.albumId, i.assetId))) (i.albumId, i.assetId)];
+    await transaction(() async {
+      for (var i = 0; i < goneAssets.length; i += 500) {
+        await dropRemote(goneAssets.sublist(i, min(i + 500, goneAssets.length)));
+      }
+      if (goneAlbums.isNotEmpty) await dropAlbums(goneAlbums);
+      if (goneItems.isNotEmpty) await dropAlbumItems(goneItems);
+    });
+  }
+
   /// The server told us to start over.
   Future<void> forgetRemote() => batch((b) {
         b.deleteAll(remoteAssets);
@@ -357,11 +377,13 @@ class PhoneDb extends _$PhoneDb {
     return {for (final r in rows) r.read<String>('rid'): r.read<String>('pid')};
   }
 
+  // Sent but not in the library copy yet (until the next sync) counts too,
+  // so a photo the background run just sent doesn't vanish.
+  static const _phoneOnlyWhere = 'p.state != ? '
+      'AND (p.checksum IS NULL OR NOT EXISTS (SELECT 1 FROM remote_assets r WHERE r.checksum = p.checksum OR r.id = p.remote_id))';
+
   Future<List<PhoneAsset>> phoneOnly() => customSelect(
-        // Sent but not in the library copy yet (until the next sync) counts
-        // too, so a photo the background run just sent doesn't vanish.
-        'SELECT p.* FROM phone_assets p WHERE p.state != ? '
-        'AND (p.checksum IS NULL OR NOT EXISTS (SELECT 1 FROM remote_assets r WHERE r.checksum = p.checksum OR r.id = p.remote_id))',
+        'SELECT p.* FROM phone_assets p WHERE $_phoneOnlyWhere',
         variables: [Variable.withInt(BackupState.skipped.index)],
         readsFrom: {phoneAssets, remoteAssets},
       ).asyncMap(phoneAssets.mapFromRow).get();
@@ -376,7 +398,24 @@ class PhoneDb extends _$PhoneDb {
       (update(remoteAssets)..where((a) => a.id.isIn(ids))).write(RemoteAssetsCompanion(deletedAt: Value(at)));
 
   /// Anything changed in the server's library copy (for refreshing screens).
-  Stream<void> watchLibrary() => customSelect('SELECT 1', readsFrom: {remoteAssets, remoteAlbums, albumItems, phoneAssets}).watch().map((_) {});
+  /// Fires when what the photo lists show changes (not on the first read):
+  /// any change to the server's copy, but on the phone's side only when
+  /// the set of phone photos shown changes, not on every backup step.
+  Stream<void> watchLibrary() {
+    final server = customSelect('SELECT 1', readsFrom: {remoteAssets, remoteAlbums, albumItems}).watch().skip(1);
+    final phone = customSelect(
+      'SELECT COUNT(*) AS n, TOTAL(p.rowid) AS s, TOTAL(p.rowid * p.rowid) AS q FROM phone_assets p WHERE $_phoneOnlyWhere',
+      variables: [Variable.withInt(BackupState.skipped.index)],
+      readsFrom: {phoneAssets, remoteAssets},
+    ).watchSingle().map((r) => '${r.read<int>('n')} ${r.read<double>('s')} ${r.read<double>('q')}').distinct().skip(1);
+    final subs = <StreamSubscription<Object?>>[];
+    late final StreamController<void> out;
+    out = StreamController<void>(
+      onListen: () => subs.addAll([server.listen((_) => out.add(null)), phone.listen((_) => out.add(null))]),
+      onCancel: () => Future.wait([for (final s in subs) s.cancel()]),
+    );
+    return out.stream;
+  }
 
 }
 
