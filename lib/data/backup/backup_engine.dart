@@ -311,7 +311,9 @@ class BackupEngine {
 
       files:
       for (final a in batch) {
-        if (_stopping || stop != null) break;
+        // A photo asked for meanwhile ("back up now"): let the files going
+        // up finish, then start a new batch with it first.
+        if (_stopping || stop != null || first.isNotEmpty) break;
         // Its folder was unticked (or videos switched off) mid-batch.
         if (await db.byId(a.id) == null) continue;
         final (verdict, remoteId) = verdicts[a.id] ?? (Verdict.send, null);
@@ -328,7 +330,7 @@ class BackupEngine {
             }
             // A video waits for the photos going up, and nothing joins it.
             await waitFor(a.isVideo ? 0 : photosAtOnce - 1);
-            if (_stopping || stop != null) break files;
+            if (_stopping || stop != null || first.isNotEmpty) break files;
             late final Future<void> one;
             one = _send(address, a, path).then((s) => stop ??= s).whenComplete(() => going.remove(one));
             going.add(one);

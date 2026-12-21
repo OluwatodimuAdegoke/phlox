@@ -191,6 +191,24 @@ void main() {
     expect(e.uploading.value, isNull);
   });
 
+  test('a photo asked for mid-batch waits only for the files going up', () async {
+    for (var i = 5; i < 11; i++) {
+      phone.camera.add(PhoneFile(id: 'c$i', folderId: 'cam', name: 'IMG_$i.jpg', createdAt: DateTime(2026, 11, i), modifiedAt: DateTime(2026, 11, i)));
+    }
+    settings = settings.copyWith(backupVideos: false);
+    final slow = _SlowServer();
+    late BackupEngine e;
+    // c5 is the oldest, so it would go last; it's asked for as the first
+    // photo starts.
+    slow.onStart = () {
+      if (slow.started == 1) e.first.add('c5');
+    };
+    e = BackupEngine(db: db, media: phone, server: slow, settings: () => settings, updateSettings: (c) => settings = c(settings), findServer: () async => 'x', network: () async => net, hash: (path) async => 'sum-${path.split('/').last}');
+    await e.run();
+    expect(slow.order.indexOf('c5'), lessThan(BackupEngine.photosAtOnce + 1), reason: 'started right after the ones already going: ${slow.order}');
+    expect(slow.sent.toSet(), hasLength(slow.sent.length), reason: 'nothing sent twice');
+  });
+
   test('a stop lets the files going up finish and starts no more', () async {
     for (var i = 5; i < 11; i++) {
       phone.camera.add(PhoneFile(id: 'c$i', folderId: 'cam', name: 'IMG_$i.jpg', createdAt: DateTime(2026, 11, i), modifiedAt: DateTime(2026, 11, i)));
@@ -335,12 +353,14 @@ class _SlowServer extends FakeServer {
   var started = 0;
   var withVideo = 0;
   var _video = false;
+  final order = <String>[];
   void Function()? onStart;
 
   @override
   Future<UploadResult> upload(String address, UploadItem item, void Function(double) progress) async {
     _now++;
     started++;
+    order.add(item.id);
     if (item.isVideo) _video = true;
     if (_video) withVideo = withVideo > _now ? withVideo : _now;
     most = most > _now ? most : _now;
