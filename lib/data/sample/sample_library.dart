@@ -120,6 +120,8 @@ class SampleMedia implements PhoneMedia {
   @override
   Future<List<PhoneFile>> files(String folderId) async => const [];
   @override
+  Future<List<PhoneFile>> filesSince(String folderId, DateTime since) async => [for (final f in await files(folderId)) if (!f.createdAt.isBefore(since)) f];
+  @override
   Future<String?> pathOf(String id) async => null;
   @override
   Future<Uint8List?> thumbnail(String id, {int size = 132}) async => null;

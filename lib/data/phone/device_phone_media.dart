@@ -120,6 +120,26 @@ class DevicePhoneMedia implements PhoneMedia {
   }
 
   @override
+  Future<List<PhoneFile>> filesSince(String folderId, DateTime since) async {
+    final filter = FilterOptionGroup(createTimeCond: DateTimeCond(min: since, max: DateTime.now().add(const Duration(days: 1))));
+    final path = await AssetPathEntity.fromId(folderId, type: RequestType.common, filterOption: filter);
+    final count = await path.assetCountAsync;
+    final page = await path.getAssetListRange(start: 0, end: count);
+    return [
+      for (final a in page)
+        PhoneFile(
+          id: a.id,
+          folderId: folderId,
+          name: a.title ?? await a.titleAsync,
+          createdAt: a.createDateTime,
+          modifiedAt: a.modifiedDateTime,
+          isVideo: a.type == AssetType.video,
+          durationMs: a.duration * 1000,
+        ),
+    ];
+  }
+
+  @override
   Future<String?> pathOf(String id) async => (await (await AssetEntity.fromId(id))?.originFile)?.path;
 
   @override

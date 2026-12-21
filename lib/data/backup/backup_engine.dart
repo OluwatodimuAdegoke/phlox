@@ -111,6 +111,42 @@ class BackupEngine {
   /// right away. Only the phone is read, never the network.
   Future<void> rescan() => _scan();
 
+  /// Looks only for photos made since the newest one known, so a new photo
+  /// shows as soon as Phlox opens; [rescan] reads everything after.
+  Future<void> quickScan() {
+    final next = _scanning.then((_) => _quickScanOnce(), onError: (Object _) => _quickScanOnce());
+    _scanning = next.catchError((Object _) {});
+    return next;
+  }
+
+  Future<void> _quickScanOnce() async {
+    if (await media.photoAccess() == MediaAccess.no) return;
+    final newest = await db.newestPhone();
+    // Nothing known yet: the full scan does it all.
+    if (newest == null) return;
+    final s = settings();
+    final cutoff = s.backupExisting ? null : s.backupFrom;
+    final since = newest.subtract(const Duration(minutes: 1));
+    for (final f in await media.folders()) {
+      if (!s.backsUp(f)) continue;
+      await db.addNew(_rows(await media.filesSince(f.id, since), s, cutoff));
+    }
+  }
+
+  List<PhoneAssetsCompanion> _rows(List<PhoneFile> files, AppSettings s, DateTime? cutoff) => [
+        for (final x in files.where((x) => s.backupVideos || !x.isVideo))
+          PhoneAssetsCompanion.insert(
+            id: x.id,
+            folderId: x.folderId,
+            name: x.name,
+            createdAt: x.createdAt,
+            modifiedAt: x.modifiedAt,
+            isVideo: Value(x.isVideo),
+            durationMs: Value(x.durationMs),
+            state: cutoff != null && x.createdAt.isBefore(cutoff) ? BackupState.skipped : BackupState.waiting,
+          ),
+      ];
+
   Future<void> _scan() {
     final next = _scanning.then((_) => _scanOnce(), onError: (Object _) => _scanOnce());
     _scanning = next.catchError((Object _) {});
@@ -136,19 +172,7 @@ class BackupEngine {
     for (final f in chosen) {
       final files = await media.files(f.id);
       await db.dropMissing(f.id, {for (final x in files) x.id});
-      await db.addNew([
-        for (final x in files.where((x) => s.backupVideos || !x.isVideo))
-          PhoneAssetsCompanion.insert(
-            id: x.id,
-            folderId: x.folderId,
-            name: x.name,
-            createdAt: x.createdAt,
-            modifiedAt: x.modifiedAt,
-            isVideo: Value(x.isVideo),
-            durationMs: Value(x.durationMs),
-            state: cutoff != null && x.createdAt.isBefore(cutoff) ? BackupState.skipped : BackupState.waiting,
-          ),
-      ]);
+      await db.addNew(_rows(files, s, cutoff));
     }
     await db.applyCutoff(cutoff);
   }

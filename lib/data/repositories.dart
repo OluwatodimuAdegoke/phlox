@@ -126,6 +126,10 @@ abstract interface class PhoneMedia {
   /// Every photo and video in a folder.
   Future<List<PhoneFile>> files(String folderId);
 
+  /// Only the folder's files made at or after [since]: a quick look for
+  /// new photos without reading the whole folder.
+  Future<List<PhoneFile>> filesSince(String folderId, DateTime since);
+
   /// Where the original file is, to read it for upload.
   Future<String?> pathOf(String id);
 

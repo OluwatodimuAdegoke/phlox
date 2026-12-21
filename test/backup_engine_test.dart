@@ -128,6 +128,24 @@ void main() {
     expect(lookedForServer, isFalse);
   });
 
+  test('a quick scan finds only new photos, without sending anything', () async {
+    final e = engine();
+    await e.rescan();
+    expect(await db.byId('c4'), isNotNull);
+    // A new photo, and an old one the quick look shouldn't need to see.
+    phone.camera.add(PhoneFile(id: 'c9', folderId: 'cam', name: 'IMG_9.jpg', createdAt: DateTime(2026, 12, 20), modifiedAt: DateTime(2026, 12, 20)));
+    phone.camera.add(PhoneFile(id: 'old', folderId: 'cam', name: 'IMG_old.jpg', createdAt: DateTime(2026, 11, 1), modifiedAt: DateTime(2026, 11, 1)));
+    await e.quickScan();
+    expect((await db.byId('c9'))!.state, BackupState.waiting);
+    expect(await db.byId('old'), isNull, reason: 'older than the newest known: left for the full scan');
+    expect(server.sent, isEmpty);
+    // Nothing known yet: the quick look leaves it all to the full scan.
+    final fresh = PhoneDb(NativeDatabase.memory());
+    addTearDown(fresh.close);
+    await BackupEngine(db: fresh, media: phone, server: server, settings: () => settings, updateSettings: (_) {}, findServer: () async => null, network: () async => net, hash: (p) async => p).quickScan();
+    expect(await fresh.byId('c9'), isNull);
+  });
+
   test('waits for wi-fi, and holds videos back on mobile data', () async {
     net = Network.mobile;
     final e = engine();

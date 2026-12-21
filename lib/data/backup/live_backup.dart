@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -88,6 +89,17 @@ class LiveBackupNotifier extends BackupNotifier {
       }
     }
 
+    // A background run finished (MainActivity.kt): read the phone's
+    // database again, since its writes don't reach these screens by
+    // themselves. Counts, the grid and the library sync follow.
+    const events = MethodChannel('phlox/events');
+    events.setMethodCallHandler((call) async {
+      if (call.method == 'backgroundDone' && ref.mounted) {
+        final db = ref.read(phoneDbProvider);
+        db.markTablesUpdated(db.allTables);
+      }
+    });
+
     _engine.uploading.addListener(onUploading);
     _engine.waitingFor.addListener(_emit);
     final networkChanges = ref.read(networkChangesProvider).listen((_) => _kick());
@@ -95,7 +107,7 @@ class LiveBackupNotifier extends BackupNotifier {
     final life = AppLifecycleListener(
       onResume: () {
         _engine.handingOff = false;
-        _kick();
+        _freshen();
       },
       onHide: _handOff,
     );
@@ -117,6 +129,7 @@ class LiveBackupNotifier extends BackupNotifier {
     ref.listen(settingsProvider.select((s) => (s.setupDone, s.backupPaused, s.wifiOnly, s.chargingOnly, s.checkEveryMinutes)), (_, _) => reschedule());
     reschedule();
     ref.onDispose(() {
+      events.setMethodCallHandler(null);
       counts.cancel();
       networkChanges.cancel();
       every.cancel();
@@ -125,7 +138,7 @@ class LiveBackupNotifier extends BackupNotifier {
       _engine.waitingFor.removeListener(_emit);
     });
 
-    Future.microtask(_kick);
+    Future.microtask(_freshen);
     return _status();
   }
 
@@ -143,6 +156,13 @@ class LiveBackupNotifier extends BackupNotifier {
 
   void _kick() {
     if (ref.mounted) unawaited(_turns.kick());
+  }
+
+  /// Phlox opened: new photos show at once (a quick look that only reads
+  /// the phone, even while a background run has the backup), then a pass.
+  void _freshen() {
+    if (!ref.mounted) return;
+    unawaited(_engine.quickScan().catchError((Object _) {}).whenComplete(_kick));
   }
 
   /// Phlox left with files still waiting: this side stops after the file

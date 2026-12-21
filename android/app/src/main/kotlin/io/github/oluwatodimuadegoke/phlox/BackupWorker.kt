@@ -125,6 +125,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                         result.success(null)
                         main.post { e.destroy() }
                         engine = null
+                        MainActivity.backgroundDone()
                         if (cont.isActive) cont.resume(call.argument<Boolean>("ok") ?: true)
                     }
                     else -> result.notImplemented()

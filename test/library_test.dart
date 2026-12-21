@@ -160,7 +160,7 @@ void main() {
       line('AssetV2', asset(_b, deletedAt: '2026-12-03T00:00:00.000Z'), 'a2'),
       line('AssetExifV1', {'assetId': _a, 'model': 'SM-S906U', 'city': 'Austin', 'country': 'United States'}, 'e1'),
     ]), findServer: () async => 'x').run();
-    PhoneAssetsCompanion phone(String id, BackupState state, String? checksum) => PhoneAssetsCompanion.insert(
+    PhoneAssetsCompanion phone(String id, BackupState state, String? checksum, {String? remoteId}) => PhoneAssetsCompanion.insert(
           id: id,
           folderId: 'cam',
           name: '$id.jpg',
@@ -168,18 +168,20 @@ void main() {
           modifiedAt: DateTime(2026, 12, 5),
           state: state,
           checksum: Value(checksum),
+          remoteId: Value(remoteId),
         );
     await db.addNew([
       phone('1', BackupState.waiting, null), // not checked yet: shown
       phone('2', BackupState.waiting, _hex), // the server has it: hidden
-      phone('3', BackupState.uploaded, 'ff'), // sent: hidden
+      phone('3', BackupState.uploaded, 'ff'), // sent, not in the library copy yet: shown
+      phone('6', BackupState.uploaded, 'dd', remoteId: _b), // sent, and in the library copy: hidden
       phone('4', BackupState.skipped, null), // older than backup: hidden
       phone('5', BackupState.failed, 'ee'), // failed: shown
     ]);
     final pictures = PictureCache(server: FakeLibrary(const []), findServer: () async => 'x', dir: () async => throw UnimplementedError());
     final library = LiveLibrary(db: db, pictures: pictures, media: SampleMedia());
     final photos = await library.loadAll();
-    expect(photos.map((p) => p.id).toSet(), {_a, '1', '5'});
+    expect(photos.map((p) => p.id).toSet(), {_a, '1', '3', '5'});
     final a = photos.firstWhere((p) => p.id == _a);
     expect(a.backedUp, isTrue);
     expect(a.place, 'austin, united states');
@@ -193,7 +195,7 @@ void main() {
     final collections = LiveCollections(db: db, library: library, server: server, address: () async => 'x');
     final c = await collections.load(photos);
     expect(c.trash.map((p) => p.id), [_b]);
-    expect(c.phoneOnly.map((p) => p.id).toSet(), {'1', '5'});
+    expect(c.phoneOnly.map((p) => p.id).toSet(), {'1', '3', '5'});
 
     // Favorites go to the server, and only for server photos.
     await collections.setFavorite({_a, '1'}, true);

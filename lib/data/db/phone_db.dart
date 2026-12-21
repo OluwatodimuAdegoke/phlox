@@ -147,6 +147,12 @@ class PhoneDb extends _$PhoneDb {
       });
 
   /// Adds photos not seen before; ones already known are left alone.
+  /// When the newest photo known on the phone was made.
+  Future<DateTime?> newestPhone() async {
+    final newest = phoneAssets.createdAt.max();
+    return (selectOnly(phoneAssets)..addColumns([newest])).map((r) => r.read(newest)).getSingle();
+  }
+
   Future<void> addNew(List<PhoneAssetsCompanion> rows) => batch((b) => b.insertAll(phoneAssets, rows, mode: InsertMode.insertOrIgnore));
 
   /// With [smallFirst], photos before videos (a file's size is only known
@@ -342,9 +348,11 @@ class PhoneDb extends _$PhoneDb {
   }
 
   Future<List<PhoneAsset>> phoneOnly() => customSelect(
-        'SELECT p.* FROM phone_assets p WHERE p.state NOT IN (?, ?, ?) '
-        'AND (p.checksum IS NULL OR NOT EXISTS (SELECT 1 FROM remote_assets r WHERE r.checksum = p.checksum))',
-        variables: [Variable.withInt(BackupState.uploaded.index), Variable.withInt(BackupState.onServer.index), Variable.withInt(BackupState.skipped.index)],
+        // Sent but not in the library copy yet (until the next sync) counts
+        // too, so a photo the background run just sent doesn't vanish.
+        'SELECT p.* FROM phone_assets p WHERE p.state != ? '
+        'AND (p.checksum IS NULL OR NOT EXISTS (SELECT 1 FROM remote_assets r WHERE r.checksum = p.checksum OR r.id = p.remote_id))',
+        variables: [Variable.withInt(BackupState.skipped.index)],
         readsFrom: {phoneAssets, remoteAssets},
       ).asyncMap(phoneAssets.mapFromRow).get();
 

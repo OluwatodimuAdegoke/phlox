@@ -15,6 +15,15 @@ class MainActivity : FlutterActivity() {
     companion object {
         /// Which screen a notification tap asks for ("backup").
         const val OPEN = "phlox.open"
+
+        // Tells the open screens that a background run finished: what it
+        // wrote to the phone's database doesn't reach them by itself.
+        private var events: MethodChannel? = null
+
+        /// On the main thread.
+        fun backgroundDone() {
+            events?.invokeMethod("backgroundDone", null)
+        }
     }
 
     // Tells the screens which screen a notification asked for: asked once at
@@ -24,6 +33,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        events = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phlox/events")
         waiting = intent?.getStringExtra(OPEN)
         opener = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phlox/open").also {
             it.setMethodCallHandler { call, result ->
@@ -116,6 +126,7 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         // The screens are gone: a pass of theirs can't be running.
         BackupWorker.release("app")
+        events = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
