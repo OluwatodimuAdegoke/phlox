@@ -108,7 +108,7 @@ class BackupScreen extends ConsumerWidget {
                                 Expanded(child: _Bar(progress: b.uploadProgress, height: 2, color: c.ink)),
                                 const SizedBox(width: 8),
                                 Text(
-                                  [if (up.sizeBytes != null) '${(up.sizeBytes! / 1e6).toStringAsFixed(1)}\u00a0mb', '${(b.uploadProgress * 100).round()}%'].join(' · '),
+                                  [if (up.sizeBytes != null && b.uploadingIds.length < 2) '${(up.sizeBytes! / 1e6).toStringAsFixed(1)}\u00a0mb', '${(b.uploadProgress * 100).round()}%'].join(' · '),
                                   style: PhloxText.mono(11, color: c.muted),
                                 ),
                               ],

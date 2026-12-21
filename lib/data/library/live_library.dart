@@ -46,10 +46,16 @@ class LibraryKeeper extends Notifier<bool> {
     ref.listen(connectionProvider.select((c) => c.connected), (_, now) {
       if (now) run();
     });
+    // Photos just backed up: sync once the backup has gone quiet for a few
+    // seconds, not after every file (a big backup would sync constantly).
+    Timer? afterBackup;
     ref.listen(backupStatusProvider.select((b) => b.done), (before, now) {
-      if (before != null && now > before) run();
+      if (before == null || now <= before) return;
+      afterBackup?.cancel();
+      afterBackup = Timer(const Duration(seconds: 4), run);
     });
     ref.onDispose(() {
+      afterBackup?.cancel();
       every.cancel();
       life.dispose();
     });

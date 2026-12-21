@@ -12,10 +12,10 @@ import '../settings/settings.dart';
 
 enum Network { wifi, mobile, none }
 
-/// The file uploading now and how far along it is.
 /// Why a pass stops early.
 enum _Stop { server, signedOut }
 
+/// A file uploading now and how far along it is.
 class UploadingNow {
   const UploadingNow(this.asset, this.progress);
   final PhoneAsset asset;
@@ -349,7 +349,22 @@ class BackupEngine {
   }
 
   /// Sends one file and records how it went; why to stop, if it should.
+  /// Never throws: it runs alongside others, where nothing waits on it.
   Future<_Stop?> _send(String address, PhoneAsset a, String path) async {
+    try {
+      return await _sendOne(address, a, path);
+    } on Object catch (e) {
+      log?.call('sending ${a.name} failed: $e');
+      try {
+        await db.mark(a.id, BackupState.failed, error: "couldn't send it", tried: true);
+      } on Object {
+        // The database itself is the trouble; the next pass tries again.
+      }
+      return _Stop.server;
+    }
+  }
+
+  Future<_Stop?> _sendOne(String address, PhoneAsset a, String path) async {
     _sending[a.id] = UploadingNow(a, 0);
     _showSending();
     final UploadResult result;
