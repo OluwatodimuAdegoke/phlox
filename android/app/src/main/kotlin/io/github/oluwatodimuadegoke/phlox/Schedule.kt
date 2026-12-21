@@ -1,6 +1,9 @@
 package io.github.oluwatodimuadegoke.phlox
 
 import android.content.Context
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
 import android.provider.MediaStore
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -24,15 +27,19 @@ object Schedule {
     private const val NEW_PHOTOS = "phlox-backup-new-photos"
     private const val HAND_OFF = "phlox-backup-hand-off"
     private const val PREFS = "phlox_schedule"
+    // Raised when the jobs' conditions change in a new version of Phlox, so
+    // jobs queued by the old one are replaced (2: Wi-Fi with a VPN counts).
+    private const val RULES = 2
 
     fun apply(context: Context, everyMinutes: Long, wifiOnly: Boolean, charging: Boolean) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // Phlox calls this every time it opens. Replacing the new-photo job
         // then would drop a trigger that's waiting to fire, so it's only
         // replaced when its conditions changed.
-        val same = prefs.getBoolean("on", false) && prefs.getBoolean("wifiOnly", true) == wifiOnly && prefs.getBoolean("charging", false) == charging
+        val same = prefs.getBoolean("on", false) && prefs.getInt("rules", 1) == RULES && prefs.getBoolean("wifiOnly", true) == wifiOnly && prefs.getBoolean("charging", false) == charging
         prefs.edit()
             .putBoolean("on", true)
+            .putInt("rules", RULES)
             .putBoolean("wifiOnly", wifiOnly)
             .putBoolean("charging", charging)
             .apply()
@@ -41,6 +48,9 @@ object Schedule {
             .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC, ExistingPeriodicWorkPolicy.UPDATE, periodic)
         armNewPhotoTrigger(context, if (same) ExistingWorkPolicy.KEEP else ExistingWorkPolicy.REPLACE)
+        // A queued hand-off would keep the old conditions; Phlox hands off
+        // again when it next leaves files waiting.
+        if (!same) WorkManager.getInstance(context).cancelUniqueWork(HAND_OFF)
     }
 
     fun cancel(context: Context) {
@@ -81,9 +91,23 @@ object Schedule {
     }
 
     private fun constraints(wifiOnly: Boolean, charging: Boolean, newPhotos: Boolean): Constraints {
-        val b = Constraints.Builder()
-            .setRequiredNetworkType(if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED)
-            .setRequiresCharging(charging)
+        val b = Constraints.Builder().setRequiresCharging(charging)
+        if (!wifiOnly) {
+            b.setRequiredNetworkType(NetworkType.CONNECTED)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // Wi-Fi (or ethernet), with or without a VPN. Android counts Wi-Fi
+            // with a VPN on (Tailscale, say) as metered, so "unmetered" would
+            // keep the job waiting all the time the VPN is on.
+            val wifi = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+                .build()
+            b.setRequiredNetworkRequest(wifi, NetworkType.UNMETERED)
+        } else {
+            b.setRequiredNetworkType(NetworkType.UNMETERED)
+        }
         if (newPhotos) {
             b.addContentUriTrigger(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true)
             b.addContentUriTrigger(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true)

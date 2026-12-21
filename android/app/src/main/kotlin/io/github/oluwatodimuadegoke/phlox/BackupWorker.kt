@@ -39,8 +39,9 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
         @Volatile var appVisible = false
 
-        // One backup at a time: the app's ("app") or this worker's
-        // ("worker"). Both claim it before a pass and release it after.
+        // One backup at a time: the app's ("app") or one worker run's
+        // ("worker:<its id>"; two runs can start together). Each claims it
+        // before a pass and releases it after.
         private val lock = Any()
         private var holder: String? = null
 
@@ -53,7 +54,6 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
         fun release(who: String) = synchronized(lock) { if (holder == who) holder = null }
 
-        val running: Boolean get() = synchronized(lock) { holder == "worker" }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -69,7 +69,8 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             return Result.success()
         }
         val handOff = inputData.getBoolean("handOff", false)
-        if (!claim("worker")) {
+        val me = "worker:$id"
+        if (!claim(me)) {
             // Handed over by Phlox, which is finishing its file: wait for it
             // (waits grow by 30 s each time: about 15 minutes in all).
             if (handOff && runAttemptCount < 7) {
@@ -91,7 +92,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             Log.i(TAG, "finished: ${when (ok) { true -> "ok"; false -> "with an error"; null -> "out of time" }}")
             return Result.success()
         } finally {
-            release("worker")
+            release(me)
             // A progress notification posted without the foreground service
             // would otherwise stay.
             (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTE_ID)
