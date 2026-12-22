@@ -223,14 +223,12 @@ class LiveBackupNotifier extends BackupNotifier {
     final c = _counts;
     final conn = ref.read(connectionProvider);
     final now = _engine.uploading.value;
-    final home = conn.place != Place.away;
     return BackupStatus(
       done: c.done,
       total: c.total,
       network: _net,
       running: !ref.read(settingsProvider).backupPaused,
-      place: home ? 'home' : 'away',
-      route: home ? 'home address' : 'away address',
+      route: conn.address == null ? '' : shortAddress(conn.address!),
       uploading: now == null ? null : _thumbs[now.asset.id],
       uploadingFiles: [
         for (final u in _engine.sending.value) UploadingFile(id: u.asset.id, name: u.asset.name, progress: u.progress, photo: _thumbs[u.asset.id], sizeBytes: u.asset.sizeBytes),

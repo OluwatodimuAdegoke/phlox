@@ -76,7 +76,7 @@ class BackupScreen extends ConsumerWidget {
                           ? 'paused · resume to carry on'
                           : b.waitingFor != null
                               ? 'waiting for ${b.waitingFor} · ${b.network}'
-                              : 'uploading over ${b.network} · ${b.place} · ${b.route}',
+                              : ['uploading over ${b.network}', if (b.route.isNotEmpty) b.route].join(' · '),
                       style: PhloxText.mono(11, color: c.muted),
                     ),
                     const SizedBox(height: 12),

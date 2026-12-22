@@ -59,15 +59,19 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('connect to your server'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).at(0), 'http://photos.local:2283');
-    await tester.enterText(find.byType(TextField).at(1), 'http://photos:2283');
-    await tester.tap(find.text('test both'));
-    await settle(tester);
-    expect(find.text('home · immich 3.4.2 · 12 ms'), findsOneWidget);
-    // Changing an address clears the old result; continue tests by itself.
-    await tester.enterText(find.byType(TextField).at(1), '100.100.1.20:2283');
+    // One address to start; + adds another.
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.enterText(find.byType(TextField).at(0), 'http://photos:2283');
+    await tester.tap(find.text('+ another address'));
     await tester.pump();
-    expect(find.text('home · immich 3.4.2 · 12 ms'), findsNothing);
+    await tester.enterText(find.byType(TextField).at(1), 'http://photos.local:2283');
+    await tester.tap(find.text('test'));
+    await settle(tester);
+    expect(find.text('immich 3.4.2 · 12 ms'), findsOneWidget, reason: 'the second answers');
+    // Changing an address clears the old result; continue tests by itself.
+    await tester.enterText(find.byType(TextField).at(0), '100.100.1.20:2283');
+    await tester.pump();
+    expect(find.text('immich 3.4.2 · 12 ms'), findsNothing);
     await tester.tap(find.text('continue'));
     await settle(tester);
 
@@ -106,7 +110,10 @@ void main() {
     expect(find.text('content · time'), findsOneWidget); // on the graph
     final saved = jsonDecode(store.getString('settings')!) as Map<String, dynamic>;
     expect(saved['setupDone'], isTrue);
-    expect(saved['homeAddress'], 'http://photos.local:2283');
+    expect(saved['addresses'], [
+      {'url': 'http://100.100.1.20:2283'},
+      {'url': 'http://photos.local:2283'},
+    ]);
     expect(saved['foldersOn'], unorderedEquals(['camera', 'screenshots']));
   });
 
@@ -136,13 +143,39 @@ void main() {
     await tester.tap(find.byType(SettingsIcon));
     await settle(tester);
     // Sections start closed, each with a short summary; tap to open.
-    expect(find.text('connected at home · immich 3.4.2 · 12 ms'), findsNothing);
+    expect(find.text('connected at 192.168.1.20:2283 · immich 3.4.2 · 12 ms'), findsNothing);
     expect(find.text('you'), findsOneWidget, reason: 'the account summary');
     for (final section in ['account', 'sharing', 'backup', 'server']) {
       await tester.tap(find.text(section));
       await tester.pumpAndSettle();
     }
-    expect(find.text('connected at home · immich 3.4.2 · 12 ms'), findsOneWidget);
+    expect(find.text('connected at 192.168.1.20:2283 · immich 3.4.2 · 12 ms'), findsOneWidget);
+    // Drag the second address above the first by its grip.
+    final grips = find.byType(ReorderableDragStartListener);
+    expect(grips, findsNWidgets(2));
+    await tester.ensureVisible(grips.at(1));
+    await tester.pumpAndSettle();
+    final drag = await tester.startGesture(tester.getCenter(grips.at(1)));
+    await tester.pump(const Duration(milliseconds: 50));
+    for (var k = 0; k < 8; k++) {
+      await drag.moveBy(const Offset(0, -10));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect([for (final a in container.read(settingsProvider).addresses) a.url], ['http://100.100.1.20:2283', 'http://192.168.1.20:2283']);
+    // "in use" stays with its address, now the second row, straight away.
+    await tester.pump();
+    final inUse = tester.getCenter(find.text('in use · anywhere')).dy;
+    expect(inUse, greaterThan(tester.getCenter(find.text('100.100.1.20:2283')).dy));
+    expect(inUse, greaterThan(tester.getCenter(find.text('192.168.1.20:2283').last).dy));
+    // Tapping an address opens its sheet: the address, the lock, remove.
+    await tester.tap(find.text('192.168.1.20:2283').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('only on this wi-fi', findRichText: true), findsOneWidget);
+    expect(find.text('remove this address'), findsOneWidget);
+    Navigator.of(tester.element(find.text('remove this address'))).pop();
+    await tester.pumpAndSettle();
     await tester.tap(find.byWidgetPredicate((w) => w is PhloxSwitch && w.label == 'only while charging'));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).chargingOnly, isTrue);

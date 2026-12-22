@@ -34,6 +34,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         events = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phlox/events")
+        WifiNow.register(flutterEngine.dartExecutor.binaryMessenger, this)
         waiting = intent?.getStringExtra(OPEN)
         opener = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "phlox/open").also {
             it.setMethodCallHandler { call, result ->

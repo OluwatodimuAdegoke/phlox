@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Immich on the Pi only serves plain http (decided 2026-12-18). Android
-  can't limit http to address ranges here, so it is allowed in general and
-  Phlox's own code refuses plain http to anything outside the home network
-  and Tailscale (lib/data/immich/net_rules.dart). Every request, uploads
-  included, is made in Dart and goes through that rule. Only the phone's
-  built-in certificates are trusted.
+  Many home servers only serve plain http. Android can't limit http to
+  address ranges here, so it is allowed in general and Phlox's own code
+  refuses plain http to anything outside a network the phone is on
+  (lib/data/immich/net_rules.dart). Every request, uploads included, is
+  made in Dart and goes through that rule; videos play through a local
+  proxy on 127.0.0.1 (lib/data/library/video_proxy.dart) that uses the
+  same connections. Only the phone's built-in certificates are trusted.
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true">

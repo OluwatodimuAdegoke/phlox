@@ -39,15 +39,48 @@ class PrefsStore implements KeyValueStore {
 /// Where settings are kept. main() swaps in the phone's storage; without
 /// that (tests) it's in memory and setup counts as done.
 final storeProvider = Provider<KeyValueStore>((ref) => MemoryStore({
-      'settings': jsonEncode(const AppSettings(setupDone: true, homeAddress: 'http://192.168.1.20:2283', awayAddress: 'http://100.100.1.20:2283').toJson()),
+      'settings': jsonEncode(const AppSettings(setupDone: true, addresses: [ServerAddress('http://192.168.1.20:2283'), ServerAddress('http://100.100.1.20:2283')]).toJson()),
     }));
+
+/// A Wi-Fi network an address is locked to, by its name.
+class WifiLock {
+  const WifiLock({required this.name});
+
+  /// The Wi-Fi's name.
+  final String name;
+
+  Map<String, Object> toJson() => {'name': name};
+
+  static WifiLock? fromJson(Object? j) {
+    if (j is! Map || j['name'] is! String || (j['name'] as String).isEmpty) return null;
+    return WifiLock(name: j['name'] as String);
+  }
+}
+
+/// One way to reach the server. Phlox uses the first in the list that's
+/// allowed right now and answers.
+class ServerAddress {
+  const ServerAddress(this.url, {this.lock});
+
+  final String url;
+
+  /// Only used on this Wi-Fi network; null: anywhere its rules allow.
+  final WifiLock? lock;
+
+
+  Map<String, Object> toJson() => {'url': url, if (lock != null) 'lock': lock!.toJson()};
+
+  static ServerAddress? fromJson(Object? j) {
+    if (j is! Map || j['url'] is! String || (j['url'] as String).trim().isEmpty) return null;
+    return ServerAddress(j['url'] as String, lock: WifiLock.fromJson(j['lock']));
+  }
+}
 
 /// Everything the user picks: addresses, backup rules, folders, views.
 class AppSettings {
   const AppSettings({
     this.setupDone = false,
-    this.homeAddress = '',
-    this.awayAddress = '',
+    this.addresses = const [],
     this.wifiOnly = true,
     this.chargingOnly = false,
     this.videosOnMobileData = false,
@@ -68,8 +101,8 @@ class AppSettings {
   });
 
   final bool setupDone;
-  final String homeAddress;
-  final String awayAddress;
+  /// The server's addresses, in the order they're tried.
+  final List<ServerAddress> addresses;
   final bool wifiOnly;
   final bool chargingOnly;
   final bool videosOnMobileData;
@@ -133,8 +166,7 @@ class AppSettings {
 
   AppSettings copyWith({
     bool? setupDone,
-    String? homeAddress,
-    String? awayAddress,
+    List<ServerAddress>? addresses,
     bool? wifiOnly,
     bool? chargingOnly,
     bool? videosOnMobileData,
@@ -155,8 +187,7 @@ class AppSettings {
   }) {
     return AppSettings(
       setupDone: setupDone ?? this.setupDone,
-      homeAddress: homeAddress ?? this.homeAddress,
-      awayAddress: awayAddress ?? this.awayAddress,
+      addresses: addresses ?? this.addresses,
       wifiOnly: wifiOnly ?? this.wifiOnly,
       chargingOnly: chargingOnly ?? this.chargingOnly,
       videosOnMobileData: videosOnMobileData ?? this.videosOnMobileData,
@@ -179,8 +210,7 @@ class AppSettings {
 
   Map<String, Object> toJson() => {
         'setupDone': setupDone,
-        'homeAddress': homeAddress,
-        'awayAddress': awayAddress,
+        'addresses': [for (final a in addresses) a.toJson()],
         'wifiOnly': wifiOnly,
         'chargingOnly': chargingOnly,
         'videosOnMobileData': videosOnMobileData,
@@ -206,8 +236,10 @@ class AppSettings {
     T get<T>(String k, T fallback) => j[k] is T ? j[k] as T : fallback;
     return AppSettings(
       setupDone: get('setupDone', d.setupDone),
-      homeAddress: get('homeAddress', d.homeAddress),
-      awayAddress: get('awayAddress', d.awayAddress),
+      addresses: _unique(j['addresses'] is List
+          ? [for (final a in j['addresses'] as List) ?ServerAddress.fromJson(a)]
+          // Saved by an earlier version as a home and an away address.
+          : [for (final k in ['homeAddress', 'awayAddress']) if (j[k] is String && (j[k] as String).trim().isNotEmpty) ServerAddress(j[k] as String)]),
       wifiOnly: get('wifiOnly', d.wifiOnly),
       chargingOnly: get('chargingOnly', d.chargingOnly),
       videosOnMobileData: get('videosOnMobileData', d.videosOnMobileData),
@@ -253,3 +285,10 @@ class SettingsNotifier extends Notifier<AppSettings> {
 }
 
 final settingsProvider = NotifierProvider<SettingsNotifier, AppSettings>(SettingsNotifier.new);
+
+/// Each address once (the first, with its lock): the list in settings is
+/// keyed by address.
+List<ServerAddress> _unique(List<ServerAddress> all) {
+  final seen = <String>{};
+  return [for (final a in all) if (seen.add(a.url)) a];
+}

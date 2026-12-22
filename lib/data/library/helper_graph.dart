@@ -7,6 +7,7 @@ import 'dart:ui';
 import 'package:http/http.dart' as http;
 
 import '../graph_models.dart';
+import '../immich/immich_server.dart' show defaultAllowed;
 import '../immich/net_rules.dart';
 import '../immich/session_store.dart';
 import '../models.dart';
@@ -24,7 +25,7 @@ class GraphProblem implements Exception {
 /// kept on the phone, so it opens at once and works when the helper
 /// can't be reached; the helper only sends it again when it changed.
 class HelperGraph implements GraphSource {
-  HelperGraph({required this.sessions, required this.address, required this.cacheFile, http.Client? client, int Function()? port, this.allowed = checkAllowed, this.wait = const Duration(seconds: 10), this.quickWait = const Duration(seconds: 2)})
+  HelperGraph({required this.sessions, required this.address, required this.cacheFile, http.Client? client, int Function()? port, this.allowed = defaultAllowed, this.wait = const Duration(seconds: 10), this.quickWait = const Duration(seconds: 2)})
       : _client = client ?? http.Client(),
         port = port ?? (() => defaultPort);
 
@@ -54,7 +55,8 @@ class HelperGraph implements GraphSource {
       ..headers.addAll(headers);
     if (body != null) req.body = body;
     final streamed = await _client.send(req).timeout(timeout);
-    return http.Response.fromStream(streamed).timeout(timeout);
+    // A graph of a big library is a few MB; nothing near this.
+    return readCapped(streamed, maxBytes: 200 * 1000 * 1000).timeout(timeout);
   }
 
   /// The helper's address next to an Immich address.

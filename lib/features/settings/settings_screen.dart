@@ -9,6 +9,7 @@ import '../../core/theme/phlox_theme.dart';
 import '../../core/widgets/phlox_widgets.dart';
 import '../../data/models.dart';
 import '../../data/connection.dart';
+import 'address_list.dart';
 import '../../data/providers.dart';
 import 'helper_sheet.dart';
 import '../../data/settings/settings.dart';
@@ -16,9 +17,6 @@ import '../graph/graph_view.dart';
 import '../../core/widgets/pressable.dart';
 
 Future<void> openSettings(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const SettingsScreen()));
-
-/// "http://192.168.1.20:2283" -> "192.168.1.20:2283".
-String shortAddress(String a) => a.replaceFirst(RegExp(r'^https?://'), '');
 
 /// Server, backup rules, graph and account.
 class SettingsScreen extends ConsumerWidget {
@@ -57,23 +55,11 @@ class SettingsScreen extends ConsumerWidget {
                     SettingsSection(
                       title: 'server',
                       icon: 'server',
-                      summary: !conn.connected ? 'not connected' : (conn.place == Place.away ? 'away' : 'home'),
-                      children: [
+                      summary: !conn.connected ? 'not connected' : 'using ${shortAddress(conn.address!)}',
+                      children: const [
                         // Tap to look for the server again.
-                        const _ServerLine(),
-                        SettingRow(
-                          title: 'home address',
-                          value: s.homeAddress.isEmpty ? 'not set' : shortAddress(s.homeAddress),
-                          chevron: true,
-                          onTap: () => _editAddress(context, ref, home: true),
-                        ),
-                        SettingRow(
-                          title: 'away address',
-                          value: s.awayAddress.isEmpty ? 'not set' : shortAddress(s.awayAddress),
-                          chevron: true,
-                          divider: false,
-                          onTap: () => _editAddress(context, ref, home: false),
-                        ),
+                        _ServerLine(),
+                        SectionWide(child: AddressRows()),
                       ],
                     ),
                     SettingsSection(
@@ -189,19 +175,6 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _editAddress(BuildContext context, WidgetRef ref, {required bool home}) async {
-    final s = ref.read(settingsProvider);
-    final text = TextEditingController(text: home ? s.homeAddress : s.awayAddress);
-    final saved = await showPhloxSheet<String>(
-      context,
-      title: home ? 'home address' : 'away address',
-      builder: (context) => _AddressEditor(controller: text, home: home),
-    );
-    disposeAfterSheet(text);
-    if (saved == null) return;
-    ref.read(settingsProvider.notifier).update((s) => home ? s.copyWith(homeAddress: saved) : s.copyWith(awayAddress: saved));
-  }
-
   Future<void> _pickGrouping(BuildContext context, WidgetRef ref) async {
     final current = ref.read(showThreadProvider);
     final picked = await showPhloxSheet<bool>(
@@ -263,84 +236,6 @@ class SettingsScreen extends ConsumerWidget {
     Navigator.of(context).popUntil((r) => r.isFirst);
     connection.signedOut();
     settings.update((s) => s.copyWith(setupDone: false));
-  }
-}
-
-class _AddressEditor extends ConsumerStatefulWidget {
-  const _AddressEditor({required this.controller, required this.home});
-
-  final TextEditingController controller;
-  final bool home;
-
-  @override
-  ConsumerState<_AddressEditor> createState() => _AddressEditorState();
-}
-
-class _AddressEditorState extends ConsumerState<_AddressEditor> {
-  String? _result;
-  var _ok = false;
-  var _busy = false;
-
-  Future<void> _test() async {
-    if (_busy) return;
-    // The old answer goes, so a new one is seen to arrive even if it's the same.
-    setState(() {
-      _busy = true;
-      _result = null;
-    });
-    final r = await ref.read(serverSourceProvider).check(widget.controller.text);
-    if (!mounted) return;
-    setState(() {
-      _busy = false;
-      _ok = r.ok;
-      _result = r.ok ? 'immich ${r.version} · ${r.millis} ms' : r.error;
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = PhloxColors.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        LineField(
-          controller: widget.controller,
-          mono: true,
-          autofocus: true,
-          keyboardType: TextInputType.url,
-          hint: widget.home ? '192.168.1.20:2283' : '100.64.0.1:2283',
-          onSubmitted: (_) => _test(),
-        ),
-        const SizedBox(height: 6),
-        Text(widget.home ? 'used on your home wi-fi' : 'used away from home · a vpn like tailscale, or https', style: PhloxText.mono(11, color: c.muted)),
-        if (_result != null) ...[
-          const SizedBox(height: 12),
-          StatusLine(text: _result!, ok: _ok),
-        ],
-        const SizedBox(height: 18),
-        Row(
-          children: [
-            Expanded(child: OutlineButton(label: 'test', busy: _busy, onTap: _test)),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Semantics(
-                button: true,
-                child: Pressable(
-                  onTap: () => Navigator.of(context).pop(normalizeAddress(widget.controller.text)),
-                  child: Container(
-                    height: 46,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: c.ink, borderRadius: BorderRadius.circular(12)),
-                    child: Text('save', style: PhloxText.sans(15, weight: FontWeight.w500, color: c.background)),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
   }
 }
 
@@ -463,8 +358,7 @@ Widget connectionLine(Connection conn, {bool checking = false}) {
   if (checking || (conn.looking && conn.connected)) return const StatusLine(text: 'checking your server…', ok: null);
   final check = conn.check;
   if (conn.connected && check != null) {
-    final where = conn.place == Place.home ? 'home' : 'away';
-    return StatusLine(text: 'connected at $where · immich ${check.version} · ${check.millis} ms', ok: true);
+    return StatusLine(text: 'connected at ${shortAddress(conn.address!)} · immich ${check.version} · ${check.millis} ms', ok: true);
   }
   if (conn.looking) return const StatusLine(text: 'looking for your server…', ok: null);
   return const StatusLine(text: "can't reach your server · tap to try again", ok: false);
@@ -481,6 +375,20 @@ String _mb(int bytes) => '${(bytes / 1e6).round()}\u00A0mb';
 
 /// A settings group that opens and closes: its name and a short summary;
 /// tap to show its rows. Which are open is kept while Phlox runs.
+/// A section's row that starts under its icon instead of its title, for
+/// something beside each row (address grips). [sectionIndent] more puts it
+/// in line with the title.
+class SectionWide extends StatelessWidget {
+  const SectionWide({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
+/// From under a section's icon to its title: the icon (34) and the gap (12).
+const sectionIndent = 46.0;
+
 class SettingsSection extends StatefulWidget {
   const SettingsSection({super.key, required this.title, required this.icon, required this.summary, required this.children, this.summaryColor});
 
@@ -573,9 +481,15 @@ class _SettingsSectionState extends State<SettingsSection> {
               alignment: Alignment.topCenter,
               child: _open
                   ? Padding(
-                      // Rows line up with the title, past the icon.
-                      padding: const EdgeInsets.fromLTRB(60, 0, 14, 6),
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: widget.children),
+                      padding: const EdgeInsets.fromLTRB(0, 0, 14, 6),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          // Rows line up with the title, past the icon; a
+                          // wide one starts under the icon (sectionIndent).
+                          for (final child in widget.children) Padding(padding: EdgeInsets.only(left: child is SectionWide ? 14 : 60), child: child),
+                        ],
+                      ),
                     )
                   : const SizedBox(width: double.infinity),
             ),

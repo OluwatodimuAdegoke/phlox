@@ -1,20 +1,20 @@
 import 'dart:async';
 
+import 'dart:convert';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 
+import 'immich/net_rules.dart';
 import 'models.dart';
 import 'providers.dart';
 import 'settings/settings.dart';
 
-enum Place { home, away }
-
 /// Which address Phlox is using right now.
 class Connection {
-  const Connection({this.place, this.address, this.check, this.looking = false, this.sessionEnded = false, this.signIns = 0});
+  const Connection({this.address, this.check, this.looking = false, this.sessionEnded = false, this.signIns = 0});
 
-  /// Null when neither address answers (or before the first look).
-  final Place? place;
+  /// The address in use; null when none answers (or before the first look).
   final String? address;
   final ServerCheck? check;
 
@@ -27,26 +27,37 @@ class Connection {
   /// Goes up on every sign-in, so backup can carry on straight away.
   final int signIns;
 
-  bool get connected => place != null;
+  bool get connected => address != null;
 
   Connection copyWith({bool? looking, bool? sessionEnded, int? signIns}) =>
-      Connection(place: place, address: address, check: check, looking: looking ?? this.looking, sessionEnded: sessionEnded ?? this.sessionEnded, signIns: signIns ?? this.signIns);
+      Connection(address: address, check: check, looking: looking ?? this.looking, sessionEnded: sessionEnded ?? this.sessionEnded, signIns: signIns ?? this.signIns);
 }
+
+/// The rules every connection to the server follows (main.dart gives it
+/// the phone's Wi-Fi; tests none).
+final netGuardProvider = Provider<NetGuard>((ref) => NetGuard(addresses: () => ref.read(settingsProvider).addresses));
 
 /// Something to listen to for network changes (wi-fi on or off, a new
 /// network). Nothing in tests; main.dart gives it the phone's.
 final networkChangesProvider = Provider<Stream<void>>((ref) => const Stream.empty());
 
-/// Finds the server: both addresses are tried at once, home wins when it
-/// answers (straight across the wi-fi), else the away address (Tailscale).
-/// Looks again when the network changes or an address is edited.
+/// Finds the server: every address is tried at once (each only where its
+/// rules allow: see NetGuard), and the first in the list that answers is
+/// used. Looks again when the network changes or an address is edited.
 class ConnectionNotifier extends Notifier<Connection> {
   var _run = 0;
   Future<Connection>? _looking;
 
   @override
   Connection build() {
-    ref.listen(settingsProvider.select((s) => (s.homeAddress, s.awayAddress, s.setupDone)), (_, _) => look());
+    // Addresses changed during a look: one more after it, with the new ones.
+    ref.listen(settingsProvider.select((s) => (jsonEncode([for (final a in s.addresses) a.toJson()]), s.setupDone)), (_, _) {
+      if (_looking != null) {
+        _again = true;
+      } else {
+        look();
+      }
+    });
     // Android tells of a new network before it has switched over, so a look
     // right then can miss the home address: look again once it has settled.
     Timer? settle;
@@ -64,26 +75,59 @@ class ConnectionNotifier extends Notifier<Connection> {
   }
 
   /// Tries the addresses now. Calls made while a look is running share it.
-  Future<Connection> look() => _looking ??= _look().whenComplete(() => _looking = null);
+  Future<Connection> look() {
+    final going = _looking;
+    if (going != null) return going;
+    return _looking = _lookUntilSettled().whenComplete(() => _looking = null);
+  }
+
+  var _again = false;
+
+  Future<Connection> _lookUntilSettled() async {
+    Connection c;
+    do {
+      _again = false;
+      c = await _look();
+    } while (_again && ref.mounted);
+    return c;
+  }
 
   Future<Connection> _look() async {
     final run = ++_run;
     state = state.copyWith(looking: true);
     final s = ref.read(settingsProvider);
     final server = ref.read(serverSourceProvider);
-    Future<ServerCheck> tryOne(String a) => a.trim().isEmpty ? Future.value(const ServerCheck(ok: false, error: 'not set')) : server.check(a);
-    final checks = await Future.wait([tryOne(s.homeAddress), tryOne(s.awayAddress)]);
-    final (place, address, check) = checks[0].ok
-        ? (Place.home, s.homeAddress, checks[0])
-        : checks[1].ok
-            ? (Place.away, s.awayAddress, checks[1])
-            : (null, null, null);
+    // The first address in the list that answers, as soon as every one
+    // before it has failed: a slow address later in the list (one that
+    // takes seconds to give up) doesn't hold up one that answered.
+    final n = s.addresses.length;
+    final results = List<ServerCheck?>.filled(n, null);
+    final decided = Completer<int>();
+    void decide() {
+      if (decided.isCompleted) return;
+      for (var i = 0; i < n; i++) {
+        final r = results[i];
+        if (r == null) return;
+        if (r.ok) return decided.complete(i);
+      }
+      decided.complete(-1);
+    }
+
+    if (n == 0) decided.complete(-1);
+    for (var i = 0; i < n; i++) {
+      unawaited(server.check(s.addresses[i].url).then((c) => c, onError: (Object _) => const ServerCheck(ok: false, error: 'no answer')).then((c) {
+        results[i] = c;
+        decide();
+      }));
+    }
+    final first = await decided.future;
+    final (address, check) = first < 0 ? (null, null) : (s.addresses[first].url, results[first]);
     var ended = state.sessionEnded;
     if (address != null && s.setupDone && !ended) {
       ended = await server.stillSignedIn(address) == false;
     }
     if (run != _run || !ref.mounted) return state;
-    return state = Connection(place: place, address: address, check: check, sessionEnded: ended, signIns: state.signIns);
+    return state = Connection(address: address, check: check, sessionEnded: ended, signIns: state.signIns);
   }
 
   /// The address that works now: the one in use, or a fresh look.

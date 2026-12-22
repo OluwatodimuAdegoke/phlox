@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
@@ -18,6 +19,7 @@ import '../repositories.dart';
 import 'helper_graph.dart';
 import 'images.dart';
 import 'library_sync.dart';
+import 'video_proxy.dart';
 
 /// True with the real library (main.dart); false in tests and renders.
 final liveLibraryProvider = Provider<bool>((ref) => false);
@@ -391,7 +393,7 @@ class LiveSearch implements SearchSource {
 Future<Directory> originalsFolder() async => Directory('${(await getApplicationCacheDirectory()).path}/originals').create(recursive: true);
 
 /// The live library's providers, for main.dart.
-List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer server, required PictureCache pictures, required PhoneMedia media, required HelperGraph Function(Future<String?> Function() address, int Function() port) graph}) {
+List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer server, required PictureCache pictures, required PhoneMedia media, required VideoProxy videos, required HelperGraph Function(Future<String?> Function() address, int Function() port) graph}) {
   final library = LiveLibrary(db: db, pictures: pictures, media: media);
   return [
     helperGraphProvider.overrideWith((ref) => graph(() => _address(ref), () => ref.read(settingsProvider).helperPort)),
@@ -427,14 +429,17 @@ List<Override> liveLibraryOverrides({required PhoneDb db, required LibraryServer
         )),
     searchSourceProvider.overrideWith((ref) => LiveSearch(server: server, address: () => _address(ref))),
     videoSourceProvider.overrideWith((ref) => (video) async {
-          if (!video.backedUp) {
-            final path = await media.pathOf(video.id);
-            return path == null ? null : (uri: Uri.file(path), headers: const <String, String>{}, isFile: true);
-          }
+          // The phone's own copy when it has one (also once backed up):
+          // instant, and no network.
+          final phoneId = video.backedUp ? (await db.onPhone())[video.id] : video.id;
+          final path = phoneId == null ? null : await media.pathOf(phoneId);
+          if (path != null && File(path).existsSync()) return (uri: Uri.file(path), headers: const <String, String>{}, isFile: true);
+          if (!video.backedUp) return null;
           final at = await _address(ref);
           if (at == null) return null;
           final (uri, headers) = await server.video(at, video.id);
-          return (uri: uri, headers: headers, isFile: false);
+          // Through Phlox: the player gets a local address, never the login.
+          return (uri: await videos.serve(uri, headers), headers: const <String, String>{}, isFile: false);
         }),
   ];
 }

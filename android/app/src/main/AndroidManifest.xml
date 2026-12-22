@@ -2,6 +2,11 @@
     xmlns:tools="http://schemas.android.com/tools">
     <!-- Talks to Immich on the Pi. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Reading the Wi-Fi network's name, for an address locked to a
+         Wi-Fi: Android only tells apps that with location allowed. Asked
+         for only when you lock an address. Phlox never reads where you are. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <!-- Reading photos and videos to back them up (Android 13+), the
          "select photos" choice (14+), older Androids, and keeping GPS in
          photos as they're read. -->

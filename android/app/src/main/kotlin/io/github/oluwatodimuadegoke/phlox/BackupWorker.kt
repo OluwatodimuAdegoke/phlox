@@ -107,6 +107,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             loader.ensureInitializationComplete(applicationContext, null)
             val e = FlutterEngine(applicationContext)
             engine = e
+            WifiNow.register(e.dartExecutor.binaryMessenger, applicationContext)
             MethodChannel(e.dartExecutor.binaryMessenger, "phlox/background").setMethodCallHandler { call, result ->
                 when (call.method) {
                     "progress" -> {

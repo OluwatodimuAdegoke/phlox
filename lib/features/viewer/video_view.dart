@@ -10,7 +10,8 @@ import '../../data/models.dart';
 import '../../data/providers.dart';
 
 /// Plays a video full screen: tap to pause or play, with a thin progress
-/// line along the bottom. Shows the picture until it's ready.
+/// line along the bottom. Clear until it's ready (the viewer shows the
+/// picture underneath), then covers it.
 class VideoView extends ConsumerStatefulWidget {
   const VideoView({super.key, required this.video});
 
@@ -69,15 +70,13 @@ class _VideoViewState extends ConsumerState<VideoView> {
     final p = _player;
     final ready = p != null && p.value.isInitialized;
     return GestureDetector(
+      // Clear before it's ready, but still takes the taps, as before.
+      behavior: HitTestBehavior.opaque,
       onTap: _toggle,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Center(
-            child: ready
-                ? AspectRatio(aspectRatio: p.value.aspectRatio, child: VideoPlayer(p))
-                : Image(image: widget.video.big, fit: BoxFit.contain, gaplessPlayback: true),
-          ),
+          if (ready) ColoredBox(color: Colors.black, child: Center(child: AspectRatio(aspectRatio: p.value.aspectRatio, child: VideoPlayer(p)))),
           if (!ready && _problem == null) const Center(child: SizedBox.square(dimension: 28, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))),
           if (_problem != null) Center(child: Text(_problem!, style: PhloxText.mono(12, color: Colors.white))),
           if (ready)

@@ -12,6 +12,7 @@ import 'data/backup/problem_note.dart';
 import 'data/connection.dart';
 import 'data/db/phone_db.dart';
 import 'data/immich/immich_server.dart';
+import 'data/immich/net_rules.dart';
 import 'data/immich/session_store.dart';
 import 'data/phone/device_phone_media.dart';
 import 'data/providers.dart';
@@ -30,9 +31,14 @@ Future<void> backgroundBackup() async {
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload(); // the screens may have just changed something
-    final server = ImmichServer(sessions: SecureSessionStore());
-    final container = ProviderContainer(overrides: [
+    late final ProviderContainer container;
+    // The same rules as the screens: a locked address only on its Wi-Fi
+    // (if Android says which Wi-Fi in the background), and so on.
+    final guard = NetGuard(addresses: () => container.read(settingsProvider).addresses, wifi: const AndroidWifi(), links: androidLinks);
+    final server = ImmichServer(sessions: SecureSessionStore(), client: guard.client(), allowed: guard.check);
+    container = ProviderContainer(overrides: [
       storeProvider.overrideWithValue(PrefsStore(prefs)),
+      netGuardProvider.overrideWithValue(guard),
       serverSourceProvider.overrideWithValue(server),
     ]);
     final s = container.read(settingsProvider);

@@ -9,15 +9,21 @@ import '../repositories.dart';
 import 'net_rules.dart';
 import 'session_store.dart';
 
+/// Until a [NetGuard] is given: the rules with no locked addresses.
+Future<String?> defaultAllowed(Uri uri) => NetGuard(addresses: () => const []).check(uri);
+
 /// The real Immich server: is it there, signing in and out, and whether
 /// the login session still works.
 class ImmichServer implements ServerSource, UploadServer, LibraryServer {
-  ImmichServer({required this.sessions, http.Client? client, this.allowed = checkAllowed}) : _client = client ?? http.Client();
+  /// [client] should come from [NetGuard.client], so every connection is
+  /// checked where it's made; [allowed] is the same check asked first, for
+  /// a message to show.
+  ImmichServer({required this.sessions, http.Client? client, this.allowed = defaultAllowed}) : _client = client ?? http.Client();
 
   final SessionStore sessions;
   final http.Client _client;
 
-  /// The private-address rule (swappable in tests).
+  /// The address rules (swappable in tests).
   final Future<String?> Function(Uri uri) allowed;
 
   static const _quick = Duration(seconds: 3);
@@ -54,10 +60,10 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
   }
 
   /// Sends one request and reads the whole answer.
-  Future<http.Response> _send(String method, Uri uri, {String? token, Object? json, Map<String, String> extra = const {}, Duration timeout = _quick}) async {
+  Future<http.Response> _send(String method, Uri uri, {String? token, Object? json, Map<String, String> extra = const {}, Duration timeout = _quick, int maxBytes = 20 * 1000 * 1000}) async {
     final req = await _request(method, uri, token: token, json: json, extra: extra);
     final streamed = await _client.send(req).timeout(timeout);
-    return http.Response.fromStream(streamed).timeout(timeout);
+    return readCapped(streamed, maxBytes: maxBytes).timeout(timeout);
   }
 
   /// Sends one request and hands back the answer as it arrives.
@@ -275,7 +281,7 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
       ..files.add(http.MultipartFile('assetData', counted, length, filename: item.name));
     try {
       final streamed = await _client.send(req);
-      final r = await http.Response.fromStream(streamed).timeout(_slow);
+      final r = await readCapped(streamed, maxBytes: 100 * 1000).timeout(_slow);
       final body = _json(r);
       final id = body is Map ? body['id'] : null;
       if ((r.statusCode == 200 || r.statusCode == 201) && id is String) return Sent(id, duplicate: body is Map && body['status'] == 'duplicate');
@@ -327,6 +333,8 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
     await for (final chunk in r.stream.transform(utf8.decoder).timeout(const Duration(minutes: 2))) {
       final parts = (rest + chunk).split('\n');
       rest = parts.removeLast();
+      // One line is one photo or album: never this big.
+      if (rest.length > 4 * 1000 * 1000) throw const NotAllowed('the server sent far too much');
       for (final l in parts) {
         final line = parse(l);
         if (line != null) lines.add(line);
@@ -353,7 +361,7 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
   @override
   Future<List<int>?> image(String address, String id, ImageSize size) async {
     final uri = _api(address, '/assets/$id/thumbnail').replace(queryParameters: {'size': size.name});
-    final r = await _send('GET', uri, token: await _token(), extra: const {'accept': 'image/*'}, timeout: _slow);
+    final r = await _send('GET', uri, token: await _token(), extra: const {'accept': 'image/*'}, timeout: _slow, maxBytes: 50 * 1000 * 1000);
     if (r.statusCode == 401) throw const SignedOutException();
     if (r.statusCode == 404) return null;
     if (r.statusCode != 200) throw StateError('server said ${r.statusCode}');

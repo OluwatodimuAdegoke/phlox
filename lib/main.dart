@@ -18,10 +18,12 @@ import 'data/backup/live_backup.dart';
 import 'data/connection.dart';
 import 'data/db/phone_db.dart';
 import 'data/immich/immich_server.dart';
+import 'data/immich/net_rules.dart';
 import 'data/immich/session_store.dart';
 import 'data/library/helper_graph.dart';
 import 'data/library/images.dart';
 import 'data/library/live_library.dart';
+import 'data/library/video_proxy.dart';
 import 'data/phone/device_phone_media.dart';
 import 'data/providers.dart';
 import 'data/settings/settings.dart';
@@ -38,10 +40,13 @@ Future<void> main() async {
   // Settings live on the phone; read them once before the first frame.
   final prefs = await SharedPreferences.getInstance();
   final sessions = SecureSessionStore();
-  final server = ImmichServer(sessions: sessions);
+  late final ProviderContainer container;
+  // Every connection to the server and the helper goes through these rules.
+  final guard = NetGuard(addresses: () => container.read(settingsProvider).addresses, wifi: const AndroidWifi(), links: androidLinks);
+  final client = guard.client();
+  final server = ImmichServer(sessions: sessions, client: client, allowed: guard.check);
   final db = PhoneDb.open();
   final media = DevicePhoneMedia();
-  late final ProviderContainer container;
   // Pictures come from whichever address works now (home or away).
   final pictures = PictureCache(
     server: server,
@@ -53,6 +58,7 @@ Future<void> main() async {
   container = ProviderContainer(
     overrides: [
       storeProvider.overrideWithValue(PrefsStore(prefs)),
+      netGuardProvider.overrideWithValue(guard),
       // The real server, with the login session in Android's secure storage.
       serverSourceProvider.overrideWithValue(server),
       uploadServerProvider.overrideWithValue(server),
@@ -78,10 +84,13 @@ Future<void> main() async {
         server: server,
         pictures: pictures,
         media: media,
+        videos: VideoProxy(client),
         graph: (address, port) => HelperGraph(
           sessions: sessions,
           address: address,
           port: port,
+          client: client,
+          allowed: guard.check,
           cacheFile: () async => File('${(await getApplicationSupportDirectory()).path}/graph.json'),
         ),
       ),
@@ -92,6 +101,11 @@ Future<void> main() async {
   AppLifecycleListener(onResume: () async {
     await prefs.reload();
     container.invalidate(settingsProvider);
+    // Back from Android's settings (location turned on, say), or after a
+    // while away: an address that wasn't allowed may be now.
+    if (container.read(settingsProvider).setupDone && !container.read(connectionProvider).connected) {
+      unawaited(container.read(connectionProvider.notifier).look());
+    }
   });
   // Copies made for sharing (a video can be big): the apps they went to
   // have read them by now.

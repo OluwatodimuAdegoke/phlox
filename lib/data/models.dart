@@ -126,8 +126,7 @@ class BackupStatus {
     required this.total,
     required this.network,
     required this.running,
-    this.place = 'home',
-    this.route = 'home address',
+    this.route = '',
     this.uploading,
     this.uploadProgress = 0,
     this.nextPhotos = 0,
@@ -163,8 +162,7 @@ class BackupStatus {
   final String network;
   final bool running;
 
-  /// "home" or "away", and how the Pi is reached.
-  final String place;
+  /// The address in use ("192.168.1.20:2283"), or empty.
   final String route;
 
   /// The photo uploading now, and how far along it is (0 to 1).
@@ -197,7 +195,6 @@ class BackupStatus {
         total: total,
         network: network,
         running: running ?? this.running,
-        place: place,
         route: route,
         uploading: uploading,
         uploadProgress: uploadProgress,
@@ -364,6 +361,9 @@ class SearchFilters {
 
 /// Tidies a typed server address: trims it and adds "http://" when no
 /// scheme was typed ("192.168.1.20:2283" -> "http://192.168.1.20:2283").
+/// An address without its "http://": "192.168.1.20:2283".
+String shortAddress(String a) => a.replaceFirst(RegExp(r'^https?://'), '');
+
 String normalizeAddress(String typed) {
   final a = typed.trim().replaceAll(RegExp(r'/+$'), '');
   if (a.isEmpty) return a;

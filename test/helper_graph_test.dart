@@ -59,7 +59,7 @@ void main() {
       if (sentTag == '"v1"') return http.Response('', 304);
       return http.Response(jsonEncode(doc), 200);
     });
-    HelperGraph source() => HelperGraph(sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => file, client: client, wait: Duration.zero);
+    HelperGraph source() => HelperGraph(allowed: allowAll, sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => file, client: client, wait: Duration.zero);
 
     final photos = [photo('a'), photo('b')];
     expect((await source().load(photos)).clusters.single.label, 'austin');
@@ -80,7 +80,7 @@ void main() {
     await store.write(const Session(token: 't', email: 'me@x'));
     var n = 0;
     final client = MockClient((req) async => ++n < 3 ? http.Response('{"status":"building"}', 202) : http.Response(jsonEncode(doc), 200));
-    final g = await HelperGraph(sessions: store, address: () async => '192.168.1.20:2283', cacheFile: () async => File('${dir.path}/g.json'), client: client, wait: Duration.zero).load([photo('a')]);
+    final g = await HelperGraph(allowed: allowAll, sessions: store, address: () async => '192.168.1.20:2283', cacheFile: () async => File('${dir.path}/g.json'), client: client, wait: Duration.zero).load([photo('a')]);
     expect(g.nodes.single.photoId, 'a');
     await dir.delete(recursive: true);
   });
@@ -96,7 +96,7 @@ void main() {
       }
       return http.Response('{"status":"building"}', 202);
     });
-    final h = HelperGraph(sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => File('x'), client: client);
+    final h = HelperGraph(allowed: allowAll, sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => File('x'), client: client);
     final s = await h.status();
     expect(s.ok, isTrue);
     expect((s.photos, s.clusters, s.links), (14, 2, 26));
@@ -106,7 +106,7 @@ void main() {
 
   test('the helper port comes from Settings, at the address Immich uses now', () {
     var port = 2290;
-    final h = HelperGraph(sessions: MemorySessionStore(), address: () async => null, cacheFile: () async => File('x'), port: () => port);
+    final h = HelperGraph(allowed: allowAll, sessions: MemorySessionStore(), address: () async => null, cacheFile: () async => File('x'), port: () => port);
     expect(h.helperUri('http://photos:2283', '/api/graph').toString(), 'http://photos:2290/api/graph');
     port = 3000;
     expect(h.helperUri('100.100.1.20:2283', '/api/graph').toString(), 'http://100.100.1.20:3000/api/graph');
@@ -120,7 +120,7 @@ void main() {
       sent = (jsonDecode(req.body) as Map).cast();
       return http.Response('{"version":"v2"}', 200);
     });
-    final h = HelperGraph(sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => File('x'), client: client);
+    final h = HelperGraph(allowed: allowAll, sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => File('x'), client: client);
     final before = HelperGraph.fromJson(doc, [photo('a'), photo('b')]);
     await h.rename(before.clusters.first, ' lake trip ');
     expect(sent, {'photos': ['a', 'b'], 'name': 'lake trip'});
@@ -146,7 +146,7 @@ void main() {
       sent[req.url.path] = jsonDecode(req.body);
       return http.Response('{"version":"v2"}', 200);
     });
-    final h = HelperGraph(sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => File('x'), client: client);
+    final h = HelperGraph(allowed: allowAll, sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => File('x'), client: client);
     final c = HelperGraph.fromJson(doc, [photo('a'), photo('b')]).clusters.first;
     await h.setIcon(c, 'ti:sun');
     await h.remove(c);
@@ -181,7 +181,7 @@ void main() {
       await slow.future;
       return http.Response(jsonEncode(newer), 200);
     });
-    final h = HelperGraph(sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => file, client: client, quickWait: const Duration(milliseconds: 20));
+    final h = HelperGraph(allowed: allowAll, sessions: store, address: () async => 'http://192.168.1.20:2283', cacheFile: () async => file, client: client, quickWait: const Duration(milliseconds: 20));
     final updated = h.updated.first;
     expect((await h.load([photo('a'), photo('b')])).clusters.single.label, 'austin', reason: 'the kept one, without waiting');
     slow.complete();
@@ -190,3 +190,6 @@ void main() {
     await dir.delete(recursive: true);
   });
 }
+
+/// The address rules have their own tests; these talk to test servers.
+Future<String?> allowAll(Uri _) async => null;

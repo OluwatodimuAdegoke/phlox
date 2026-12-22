@@ -41,8 +41,8 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
   var _fixing = false;
 
   bool get _justSignIn => widget.signInOnly && !_fixing;
-  late final TextEditingController _home;
-  late final TextEditingController _away;
+  /// One field per address, in the order they're tried.
+  late final List<TextEditingController> _addresses;
   final _email = TextEditingController();
   final _password = TextEditingController();
 
@@ -50,13 +50,13 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
   void initState() {
     super.initState();
     final s = ref.read(settingsProvider);
-    _home = TextEditingController(text: s.homeAddress);
-    _away = TextEditingController(text: s.awayAddress);
+    _addresses = [for (final a in s.addresses) TextEditingController(text: a.url)];
+    if (_addresses.isEmpty) _addresses.add(TextEditingController());
   }
 
   @override
   void dispose() {
-    for (final t in [_home, _away, _email, _password]) {
+    for (final t in [..._addresses, _email, _password]) {
       t.dispose();
     }
     super.dispose();
@@ -65,7 +65,10 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
   void _next() {
     FocusManager.instance.primaryFocus?.unfocus();
     if (_step == 0) {
-      ref.read(settingsProvider.notifier).update((s) => s.copyWith(homeAddress: normalizeAddress(_home.text), awayAddress: normalizeAddress(_away.text)));
+      // Locks set in settings stay with their address.
+      final before = {for (final a in ref.read(settingsProvider).addresses) a.url: a};
+      final urls = [for (final t in _addresses) normalizeAddress(t.text)].where((u) => u.isNotEmpty).toSet();
+      ref.read(settingsProvider.notifier).update((s) => s.copyWith(addresses: [for (final u in urls) before[u] ?? ServerAddress(u)]));
     }
     if (widget.signInOnly && _step == 1) return; // the app shell comes back by itself
     if (_step < steps.length - 1) {
@@ -125,7 +128,7 @@ class _SetupFlowState extends ConsumerState<SetupFlow> {
                       child: KeyedSubtree(
                         key: ValueKey(_step),
                         child: switch (_step) {
-                          0 => _ServerStep(home: _home, away: _away, onNext: _next),
+                          0 => _ServerStep(addresses: _addresses, onAdd: () => setState(() => _addresses.add(TextEditingController())), onNext: _next),
                           1 => _SignInStep(
                               email: _email,
                               password: _password,
@@ -284,10 +287,10 @@ class _Hint extends StatelessWidget {
 }
 
 class _ServerStep extends ConsumerStatefulWidget {
-  const _ServerStep({required this.home, required this.away, required this.onNext});
+  const _ServerStep({required this.addresses, required this.onAdd, required this.onNext});
 
-  final TextEditingController home;
-  final TextEditingController away;
+  final List<TextEditingController> addresses;
+  final VoidCallback onAdd;
   final VoidCallback onNext;
 
   @override
@@ -295,38 +298,47 @@ class _ServerStep extends ConsumerStatefulWidget {
 }
 
 class _ServerStepState extends ConsumerState<_ServerStep> {
+  final _listening = <TextEditingController>{};
+
+  void _listen() {
+    for (final t in widget.addresses) {
+      if (_listening.add(t)) t.addListener(_typed);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    widget.home.addListener(_typed);
-    widget.away.addListener(_typed);
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(_ServerStep old) {
+    super.didUpdateWidget(old);
+    _listen();
   }
 
   @override
   void dispose() {
-    widget.home.removeListener(_typed);
-    widget.away.removeListener(_typed);
+    for (final t in _listening) {
+      t.removeListener(_typed);
+    }
     super.dispose();
   }
 
-  var _tested = ('', '');
+  List<String> get _texts => [for (final t in widget.addresses) t.text];
+  List<String> _tested = const [];
+  List<ServerCheck?> _checks = const [];
+  var _busy = false;
 
   /// A changed address makes an old test result stale. (Moving the cursor
   /// also notifies, so compare the text.)
   void _typed() {
-    final now = (widget.home.text, widget.away.text);
-    if (now == _tested && _homeCheck != null) return;
-    setState(() {
-      if (now != _tested) {
-        _homeCheck = null;
-        _awayCheck = null;
-      }
-    });
+    if (_checks.isEmpty || _sameAsTested) return;
+    setState(() => _checks = const []);
   }
 
-  ServerCheck? _homeCheck;
-  ServerCheck? _awayCheck;
-  var _busy = false;
+  bool get _sameAsTested => _tested.length == _texts.length && [for (var i = 0; i < _tested.length; i++) _tested[i] == _texts[i]].every((x) => x);
 
   Future<void> _test() async {
     if (_busy) return;
@@ -334,60 +346,61 @@ class _ServerStepState extends ConsumerState<_ServerStep> {
     // The old answers go, so new ones are seen to arrive even if the same.
     setState(() {
       _busy = true;
-      _homeCheck = null;
-      _awayCheck = null;
+      _checks = const [];
     });
     final server = ref.read(serverSourceProvider);
-    final tested = (widget.home.text, widget.away.text);
-    final checks = await Future.wait([server.check(widget.home.text), server.check(widget.away.text)]);
+    final tested = _texts;
+    final checks = await Future.wait([for (final t in tested) t.trim().isEmpty ? Future.value(null) : server.check(t)]);
     if (!mounted) return;
     setState(() {
       _tested = tested;
       _busy = false;
-      _homeCheck = checks[0];
-      _awayCheck = checks[1];
+      _checks = checks;
     });
   }
 
-  String _line(String where, ServerCheck c) => c.ok ? '$where · immich ${c.version} · ${c.millis} ms' : '$where · ${c.error}';
+  bool get _reachable => _checks.any((c) => c?.ok ?? false);
 
   @override
   Widget build(BuildContext context) {
     // At least one address must answer before going on; continue runs the
     // test itself if it hasn't been run.
-    final reachable = (_homeCheck?.ok ?? false) || (_awayCheck?.ok ?? false);
-    final typed = widget.home.text.trim().isNotEmpty || widget.away.text.trim().isNotEmpty;
+    final typed = _texts.any((t) => t.trim().isNotEmpty);
     return _StepPage(
       number: 1,
       title: 'connect to your server',
-      body: 'Your photos stay on your Pi. Add both addresses so backup works at home and away.',
+      body: 'Your photos stay on your server. Add its address, and more if you reach it different ways (at home, through a vpn): the first one that works is used.',
       button: PrimaryButton(
         label: 'continue',
         busy: _busy,
-        onTap: reachable
+        onTap: _reachable
             ? widget.onNext
             : typed
                 ? () async {
                     await _test();
-                    if (mounted && ((_homeCheck?.ok ?? false) || (_awayCheck?.ok ?? false))) widget.onNext();
+                    if (mounted && _reachable) widget.onNext();
                   }
                 : null,
       ),
       children: [
-        const _FieldLabel('home address'),
-        LineField(controller: widget.home, mono: true, keyboardType: TextInputType.url, hint: '192.168.1.20:2283', label: 'home address'),
-        const _Hint("your server's number on your home wi-fi · names like photos.local don't work on android"),
-        const _FieldLabel('away address'),
-        LineField(controller: widget.away, mono: true, keyboardType: TextInputType.url, hint: '100.64.0.1:2283', label: 'away address', onSubmitted: (_) => _test()),
-        const _Hint('how to reach it away from home: a vpn address like tailscale (vpn on), or https'),
-        const SizedBox(height: 18),
-        Align(alignment: Alignment.centerLeft, child: OutlineButton(label: 'test both', expand: false, busy: _busy, onTap: _test)),
-        if (_homeCheck != null) ...[
-          const SizedBox(height: 12),
-          StatusLine(text: _line('home', _homeCheck!), ok: _homeCheck!.ok),
-          const SizedBox(height: 6),
-          StatusLine(text: _line('away', _awayCheck!), ok: _awayCheck!.ok),
+        for (var i = 0; i < widget.addresses.length; i++) ...[
+          _FieldLabel(i == 0 ? 'address' : 'address ${i + 1}'),
+          LineField(controller: widget.addresses[i], mono: true, keyboardType: TextInputType.url, hint: i == 0 ? '192.168.1.20:2283' : '100.64.0.1:2283', label: 'address ${i + 1}', onSubmitted: (_) => _test()),
+          if (i < _checks.length && _checks[i] != null) ...[
+            const SizedBox(height: 8),
+            StatusLine(text: _checks[i]!.ok ? 'immich ${_checks[i]!.version} · ${_checks[i]!.millis} ms' : _checks[i]!.error ?? "can't reach it", ok: _checks[i]!.ok),
+          ],
         ],
+        const _Hint("a number on your network, an address through your vpn, or https · names like photos.local don't work on android"),
+        const SizedBox(height: 18),
+        Wrap(
+          spacing: 10,
+          runSpacing: 10,
+          children: [
+            OutlineButton(label: 'test', expand: false, busy: _busy, onTap: _test),
+            OutlineButton(label: '+ another address', expand: false, onTap: widget.onAdd),
+          ],
+        ),
       ],
     );
   }
@@ -423,7 +436,7 @@ class _SignInStepState extends ConsumerState<_SignInStep> {
     if (!mounted) return;
     final s = ref.read(settingsProvider);
     final error = address == null
-        ? "can't reach your server at ${[s.homeAddress, s.awayAddress].where((a) => a.isNotEmpty).map((a) => a.replaceFirst(RegExp('^https?://'), '')).join(' or ')}"
+        ? "can't reach your server at ${s.addresses.map((a) => shortAddress(a.url)).join(' or ')}"
         : await ref.read(serverSourceProvider).signIn(address, widget.email.text.trim(), widget.password.text);
     if (!mounted) return;
     if (error == null) {

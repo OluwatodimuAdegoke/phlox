@@ -222,12 +222,12 @@ void main() {
       return http.StreamedResponse(Stream.fromIterable([bytes.sublist(0, 50), bytes.sublist(50)]), 200);
     });
     final got = <SyncLine>[];
-    await ImmichServer(sessions: store, client: client).syncStream('http://192.168.1.20:2283', LibrarySync.types, (l) async => got.addAll(l));
+    await ImmichServer(sessions: store, allowed: allowAll, client: client).syncStream('http://192.168.1.20:2283', LibrarySync.types, (l) async => got.addAll(l));
     expect(got.map((l) => l.ack), ['a1', 'done']);
     expect(got.first.data['id'], _a);
 
     final ended = MockClient.streaming((req, _) async => http.StreamedResponse(const Stream.empty(), 401));
-    expect(() => ImmichServer(sessions: store, client: ended).syncStream('http://192.168.1.20:2283', LibrarySync.types, (_) async {}), throwsA(isA<SignedOutException>()));
+    expect(() => ImmichServer(sessions: store, allowed: allowAll, client: ended).syncStream('http://192.168.1.20:2283', LibrarySync.types, (_) async {}), throwsA(isA<SignedOutException>()));
   });
 
   test('recent searches start empty with the real library and are kept', () {
@@ -407,3 +407,6 @@ class _Accounts extends SampleServer {
   @override
   Future<String?> get account async => now();
 }
+
+/// The address rules have their own tests; these talk to test servers.
+Future<String?> allowAll(Uri _) async => null;

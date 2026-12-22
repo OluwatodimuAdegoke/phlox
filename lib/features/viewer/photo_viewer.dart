@@ -732,7 +732,17 @@ class _FullPhoto extends StatelessWidget {
         body: GestureDetector(
           onTap: () => Navigator.of(context).maybePop(),
           child: photo.isVideo
-              ? Hero(tag: heroTag(photo), child: VideoView(video: photo))
+              // Only the picture flies in: a player inside the Hero would be
+              // built again for the flight and after it (three players, the
+              // real one starting late). The player sits on top from the
+              // start and covers the picture once it plays.
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    Center(child: Hero(tag: heroTag(photo), child: Image(image: photo.big, fit: BoxFit.contain, gaplessPlayback: true))),
+                    VideoView(video: photo),
+                  ],
+                )
               : InteractiveViewer(
                   maxScale: 5,
                   child: Center(

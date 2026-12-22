@@ -140,7 +140,6 @@ class BackupNotifier extends Notifier<BackupStatus> {
       total: s.total,
       network: s.network,
       running: s.running,
-      place: s.place,
       route: s.route,
       uploading: photos.first,
       uploadProgress: s.uploadProgress,
