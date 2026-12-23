@@ -806,15 +806,16 @@ Future<bool> confirmDanger(BuildContext context, {required String title, require
 }
 
 /// A short note at the bottom of the screen ("restored"), with a button
-/// such as "undo" when [action] is given.
-void showNote(BuildContext context, String text, {String? action, VoidCallback? onAction}) {
+/// such as "undo" when [action] is given. [long] keeps it up as long as
+/// one with a button, for a note with more to read.
+void showNote(BuildContext context, String text, {String? action, VoidCallback? onAction, bool long = false}) {
   final c = PhloxColors.of(context);
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
       behavior: SnackBarBehavior.floating,
       backgroundColor: c.ink,
-      duration: Duration(seconds: action == null ? 2 : 5),
+      duration: Duration(seconds: action == null && !long ? 2 : 5),
       content: Text(text, style: PhloxText.mono(12, color: c.background)),
       action: action == null ? null : SnackBarAction(label: action, textColor: c.accent, onPressed: onAction ?? () {}),
     ));

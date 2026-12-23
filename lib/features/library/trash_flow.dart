@@ -56,9 +56,9 @@ Future<Set<String>> trashPhotos(BuildContext context, WidgetRef ref, List<Photo>
 
   final gone = <String>{};
   final removed = ref.read(removedNowProvider.notifier);
+  // The phone first: Android's "allow" comes up right away.
+  var fromPhone = 0;
   try {
-    // The phone first: Android's "allow" comes up right away.
-    var fromPhone = 0;
     if (where == _Where.piAndPhone) {
       fromPhone = await source.trashPhoneCopies([for (final p in photos) if (copies.contains(p.id)) p]);
       // Only-on-the-phone photos leave the library once deleted there.
@@ -82,7 +82,15 @@ Future<Set<String>> trashPhotos(BuildContext context, WidgetRef ref, List<Photo>
       showNote(context, onPi.isEmpty ? (fromPhone > 0 ? 'deleted from the phone' : 'nothing was deleted') : 'moved to trash$phone$kept$restore');
     }
   } on Object {
-    if (context.mounted) showFailed(context, 'move ${photos.length == 1 ? 'it' : 'them'} to trash');
+    if (!context.mounted) return gone;
+    if (fromPhone > 0 && onPi.isNotEmpty) {
+      // The phone part happened; say so, and that the server copies stay.
+      final phone = fromPhone == 1 ? 'phone copy is' : '$fromPhone phone copies are';
+      final (left, again) = onPi.length == 1 ? ('it stays', 'it') : ('they stay', 'them');
+      showNote(context, "$phone in its recycle bin · couldn't reach the server, so $left there. trash $again again later", long: true);
+    } else {
+      showFailed(context, 'move ${photos.length == 1 ? 'it' : 'them'} to trash');
+    }
   }
   return gone;
 }

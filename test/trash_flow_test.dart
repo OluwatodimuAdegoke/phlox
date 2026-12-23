@@ -19,9 +19,13 @@ Photo _photo(String id, {bool backedUp = true}) =>
 class _Fake extends SampleCollections {
   final trashed = <String>{};
   final phoneTrashed = <String>[];
+  bool serverDown = false;
 
   @override
-  Future<void> trash(Set<String> ids) async => trashed.addAll(ids);
+  Future<void> trash(Set<String> ids) async {
+    if (serverDown) throw StateError("can't reach the server");
+    trashed.addAll(ids);
+  }
 
   @override
   Future<Set<String>> withPhoneCopy(List<Photo> photos) async => {for (final p in photos) if (p.id == 'b' || !p.backedUp) p.id};
@@ -124,5 +128,24 @@ void main() {
     await tester.tap(find.text('move to trash'));
     await tester.pumpAndSettle();
     expect(fake.trashed, {'a'});
+  });
+
+  testWidgets("server down: the phone copy still goes, and the note says so", (tester) async {
+    final fake = _Fake()..serverDown = true;
+    await _open(tester, fake, [_photo('a'), _photo('b')]);
+    await tester.longPress(find.bySemanticsLabel('photo').at(1));
+    await tester.pump();
+    await tester.tap(find.text('move 1 to trash'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('trash on the server and the phone'));
+    await tester.pumpAndSettle();
+
+    expect(fake.phoneTrashed, ['b']);
+    expect(fake.trashed, isEmpty);
+    // Back on the page: the server still has it. (Counted by widget: the
+    // note covers one tile in the semantics tree.)
+    expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'photo'), findsNWidgets(2));
+    expect(find.textContaining('phone copy is in its recycle bin'), findsOneWidget);
+    expect(find.textContaining('so it stays there'), findsOneWidget);
   });
 }
