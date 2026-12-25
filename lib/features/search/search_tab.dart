@@ -62,130 +62,137 @@ class _SearchTabState extends ConsumerState<SearchTab> {
         // Tapping outside the box puts the keyboard away.
         onTap: () => _focus.unfocus(),
         behavior: HitTestBehavior.translucent,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 24),
+        // Slivers, so a long list of results builds only what's on screen.
+        child: CustomScrollView(
           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-          children: [
-            const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 0), child: SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, child: PageTitle('search')))),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-              child: Text('describe a photo', style: PhloxText.mono(11, color: c.muted)),
-            ),
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.ink, width: 1.5))),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _text,
-                      focusNode: _focus,
-                      textInputAction: TextInputAction.search,
-                      onSubmitted: _search,
-                      cursorColor: c.accent,
-                      style: PhloxText.sans(22, color: c.ink, letterSpacing: -0.22),
-                      decoration: InputDecoration(
-                        border: InputBorder.none,
-                        isCollapsed: true,
-                        contentPadding: const EdgeInsets.symmetric(vertical: 13),
-                        hintText: 'sunset over water',
-                        hintStyle: PhloxText.sans(22, color: c.dotLater, letterSpacing: -0.22),
-                      ),
-                    ),
-                  ),
-                  ListenableBuilder(
-                    listenable: _text,
-                    builder: (context, _) => _text.text.isEmpty && query == null
-                        ? const SizedBox(width: 44, height: 44)
-                        : Semantics(
-                            button: true,
-                            label: 'clear search',
-                            excludeSemantics: true,
-                            child: Pressable(
-                              behavior: HitTestBehavior.opaque,
-                              onTap: _clear,
-                              child: SizedBox(width: 44, height: 44, child: Center(child: PhloxIcon(PhloxIconKind.close, size: 18, color: c.muted))),
-                            ),
-                          ),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
-              child: Wrap(
-                children: [
-                  _FilterButton(
-                    name: 'when',
-                    value: _whenLabel(_filters.when),
-                    onTap: () => _pick<SearchWhen>('when', SearchWhen.values, _filters.when, _whenLabel, (v) => setState(() => _filters = _filters.copyWith(when: v))),
-                  ),
-                  _FilterButton(
-                    name: 'where',
-                    value: _filters.place?.split(',').first ?? 'any',
-                    onTap: _pickPlace,
-                  ),
-                  _FilterButton(
-                    name: 'type',
-                    value: _filters.type.name,
-                    onTap: () => _pick<SearchType>('type', SearchType.values, _filters.type, (t) => t.name, (v) => setState(() => _filters = _filters.copyWith(type: v))),
-                  ),
-                ],
-              ),
-            ),
-            if (results != null) ...[
+          slivers: [
+            SliverList.list(children: [
+              const Padding(padding: EdgeInsets.fromLTRB(16, 12, 16, 0), child: SizedBox(height: 48, child: Align(alignment: Alignment.centerLeft, child: PageTitle('search')))),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                child: Text(
-                  switch (results) {
-                    AsyncData(:final value) when value.isEmpty => 'no matches',
-                    AsyncData(:final value) => '${value.length} ${value.length == 1 ? 'match' : 'matches'} · closest first',
-                    AsyncError() => 'search failed',
-                    _ => 'searching…',
-                  },
-                  style: PhloxText.mono(11, color: c.muted),
-                ),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+                child: Text('describe a photo', style: PhloxText.mono(11, color: c.muted)),
               ),
-              if (results.value case final photos? when photos.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  // No hero here: the same photo may sit in the Photos grid too.
-                  child: PhotoMosaic(photos: photos, hero: false),
-                ),
-            ],
-            if (recent.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 22, 4, 4),
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: c.ink, width: 1.5))),
                 child: Row(
                   children: [
-                    Expanded(child: Text('recent', style: PhloxText.sans(15, weight: FontWeight.w500, color: c.ink))),
-                    Semantics(
-                      button: true,
-                      label: 'clear recent searches',
-                      excludeSemantics: true,
-                      child: Pressable(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => ref.read(recentSearchesProvider.notifier).clear(),
-                        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), child: Text('clear', style: PhloxText.mono(12, color: c.muted))),
+                    Expanded(
+                      child: TextField(
+                        controller: _text,
+                        focusNode: _focus,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: _search,
+                        cursorColor: c.accent,
+                        style: PhloxText.sans(22, color: c.ink, letterSpacing: -0.22),
+                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          isCollapsed: true,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 13),
+                          hintText: 'sunset over water',
+                          hintStyle: PhloxText.sans(22, color: c.dotLater, letterSpacing: -0.22),
+                        ),
                       ),
+                    ),
+                    ListenableBuilder(
+                      listenable: _text,
+                      builder: (context, _) => _text.text.isEmpty && query == null
+                          ? const SizedBox(width: 44, height: 44)
+                          : Semantics(
+                              button: true,
+                              label: 'clear search',
+                              excludeSemantics: true,
+                              child: Pressable(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: _clear,
+                                child: SizedBox(width: 44, height: 44, child: Center(child: PhloxIcon(PhloxIconKind.close, size: 18, color: c.muted))),
+                              ),
+                            ),
                     ),
                   ],
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Stack(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+                child: Wrap(
                   children: [
-                    Positioned(left: 4, top: 0, bottom: 0, child: SizedBox(width: 1, child: ColoredBox(color: c.thread))),
-                    Column(
-                      children: [
-                        for (final q in recent) _RecentRow(query: q, filters: _filters, onTap: () => _search(q)),
-                      ],
+                    _FilterButton(
+                      name: 'when',
+                      value: _whenLabel(_filters.when),
+                      onTap: () => _pick<SearchWhen>('when', SearchWhen.values, _filters.when, _whenLabel, (v) => setState(() => _filters = _filters.copyWith(when: v))),
+                    ),
+                    _FilterButton(
+                      name: 'where',
+                      value: _filters.place?.split(',').first ?? 'any',
+                      onTap: _pickPlace,
+                    ),
+                    _FilterButton(
+                      name: 'type',
+                      value: _filters.type.name,
+                      onTap: () => _pick<SearchType>('type', SearchType.values, _filters.type, (t) => t.name, (v) => setState(() => _filters = _filters.copyWith(type: v))),
                     ),
                   ],
                 ),
               ),
-            ],
+              if (results != null) ...[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+                  child: Text(
+                    switch (results) {
+                      AsyncData(:final value) when value.isEmpty => 'no matches',
+                      AsyncData(:final value) => '${value.length} ${value.length == 1 ? 'match' : 'matches'} · closest first',
+                      AsyncError() => 'search failed',
+                      _ => 'searching…',
+                    },
+                    style: PhloxText.mono(11, color: c.muted),
+                  ),
+                ),
+              ],
+            ]),
+            if (results?.value case final photos? when photos.isNotEmpty)
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                // No hero here: the same photo may sit in the Photos grid too.
+                sliver: PhotoMosaic(photos: photos, hero: false).sliver(),
+              ),
+            SliverPadding(
+              padding: const EdgeInsets.only(bottom: 24),
+              sliver: SliverList.list(children: [
+                if (recent.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 22, 4, 4),
+                    child: Row(
+                      children: [
+                        Expanded(child: Text('recent', style: PhloxText.sans(15, weight: FontWeight.w500, color: c.ink))),
+                        Semantics(
+                          button: true,
+                          label: 'clear recent searches',
+                          excludeSemantics: true,
+                          child: Pressable(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => ref.read(recentSearchesProvider.notifier).clear(),
+                            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10), child: Text('clear', style: PhloxText.mono(12, color: c.muted))),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Stack(
+                      children: [
+                        Positioned(left: 4, top: 0, bottom: 0, child: SizedBox(width: 1, child: ColoredBox(color: c.thread))),
+                        Column(
+                          children: [
+                            for (final q in recent) _RecentRow(query: q, filters: _filters, onTap: () => _search(q)),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ]),
+            ),
           ],
         ),
       ),

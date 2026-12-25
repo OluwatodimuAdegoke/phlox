@@ -127,11 +127,26 @@ class ConnectionNotifier extends Notifier<Connection> {
       ended = await server.stillSignedIn(address) == false;
     }
     if (run != _run || !ref.mounted) return state;
+    _missedAt = address == null ? DateTime.now() : null;
     return state = Connection(address: address, check: check, sessionEnded: ended, signIns: state.signIns);
   }
 
+  /// When the last look found no address.
+  DateTime? _missedAt;
+
+  /// After a look finds nothing, asking for the address gives nothing for
+  /// this long instead of looking again: a page of pictures from an
+  /// unreachable Pi would otherwise look once per picture. A network
+  /// change or an edited address still looks at once.
+  static const missedFor = Duration(seconds: 10);
+
   /// The address that works now: the one in use, or a fresh look.
-  Future<String?> address() async => state.connected ? state.address : (await look()).address;
+  Future<String?> address() async {
+    if (state.connected) return state.address;
+    final missed = _missedAt;
+    if (_looking == null && missed != null && DateTime.now().difference(missed) < missedFor) return null;
+    return (await look()).address;
+  }
 
   /// After signing in again.
   void signedIn() => state = state.copyWith(sessionEnded: false, signIns: state.signIns + 1);

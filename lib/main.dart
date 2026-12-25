@@ -66,6 +66,10 @@ Future<void> main() async {
         final at = await container.read(connectionProvider.notifier).address();
         return at == null ? null : server.space(at);
       }),
+      serverTrashDaysProvider.overrideWith((ref) async {
+        final at = await container.read(connectionProvider.notifier).address();
+        return at == null ? null : server.trashDays(at);
+      }),
       // The real backup, with its record of phone photos.
       phoneDbProvider.overrideWithValue(db),
       backupStatusProvider.overrideWith(LiveBackupNotifier.new),

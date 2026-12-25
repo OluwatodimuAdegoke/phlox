@@ -207,6 +207,18 @@ class ImmichServer implements ServerSource, UploadServer, LibraryServer {
     }
   }
 
+  /// How many days the server keeps trashed photos (an Immich setting);
+  /// null when it can't be told.
+  Future<int?> trashDays(String address) async {
+    try {
+      final config = _json(await _authed('GET', address, '/server/config', timeout: _quick));
+      final days = config is Map ? config['trashDays'] : null;
+      return days is num ? days.toInt() : null;
+    } on Object {
+      return null;
+    }
+  }
+
   @override
   Future<Map<String, (Verdict, String?)>?> whichToSend(String address, Map<String, String> checksums) async {
     final s = await sessions.read();

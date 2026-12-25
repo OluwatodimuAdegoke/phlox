@@ -74,6 +74,7 @@ Future<Set<String>> trashPhotos(BuildContext context, WidgetRef ref, List<Photo>
         rethrow;
       }
       gone.addAll(onPi);
+      ref.read(trashGoneProvider.notifier).trashedAgain(onPi);
     }
     if (context.mounted) {
       final kept = where == _Where.pi && phoneOnly > 0 ? ' · $phoneOnly only on the phone kept' : '';

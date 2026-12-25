@@ -39,7 +39,14 @@ class VideoProxy {
   }
 
   Future<HttpServer> _start() async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final HttpServer server;
+    try {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    } on Object {
+      // Tried again with the next video, instead of failing every one.
+      _starting = null;
+      rethrow;
+    }
     _server = server;
     server.listen(_handle, onError: (Object _) {});
     return server;

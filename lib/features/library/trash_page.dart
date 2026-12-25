@@ -8,6 +8,10 @@ import '../../data/providers.dart';
 import '../photos/photo_set_page.dart';
 import '../../core/widgets/pressable.dart';
 
+/// "deleted for good after 30 days": the server's setting; null until
+/// it's known.
+String? deletedAfter(int? days) => days == null || days <= 0 ? null : 'deleted for good after ${days == 1 ? '1 day' : '$days days'}';
+
 Future<void> openTrash(BuildContext context) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const TrashPage()));
 
 /// The trash: its photos, "empty trash" at the top, and photos that open
@@ -20,9 +24,10 @@ class TrashPage extends ConsumerWidget {
     final c = PhloxColors.of(context);
     final photos = ref.watch(trashPhotosProvider);
     final n = photos.length;
+    final days = ref.watch(trashDaysProvider);
     return PhotoSetPage(
       title: 'trash',
-      subtitle: '${n == 1 ? '1 photo' : '$n photos'} · deleted for good after 30 days',
+      subtitle: [n == 1 ? '1 photo' : '$n photos', ?deletedAfter(days)].join(' · '),
       photos: photos,
       empty: 'trash is empty',
       inTrash: true,
@@ -42,7 +47,12 @@ class TrashPage extends ConsumerWidget {
                     button: 'empty trash',
                   );
                   if (!sure || !context.mounted) return;
-                  await ref.read(trashGoneProvider.notifier).deleteForGood({for (final p in photos) p.id});
+                  try {
+                    await ref.read(trashGoneProvider.notifier).deleteForGood({for (final p in photos) p.id});
+                  } on Object {
+                    if (context.mounted) showFailed(context, 'empty the trash');
+                    return;
+                  }
                   if (context.mounted) showNote(context, 'trash emptied');
                 },
                 child: SizedBox(

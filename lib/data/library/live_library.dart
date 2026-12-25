@@ -306,6 +306,12 @@ class LiveCollections implements CollectionsSource {
       final path = await media.pathOf(photo.id);
       return path == null ? null : File(path);
     }
+    // Still on the phone (the same file, by its fingerprint): no download,
+    // and it works with the Pi out of reach.
+    if ((await db.onPhone())[photo.id] case final phoneId?) {
+      final path = await media.pathOf(phoneId);
+      if (path != null && await File(path).exists()) return File(path);
+    }
     final row = isServerId(photo.id) ? await db.remoteById(photo.id) : null;
     if (row == null) return null;
     final dir = await downloads();

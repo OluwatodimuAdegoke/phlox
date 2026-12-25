@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phlox/features/photos/mosaic_layout.dart';
+import 'package:phlox/features/photos/photo_set_page.dart';
 
 /// Every cell of the grid is covered by exactly one tile.
 void expectFilled(MosaicLayout l) {
@@ -42,5 +43,25 @@ void main() {
 
   test('empty month has no tiles', () {
     expect(MosaicLayout.forMonth(0, expanded: false).slots, isEmpty);
+  });
+
+  test('bands: every tile once, rows in order, no tile crossing a band', () {
+    for (final n in [1, 5, 8, 15, 16, 23, 154]) {
+      final layout = MosaicLayout.forMonth(n, expanded: true);
+      final bands = mosaicBands(layout);
+      expect([for (final b in bands) ...b.tiles]..sort(), [for (var i = 0; i < n; i++) i], reason: '$n photos');
+      var row = 0;
+      for (final b in bands) {
+        expect(b.top, row, reason: '$n photos');
+        for (final i in b.tiles) {
+          final s = layout.slots[i];
+          expect(s.row >= b.top && s.row + s.rowSpan <= b.top + b.rows, isTrue, reason: '$n photos, tile $i');
+        }
+        row += b.rows;
+      }
+      expect(row, layout.rows, reason: '$n photos');
+      // Small enough to build only what's on screen.
+      if (n >= 16) expect(bands.length, greaterThan(1));
+    }
   });
 }

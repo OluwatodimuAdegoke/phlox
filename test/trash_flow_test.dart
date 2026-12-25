@@ -7,6 +7,8 @@ import 'package:phlox/core/theme/phlox_theme.dart';
 import 'package:phlox/data/models.dart';
 import 'package:phlox/data/providers.dart';
 import 'package:phlox/data/sample/sample_collections.dart';
+import 'package:phlox/data/settings/settings.dart';
+import 'package:phlox/features/library/trash_page.dart';
 import 'package:phlox/features/photos/photo_set_page.dart';
 
 // A 1×1 png.
@@ -147,5 +149,39 @@ void main() {
     expect(find.byWidgetPredicate((w) => w is Semantics && w.properties.label == 'photo'), findsNWidgets(2));
     expect(find.textContaining('phone copy is in its recycle bin'), findsOneWidget);
     expect(find.textContaining('so it stays there'), findsOneWidget);
+  });
+
+  testWidgets('restored, then trashed again: back in the trash list', (tester) async {
+    final fake = _Fake();
+    final container = await _open(tester, fake, [_photo('a'), _photo('c')]);
+    // Restored earlier this session: the trash list had left it out.
+    container.read(trashGoneProvider.notifier).state = {'a'};
+    await tester.longPress(find.bySemanticsLabel('photo').first);
+    await tester.pump();
+    await tester.tap(find.text('move 1 to trash'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('move to trash'));
+    await tester.pumpAndSettle();
+    expect(fake.trashed, {'a'});
+    expect(container.read(trashGoneProvider), isEmpty);
+  });
+
+  test("the trash's days come from the server and are kept for when it's out of reach", () async {
+    expect(deletedAfter(30), 'deleted for good after 30 days');
+    expect(deletedAfter(1), 'deleted for good after 1 day');
+    expect(deletedAfter(null), isNull);
+    expect(deletedAfter(0), isNull);
+
+    final store = MemoryStore();
+    final online = ProviderContainer(overrides: [storeProvider.overrideWithValue(store), serverTrashDaysProvider.overrideWith((ref) async => 7)]);
+    final sub = online.listen(trashDaysProvider, (_, _) {});
+    await online.read(serverTrashDaysProvider.future);
+    expect(online.read(trashDaysProvider), 7);
+    sub.close();
+    online.dispose();
+
+    final offline = ProviderContainer(overrides: [storeProvider.overrideWithValue(store), serverTrashDaysProvider.overrideWith((ref) async => null)]);
+    addTearDown(offline.dispose);
+    expect(offline.read(trashDaysProvider), 7);
   });
 }

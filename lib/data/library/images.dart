@@ -47,7 +47,11 @@ class PictureCache {
         // Fetched again below.
       }
     }
-    return _fetching[file.path] ??= _fetch(folder, file, id, size).whenComplete(() => _fetching.remove(file.path));
+    // A block body: remove() hands back this same future, and returning it
+    // would make whenComplete wait on itself forever.
+    return _fetching[file.path] ??= _fetch(folder, file, id, size).whenComplete(() {
+      _fetching.remove(file.path);
+    });
   }
 
   Future<Uint8List?> _fetch(Directory folder, File file, String id, ImageSize size) async {
@@ -63,8 +67,13 @@ class PictureCache {
       final part = File('${file.path}.part');
       await part.writeAsBytes(data, flush: true);
       await part.rename(file.path);
-      _bytes = (_bytes ?? await folderSize(folder)) + data.length;
-      if (_bytes! > maxBytes) unawaited(_trim(folder));
+      // Only bookkeeping: the picture is saved, so it shows whatever happens here.
+      try {
+        _bytes = (_bytes ?? await folderSize(folder)) + data.length;
+        if (_bytes! > maxBytes) unawaited(_trim(folder));
+      } on Object {
+        _bytes = null;
+      }
       return data;
     } finally {
       _done();
@@ -129,12 +138,18 @@ final _uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 /// Android's numbers. Only these ever become file names.
 bool isServerId(String id) => _uuid.hasMatch(id);
 
-/// Bytes of the files in [d] (0 when it doesn't exist).
+/// Bytes of the files in [d] (0 when it doesn't exist). A file that goes
+/// while it's counted (a download renaming its part file) is skipped.
 Future<int> folderSize(Directory d) async {
   if (!await d.exists()) return 0;
   var n = 0;
   await for (final f in d.list()) {
-    if (f is File) n += await f.length();
+    if (f is! File) continue;
+    try {
+      n += await f.length();
+    } on FileSystemException {
+      // Gone meanwhile.
+    }
   }
   return n;
 }
@@ -146,10 +161,11 @@ Future<int> trimFolder(Directory d, {required int maxBytes, Duration? maxAge}) a
   if (!await d.exists()) return 0;
   final files = <(File, DateTime, int)>[];
   await for (final f in d.list()) {
-    if (f is File) {
-      final st = await f.stat();
-      files.add((f, st.modified, st.size));
-    }
+    if (f is! File) continue;
+    final st = await f.stat();
+    // Gone meanwhile: stat says notFound instead of failing.
+    if (st.type == FileSystemEntityType.notFound) continue;
+    files.add((f, st.modified, st.size));
   }
   files.sort((a, b) => a.$2.compareTo(b.$2));
   var total = files.fold<int>(0, (n, f) => n + f.$3);

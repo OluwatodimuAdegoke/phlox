@@ -261,6 +261,11 @@ class TrashNotifier extends Notifier<Set<String>> {
     await ref.read(collectionsSourceProvider).deleteForGood(ids);
     state = {...state, ...ids};
   }
+
+  /// Moved to the trash again (after a restore): shown there again.
+  void trashedAgain(Set<String> ids) {
+    if (ids.any(state.contains)) state = state.difference(ids);
+  }
 }
 
 final trashGoneProvider = NotifierProvider<TrashNotifier, Set<String>>(TrashNotifier.new);
@@ -279,6 +284,21 @@ class RemovedNotifier extends Notifier<Set<String>> {
 }
 
 final removedNowProvider = NotifierProvider<RemovedNotifier, Set<String>>(RemovedNotifier.new);
+
+/// How many days the server keeps trashed photos; 30 with the sample
+/// library.
+final serverTrashDaysProvider = FutureProvider.autoDispose<int?>((ref) async => 30);
+
+/// The trash's days: the server's answer, kept on the phone so it shows
+/// at once (and with the Pi out of reach). Null until it has answered once.
+final trashDaysProvider = Provider.autoDispose<int?>((ref) {
+  const key = 'trashDays';
+  final store = ref.watch(storeProvider);
+  final fresh = ref.watch(serverTrashDaysProvider).value;
+  if (fresh == null) return int.tryParse(store.getString(key) ?? '');
+  if (store.getString(key) != '$fresh') store.setString(key, '$fresh');
+  return fresh;
+});
 
 /// What's in the trash now, newest first.
 final trashPhotosProvider = Provider<List<Photo>>((ref) {

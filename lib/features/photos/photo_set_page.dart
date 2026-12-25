@@ -38,38 +38,95 @@ class PhotoMosaic extends StatelessWidget {
 
   static const gap = 6.0;
 
+  /// One tile, placed [top] grid rows up (0 for the whole mosaic, the
+  /// band's first row for one band).
+  Widget _tile(BuildContext context, MosaicLayout layout, int i, double col, int top) {
+    final slot = layout.slots[i];
+    final photo = photos[i];
+    return Positioned(
+      key: ValueKey(photo.id),
+      left: slot.col * (col + gap),
+      top: (slot.row - top) * (col + gap),
+      width: slot.colSpan * col + (slot.colSpan - 1) * gap,
+      height: slot.rowSpan * col + (slot.rowSpan - 1) * gap,
+      child: PhotoTile(
+        photo: photo,
+        hero: hero,
+        selected: picked?.contains(photo.id),
+        onTap: picked != null ? () => onPick?.call(photo) : () => openViewer(context, photo, photos, inTrash: inTrash),
+        // Holding starts picking; while picking, it opens the photo.
+        onLongPress: picked != null ? () => openViewer(context, photo, photos, inTrash: inTrash) : onStartPicking == null ? null : () => onStartPicking!(photo),
+      ),
+    );
+  }
+
+  static double _height(int rows, double col) => rows * col + (rows - 1) * gap;
+
+  static double _col(double width) => (width - gap * (MosaicLayout.columns - 1)) / MosaicLayout.columns;
+
   @override
   Widget build(BuildContext context) {
     if (photos.isEmpty) return const SizedBox.shrink();
     final layout = MosaicLayout.forMonth(photos.length, expanded: true);
     return LayoutBuilder(builder: (context, box) {
-      final col = (box.maxWidth - gap * (MosaicLayout.columns - 1)) / MosaicLayout.columns;
-      final height = layout.rows * col + (layout.rows - 1) * gap;
+      final col = _col(box.maxWidth);
       return SizedBox(
-        height: height,
-        child: Stack(
-          children: [
-            for (var i = 0; i < layout.slots.length; i++)
-              Positioned(
-                key: ValueKey(photos[i].id),
-                left: layout.slots[i].col * (col + gap),
-                top: layout.slots[i].row * (col + gap),
-                width: layout.slots[i].colSpan * col + (layout.slots[i].colSpan - 1) * gap,
-                height: layout.slots[i].rowSpan * col + (layout.slots[i].rowSpan - 1) * gap,
-                child: PhotoTile(
-                  photo: photos[i],
-                  hero: hero,
-                  selected: picked?.contains(photos[i].id),
-                  onTap: picked != null ? () => onPick?.call(photos[i]) : () => openViewer(context, photos[i], photos, inTrash: inTrash),
-                  // Holding starts picking; while picking, it opens the photo.
-                  onLongPress: picked != null ? () => openViewer(context, photos[i], photos, inTrash: inTrash) : onStartPicking == null ? null : () => onStartPicking!(photos[i]),
-                ),
-              ),
-          ],
-        ),
+        height: _height(layout.rows, col),
+        child: Stack(children: [for (var i = 0; i < layout.slots.length; i++) _tile(context, layout, i, col, 0)]),
       );
     });
   }
+
+  /// The same mosaic as a sliver, built a band of rows at a time as it
+  /// scrolls into view: a long album or the trash asks only for the
+  /// pictures on screen, top first.
+  Widget sliver() {
+    if (photos.isEmpty) return const SliverToBoxAdapter(child: SizedBox.shrink());
+    final layout = MosaicLayout.forMonth(photos.length, expanded: true);
+    final bands = mosaicBands(layout);
+    return SliverLayoutBuilder(builder: (context, constraints) {
+      final col = _col(constraints.crossAxisExtent);
+      return SliverList.builder(
+        itemCount: bands.length,
+        itemBuilder: (context, b) {
+          final band = bands[b];
+          return Padding(
+            padding: EdgeInsets.only(bottom: b == bands.length - 1 ? 0 : gap),
+            child: SizedBox(
+              height: _height(band.rows, col),
+              child: Stack(children: [for (final i in band.tiles) _tile(context, layout, i, col, band.top)]),
+            ),
+          );
+        },
+      );
+    });
+  }
+}
+
+/// A run of grid rows no tile crosses out of: its first row, how many
+/// rows, and its tiles (by index).
+typedef MosaicBand = ({int top, int rows, List<int> tiles});
+
+/// Cuts [layout] into bands, wherever no tile spans from one row into the
+/// next.
+List<MosaicBand> mosaicBands(MosaicLayout layout) {
+  final order = [for (var i = 0; i < layout.slots.length; i++) i]..sort((a, b) => layout.slots[a].row.compareTo(layout.slots[b].row));
+  final bands = <MosaicBand>[];
+  var tiles = <int>[];
+  var top = 0;
+  var bottom = 0;
+  for (final i in order) {
+    final s = layout.slots[i];
+    if (tiles.isNotEmpty && s.row >= bottom) {
+      bands.add((top: top, rows: bottom - top, tiles: tiles));
+      tiles = [];
+      top = s.row;
+    }
+    tiles.add(i);
+    if (s.row + s.rowSpan > bottom) bottom = s.row + s.rowSpan;
+  }
+  if (tiles.isNotEmpty) bands.add((top: top, rows: bottom - top, tiles: tiles));
+  return bands;
 }
 
 Future<void> openPhotoSet(BuildContext context, {required String title, required String subtitle, required List<Photo> photos, String empty = 'nothing here yet'}) {
@@ -215,15 +272,13 @@ class _PhotoSetPageState extends ConsumerState<PhotoSetPage> {
               else
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
-                  sliver: SliverToBoxAdapter(
-                    child: PhotoMosaic(
-                      photos: photos,
-                      inTrash: widget.inTrash,
-                      picked: picked,
-                      onPick: _pick,
-                      onStartPicking: canPick ? (p) => setState(() => _picked = {p.id}) : null,
-                    ),
-                  ),
+                  sliver: PhotoMosaic(
+                    photos: photos,
+                    inTrash: widget.inTrash,
+                    picked: picked,
+                    onPick: _pick,
+                    onStartPicking: canPick ? (p) => setState(() => _picked = {p.id}) : null,
+                  ).sliver(),
                 ),
             ],
           ),

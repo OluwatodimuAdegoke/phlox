@@ -35,7 +35,7 @@ class LibraryTab extends ConsumerWidget {
             _Row('videos', collections.videos, knot: c.ink, empty: 'no videos yet'),
             _Row('on this phone only', collections.phoneOnly, knot: c.accent, sub: 'not backed up yet', subColor: c.accent, empty: 'everything is backed up'),
             _Row('archive', collections.archive, knot: c.dotLater, empty: 'nothing archived'),
-            _Row('trash', trash, knot: c.dotLater, sub: 'deleted for good after 30 days', empty: 'trash is empty'),
+            _Row('trash', trash, knot: c.dotLater, sub: deletedAfter(ref.watch(trashDaysProvider)), empty: 'trash is empty'),
           ];
 
     return SafeArea(

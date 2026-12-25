@@ -391,6 +391,40 @@ void main() {
     await sub.cancel();
   });
 
+  test('a picture fetched from the Pi reaches everyone who asked, then comes from the phone', () async {
+    final server = _Pictures();
+    final dir = await Directory.systemTemp.createTemp('pictures');
+    addTearDown(() => dir.delete(recursive: true));
+    final pictures = PictureCache(server: server, findServer: () async => 'x', dir: () async => dir);
+    // Asked twice at once (two tiles): fetched once, and both get it.
+    final both = await Future.wait([pictures.load(_a, ImageSize.thumbnail), pictures.load(_a, ImageSize.thumbnail)]).timeout(const Duration(seconds: 2));
+    expect(both, [
+      [1, 2, 3],
+      [1, 2, 3],
+    ]);
+    expect(server.asked, 1);
+    // Asked again: from the copy kept on the phone.
+    expect(await pictures.load(_a, ImageSize.thumbnail).timeout(const Duration(seconds: 2)), [1, 2, 3]);
+    expect(server.asked, 1);
+  });
+
+  test("a backed-up photo still on the phone is shared from the phone's file, not downloaded", () async {
+    await LibrarySync(db: db, server: FakeLibrary([line('AssetV2', asset(_a), 'a1')]), findServer: () async => 'x').run();
+    await db.addNew([
+      PhoneAssetsCompanion.insert(id: '2', folderId: 'cam', name: '2.jpg', createdAt: DateTime(2026, 12, 5), modifiedAt: DateTime(2026, 12, 5), state: BackupState.onServer, checksum: const Value(_hex)),
+    ]);
+    final dir = await Directory.systemTemp.createTemp('phone');
+    addTearDown(() => dir.delete(recursive: true));
+    final mine = await File('${dir.path}/2.jpg').writeAsString('the phone copy');
+    final media = _MediaAt({'2': mine.path});
+    final server = FakeLibrary(const []);
+    final library = LiveLibrary(db: db, pictures: PictureCache(server: server, findServer: () async => 'x', dir: () async => dir), media: media);
+    final photos = await library.loadAll();
+    final collections = LiveCollections(db: db, library: library, server: server, address: () async => null, downloads: () async => dir);
+    final file = await collections.originalFile(photos.single);
+    expect(await file!.readAsString(), 'the phone copy', reason: 'no server needed (address is null here)');
+  });
+
   test('a new empty album shows', () async {
     final library = LiveLibrary(db: db, pictures: PictureCache(server: FakeLibrary(const []), findServer: () async => 'x', dir: () async => throw UnimplementedError()), media: SampleMedia());
     final collections = LiveCollections(db: db, library: library, server: FakeLibrary(const []), address: () async => 'x');
@@ -410,3 +444,27 @@ class _Accounts extends SampleServer {
 
 /// The address rules have their own tests; these talk to test servers.
 Future<String?> allowAll(Uri _) async => null;
+
+/// A server whose pictures are three bytes, counting how often it's asked.
+class _Pictures extends FakeLibrary {
+  _Pictures() : super(const []);
+
+  int asked = 0;
+
+  @override
+  Future<List<int>?> image(String address, String id, ImageSize size) async {
+    asked++;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    return [1, 2, 3];
+  }
+}
+
+/// Phone media whose files are at [paths] (by phone id).
+class _MediaAt extends SampleMedia {
+  _MediaAt(this.paths);
+
+  final Map<String, String> paths;
+
+  @override
+  Future<String?> pathOf(String id) async => paths[id];
+}

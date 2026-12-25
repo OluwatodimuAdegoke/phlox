@@ -177,7 +177,9 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
       case 'edit':
         await _edit(photo, source);
       case 'share':
-        showNote(context, photo.backedUp ? 'getting the original from your server…' : 'opening share…');
+        final here = await source.phoneCopy(photo) != null;
+        if (!mounted) return;
+        showNote(context, here ? 'opening share…' : 'getting the original from your server…');
         try {
           var file = await source.originalFile(photo);
           if (file == null) throw StateError('no file');
@@ -199,6 +201,12 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
       case 'album':
         await addToAlbum(context, ref, {photo.id});
       case 'save':
+        // Already here: saving would only make a second copy.
+        if (await source.phoneCopy(photo) != null) {
+          if (mounted) showNote(context, 'already on this phone');
+          return;
+        }
+        if (!mounted) return;
         showNote(context, 'saving the original…');
         try {
           await source.saveToPhone(photo);
@@ -212,7 +220,13 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
         if (gone.isNotEmpty && mounted) _gone(photo, nav);
       case 'delete':
         final nav = Navigator.of(context);
-        final gone = await source.deleteFromPhone(photo);
+        final bool gone;
+        try {
+          gone = await source.deleteFromPhone(photo);
+        } on Object {
+          if (mounted) showNote(context, "couldn't delete it from the phone");
+          return;
+        }
         if (!mounted) return;
         if (gone) {
           ref.read(removedNowProvider.notifier).add({photo.id});
@@ -226,7 +240,12 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
   Future<void> _restore() async {
     final trash = ref.read(trashGoneProvider.notifier);
     final nav = Navigator.of(context);
-    await trash.restore({_photo.id});
+    try {
+      await trash.restore({_photo.id});
+    } on Object {
+      if (mounted) showFailed(context, 'restore it');
+      return;
+    }
     if (!mounted) return;
     // The note lives above every screen, so it stays after the viewer closes.
     showNote(context, 'restored to your library');
@@ -243,7 +262,12 @@ class _PhotoViewerState extends ConsumerState<PhotoViewer> {
     if (!sure || !mounted) return;
     final trash = ref.read(trashGoneProvider.notifier);
     final nav = Navigator.of(context);
-    await trash.deleteForGood({_photo.id});
+    try {
+      await trash.deleteForGood({_photo.id});
+    } on Object {
+      if (mounted) showFailed(context, 'delete it for good');
+      return;
+    }
     nav.pop();
   }
 

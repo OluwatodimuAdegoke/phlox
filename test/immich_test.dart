@@ -311,6 +311,19 @@ void main() {
       expect(conn.connected, isFalse);
     });
 
+    test("a Pi out of reach isn't looked for again by every picture", () async {
+      final server = _Answers({});
+      final c = make(server);
+      expect((await c.read(connectionProvider.notifier).look()).connected, isFalse);
+      final once = server.checks;
+      final addresses = await Future.wait([for (var i = 0; i < 20; i++) c.read(connectionProvider.notifier).address()]);
+      expect(addresses, everyElement(isNull));
+      expect(server.checks, once, reason: 'no new look within ${ConnectionNotifier.missedFor.inSeconds} s');
+      // A network change or an edited address still looks at once.
+      await c.read(connectionProvider.notifier).look();
+      expect(server.checks, once * 2);
+    });
+
     test('an ended session is noticed', () async {
       final server = _Answers({'192.168.1.20', '100.100.1.20'})..ended = true;
       final c = make(server);
@@ -326,9 +339,11 @@ class _Answers implements ServerSource {
   final Set<String> up;
   final Map<String, Duration> slow;
   var ended = false;
+  var checks = 0;
 
   @override
   Future<ServerCheck> check(String address) async {
+    checks++;
     final host = Uri.parse(normalizeAddress(address)).host;
     if (slow[host] case final d?) await Future<void>.delayed(d);
     return up.contains(host) ? const ServerCheck(ok: true, version: '3.4.2', millis: 5) : const ServerCheck(ok: false, error: 'no answer');
